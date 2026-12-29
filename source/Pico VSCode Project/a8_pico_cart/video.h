@@ -1,65 +1,39 @@
 /**
- * The video player, core 0's side without the SDK (the file, the pictures,
- * the scan lines' code blocks). atari_cart.c has the rest: opening the file
- * at OPEN_ITEM, core 1's engine (cart_engines.h, emulate_video) and the
- * streaming loop (video_run).
+ * Videos (.A8V): the file's stream (video.c, no SDK), a session of its own over session.h's field loop, as the music's (vid_main); and what
+ * every session shares: the windows, the scan lines' records, the cart's registers, the sound's levels.
  *
- * What the Atari sees while a video plays (RD5 high, RD4 low):
- *   $A000-$AFEF  screen lines 0-101, 40 bytes each   } a window (four of
- *   $B000-$BE0F  screen lines 102-191                } them: two pictures,
- *   $BE10-$BFFF  the display list, the player's      } each as is and
- *                start, the cartridge header         } swapped)
- *   $D5xx        the current scan line's record (VID_STRIDE bytes; $D5xx's
- *                low 8 bits index from its start); writes: VID_REG_*
- * The 6502 runs from its RAM (vplayer.asm: the image's 2 pages, which the
- * cart serves at $D5xx on VID_REG_IMG) and reads the cart only as data: the
- * cart's button (a floating bus) can't jam it. A field is lines + 1
- * records; record k: PRIOR, COLBK, AUDC1 of line k (read before the
- * 6502's STA WSYNC in line k - 1, written at cycles 108, 112, 116: the
- * right-hand overscan and ANTIC's horizontal blank), AUDC2-4 of line k - 1
- * (read after it), +7 VID_MARK. Core 1 goes to the next record when it sees
- * the 6502's WSYNC write on the bus (no write to the cart a line); the
- * field's last record has only the last line's AUDC2-4 and the marker, 0
- * in the fade's field: the 6502 leaves on a missing marker (the fade's end,
- * or the cart gone), POKEY silent, then the menu. VID_REG_FIELD (once a
- * field) takes core 1 to the next field's record 0. The 6502 makes its
- * cart writes from RAM: core 1 has three bus cycles for its work before
- * the 6502 reads the cart again.
- * Screen line j (0-191) is scan line VID_FIRST + j; line 2r is row
- * r's luminance line (GTIA mode 9), 2r+1 its hue line (mode 11). Every
- * other field they're the other way round (the window's swapped copy, and
- * PRIOR and COLBK to match): each scan line shows its row's luminance one
- * field and its colour the next, so the eye mixes them in time as well as
- * in space, and the colour rows' dark lines don't show as bands.
- * That is the file's mode 1, APAC. Mode 2, hi-res grey: every picture line
- * is GTIA mode 9, 80 luminances with its own COLBK (its tint, hue << 4; the
- * converter writes 0), 192 rows where APAC has 96; nothing is swapped (the
- * swap is for APAC's two-line pixels), every field shows the plain window.
- * A file's colours are its standard's (NTSC's and PAL's palettes differ: PAL's
- * hue n is about NTSC's n + 1, and its luminances are lighter). On a machine
- * whose GTIA is the other standard's the picture goes through vid_colortab on
- * its way out of the stream (its ANTIC, whichever, says only the lines a
- * field): what is converted is the colour a row shows, its two lines mixed,
- * so all four of a row's parts change: tint, brightness, and each pixel's
- * luminance and hue. Mode 2: each pixel's luminance and each line's tint
- * (vid_fill_grey).
+ * What the Atari sees (RD5 high, RD4 low):
+ *   $A000-$BE0F  the picture (the player's list says where a line is; ANTIC's counter can't cross $B000)
+ *   $BE10-$BFFF  the display list, the player's start, the cartridge header
+ *   $D5xx        the current scan line's record (VID_STRIDE bytes; $D5xx's low 8 bits index from its start); writes: VID_REG_*
+ * The 6502 runs from its RAM (nplayer.asm, cplayer.asm: the image's 2 pages, which the cart serves at $D5xx on VID_REG_IMG) and reads
+ * the cart only as data: the cart's button (a floating bus) can't jam it. A field is lines + 1 records; record k: two registers and AUDC1
+ * of line k (read before the 6502's STA WSYNC in line k - 1, written at cycles 108, 112, 116: the right-hand overscan and ANTIC's
+ * horizontal blank), AUDC2-4 of line k - 1 (read after it), +7 VID_MARK. Core 1 goes to the next record when it sees the 6502's WSYNC write
+ * on the bus (no write to the cart a line); the field's last record has only the last line's AUDC2-4 and the marker, 0 in the last
+ * field: the 6502 leaves on a missing marker (the end, or the cart gone), POKEY silent, then the menu. VID_REG_FIELD takes core 1 to the
+ * next slot's record 0. The 6502 makes its cart writes from RAM: core 1 has three bus cycles for its work before the 6502 reads again.
  *
- * Sound: a level 0-60 a scan line, the four voices' volumes added (all that
- * POKEY's volume-only mode has), their total the one whose output on the pin
- * is the level's even step (vid_total). A file has 8-bit samples, played as level
- * (s * 60 + 127) / 255, or (version 2, flags bit 0: packed) the levels
- * themselves, four in three bytes; the stream hands out levels either way.
+ * A video's picture: screen line j (0-191) is scan line VID_FIRST + j. Mode 1, APAC: line 2r is row r's luminance line (GTIA mode 9),
+ * 2r + 1 its hue line (mode 11), and every other field they are the other way round (PRIOR and COLBK too): each scan line shows its row's
+ * luminance one field and its colour the next, so the eye mixes them in time as well as in space, and the colour rows' dark lines don't
+ * show as bands. Mode 2, hi-res grey: every line is mode 9, 80 luminances with its own COLBK (its tint, hue << 4), nothing swapped.
+ * A file's colours are its standard's (NTSC's and PAL's palettes differ: PAL's hue n is about NTSC's n + 1, and its luminances are
+ * lighter). On a machine whose GTIA is the other standard's the picture goes through vid_colortab once it is out of the stream (its ANTIC,
+ * whichever, says only the lines a field): what is converted is the colour a row shows, its two lines mixed, so tint, brightness and each
+ * pixel's luminance and hue all change; mode 2: each pixel's luminance (as a grey pixel's of tint 0, brightness 0: the nearest grey) and
+ * each line's tint. The greys differ too: over the 16 levels the mean Lab distance is 9.7 unmapped, 4.0 (NTSC on PAL) and 4.6 mapped.
  *
- * Time: the file's sound is the clock. A file has its own sample rate and
- * each record (a picture and the sound until the next) its own number of
- * samples; the machine plays a sample a scan line, at whatever line rate it
- * really has. Core 1 stamps each VID_REG_FIELD write with the 1 MHz timer
- * (vid_field_t.t), core 0 takes the field period from those and with it the
- * file samples a machine line (vid_stream_clock): one calculation, no table
- * of standards, a machine or a crystal that is off included.
+ * Sound: a level 0-60 a scan line, the four voices' volumes added (all that POKEY's volume-only mode has), their total the one whose
+ * output on the pin is the level's even step (vid_total). A file has 8-bit samples, played as level (s * 60 + 127) / 255, or (version 2,
+ * flags bit 0: packed) the levels themselves, four in three bytes; the stream hands out levels either way.
  *
- * Design: docs/superpowers/specs/2026-11-29-video-player-design.md; the
- * file: tools/a8video/a8v.py.
+ * Time: the file's sound is the clock. A file has its own sample rate and each record (a picture and the sound until the next) its own
+ * number of samples; the machine plays a sample a scan line, at whatever line rate it really has. Core 1 stamps each field's start with the
+ * 1 MHz timer (vid_field_t.t), core 0 takes the field period from those and with it the file samples a machine line (vid_stream_clock):
+ * one calculation, no table of standards, a machine or a crystal that is off included.
+ *
+ * Design: docs/superpowers/specs/2026-11-29-video-player-design.md; the file: tools/a8video/a8v.py.
  */
 #ifndef __VIDEO_H__
 #define __VIDEO_H__
@@ -82,8 +56,8 @@
 #define VID_WIN_SIZE		8192	// $A000-$BFFF
 #define VID_BLOCK			256		// $D5xx's reads: the low 8 bits (a record, or a page of the image)
 #define VID_STRIDE			8		// a scan line's record
-#define VID_MARK			0xA8	// a record's +7 while a video plays (vplayer.asm's MARK)
-#define VID_RING			4		// fields core 0 keeps ready (a NES session: two pairs, a field's top and bottom: session.h)
+#define VID_MARK			0xA8	// a record's +7 while a video plays (the players' MARK)
+#define VID_RING			4		// slots: two fields, each a top and a bottom (session.h)
 #define VID_AVG				16		// fields the machine's field period is measured over (a power of 2)
 #define VID_REJ				8		// field times in a row that don't fit the measure: it starts again
 
@@ -94,8 +68,8 @@
 // $D5xx writes (the low byte)
 #define VID_REG_QUIT		0xDF	// back to the menu
 #define VID_REG_IMG			0xF0	// the data: the player's image page core 1 serves at $D5xx
-#define VID_REG_STOP		0xF1	// a key: the fade's field, then the 6502 leaves (its last record: no marker)
-#define VID_REG_START		0xF2	// this field's record 0; the data: the machine, VID_M_* (vplayer.asm's MACH)
+#define VID_REG_STOP		0xF1	// a stop asked for by the 6502 (no player does)
+#define VID_REG_START		0xF2	// this field's record 0; the data: the machine, VID_M_* (the players' MACH)
 #define VID_REG_FIELD		0xF4	// the next field's record 0
 #define VID_REG_IN			0xE0	// nplayer's record, $D5E0-$D5E9 (vpad.h's RAW_*): one register a blank line, LN-11 to LN-2
 // VID_REG_START's data: the 6502 measures ANTIC (VCOUNT) and reads GTIA ($D014) apart, as either can be
@@ -143,18 +117,6 @@ int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h);
 extern const uint8_t vid_total[64];
 void vid_audio_voices(uint8_t level, uint8_t audc[4]);
 
-// a field's records for `lines` lines (the machine's ANTIC's: VID_LINES_NTSC
-// or VID_LINES_PAL), the picture at VID_FIRST on both: COLBK from the picture
-// (its 192 values), the field's sound (a level a line); prior: the picture
-// lines' PRIOR when not apac (a mode 2 video's VID_PRIOR_LUM; a NES session's
-// VID_PRIOR_LUM and VID_PRIOR_HIP10 a field each: HIP; nplayer reads only
-// record VID_FIRST's, once a field), the blank lines' VID_PRIOR_LUM; apac:
-// mode 1, odd picture lines GTIA mode 11, the rest mode 9 (prior not looked
-// at); swap (APAC's): each row's two lines the other way
-// round; end: the fade's field, its last record without the marker (the 6502
-// leaves there)
-void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	uint8_t prior, bool apac, bool swap, bool end);
 // the sound from level `from` down to 0 over n lines: the last field, after a key
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n);
 // a field's sound up from 0 to what it is over its n lines: a video's first
@@ -175,38 +137,7 @@ void vid_fade_in(uint8_t audio[VID_LINES], int n);
 #define VID_CT_ROWS			128
 extern const uint8_t vid_colortab[2][VID_CT_ROWS + VID_CT_ROWS * 256];
 
-// a picture's screen bytes into its two windows (lines 0-101 at $A000,
-// 102-191 at $B000): win as the file has them, swp lines 2r and 2r+1
-// exchanged. map: 2 lookups a byte of a row (its luminance byte's and its
-// hue byte's nibbles paired), 4 stores: 7,680 lookups a new picture, both
-// windows from one pass so a row's slice is fetched once. As compiled for
-// the Pico (-O2, Cortex-M0+, objdump: the byte's loop is 32 instructions, 5
-// loads, 4 stores and the branch at 2 cycles: 42) 3,840 x 42 = 161,000
-// cycles, 0.65 ms at 250 MHz, plus the flash: the table is read in place
-// through XIP's 16 KB cache (taken as 8-byte lines: a row's slice is 32, a
-// picture 96 x 32 = 3,072 line fetches at the very most, about 0.5 us each
-// at the flash's 62.5 MHz: 28 clocks and the chip select; under 2 ms). So
-// under 3 ms of the 33 a picture has at the fastest, by count: not measured
-// on a Pico. A field that shows the same picture again has none. A copy in
-// RAM (32,896 bytes) is not made: a video session leaves 9,036 bytes of
-// cart_ram (above the trace, arena.h), and it would take most of the 43,756
-// free outside the arena (v0.0.4)
-void vid_fill_screen(uint8_t *win, uint8_t *swp, const uint8_t payload[VID_PAYLOAD], const uint8_t *map);
-// a picture's 192 COLBKs for vid_build_field on the other standard's GTIA:
-// each row's tint (line 2r) and brightness (2r+1), both from the row's entry
-void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const uint8_t *map);
-// mode 2's picture into its one window (no swapped copy). map (the other
-// standard's GTIA, else NULL: the file's bytes, colbk untouched): each
-// luminance through tint 0's first slice, map[VID_CT_ROWS + l * 16] >> 4 (a
-// grey pixel over a black hue line: the nearest grey, hue 0 kept), and each
-// line's tint through its row entry, map[t * 8] & 0xF0, into colbk (0 stays
-// 0: greys stay grey). The palettes' greys differ (NTSC's luminance 4 is L*
-// 21, PAL's 36): over the 16 levels the mean Lab distance is 9.7 as the file
-// has them, 4.0 (an NTSC file on PAL) and 4.6 mapped. No table of its own:
-// the slice gives the nearest L* for all 16 levels NTSC to PAL and 14 of 16
-// the other way (the two a level off). 7,680 bytes, 2 lookups each in 256
-// bytes of flash: under 1 ms by the count above
-void vid_fill_grey(uint8_t *win, uint8_t colbk[VID_ROWS], const uint8_t payload[VID_PAYLOAD], const uint8_t *map);
+// Counted, not measured: a row's slice of the table is 256 bytes of flash for its 160 lookups, a new picture under 3 ms (video.c's vid_map)
 
 typedef struct {
 	int (*read)(void *ctx, void *buf, uint32_t n);	// bytes read, < 0 on error
@@ -274,5 +205,8 @@ void vid_stream_clock(vid_stream_t *s, uint32_t t, int lines);
 // dropped). 1: a picture came in (the latest in s->payload; every one is
 // decoded, the XOR chain needs them), 0 none, < 0 an error
 int vid_stream_next(vid_stream_t *s, uint8_t audio[VID_LINES], int n);
+// A video's session, a core to cv_frame (cvideo.h) as the music's is: s opened, copy the mapped picture's place. Over and over until a key,
+// START, SELECT, OPTION or a fire button; P: a pause (its picture's two lines go on changing places)
+void vid_main(vid_stream_t *s, uint8_t copy[VID_PAYLOAD]);
 
 #endif

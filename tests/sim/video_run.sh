@@ -241,7 +241,7 @@ if [ -n "$MK" ]; then
 	cp "$IMGS/ay/vgm/pcm.vgm" "$IMGS/cv/tuneJ.vgm"; cp "$IMGS/ay/vgm/md.vgz" "$IMGS/cv/tuneK.vgz"; cp "$IMGS/ay/vgm/worst.vgm" "$IMGS/cv/tuneL.vgm"
 	python3 "$HERE/../music/mkmp3.py" "$IMGS/mp3" && cp "$IMGS/mp3/tag_big.mp3" "$IMGS/cv/tuneE.mp3" && cp "$IMGS/mp3/gap_big.mp3" "$IMGS/cv/tuneF.mp3" && cp "$IMGS/mp3/dice_44100_both.mp3" "$IMGS/cv/tuneG.mp3"
 	mkdir -p "$IMGS/spc"; python3 "$HERE/../music/mkspc.py" "$IMGS/spc" && cp "$IMGS/spc/heavy.spc" "$IMGS/cv/tuneH.spc" && cp "$IMGS/spc/usual.spc" "$IMGS/cv/tuneI.spc"
-	gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$HERE/../sms/host.c" "$FW"/sms/*.c "$FW/nes_video.c" -o "$IMGS/cv/sms.host"
+	gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$HERE/../sms/host.c" "$FW"/sms/*.c "$FW/nes_video.c" "$FW/cvideo.c" "$FW/video.c" -o "$IMGS/cv/sms.host"
 	mv "$IMGS/cv/mbc5.gb" "$IMGS/cv/mbc5.gbc"
 	cp "$IMGS/cv/save.gb" "$IMGS/cv/full.gb"; mkdir -p "$IMGS"/cv/{48,8K}		# (saves: all $EE)
 	head -c 32816 /dev/zero | tr '\0' '\356' > "$IMGS/cv/48/SAVE.SAV"; head -c 8192 /dev/zero | tr '\0' '\356' > "$IMGS/cv/8K/SAVE.SAV"

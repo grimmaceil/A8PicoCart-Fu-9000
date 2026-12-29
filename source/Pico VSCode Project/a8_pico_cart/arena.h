@@ -37,15 +37,12 @@
 #define AR_CART_END		BC8_END												// 68,928
 #define AR_BANK3		AR_CART_END											// bank 3's RAM (16K) in every session that has it: to 85,312
 // video: four windows from 0, the ring, the 6502 player's image (core 1 reads it as it serves: RAM, not flash),
-// the stream, the file, and core 0's own (video_open, video_run): the picture's COLBKs on the other standard's GTIA, the
-// fade's start
+// the stream, the file. It shows three windows, as every session but the NES's: the fourth holds the picture in the other standard's colours
 #define AR_VID_RING		(4 * VID_WIN_SIZE)									// 32,768
 #define AR_VID_IMG		(AR_VID_RING + VID_RING * sizeof(vid_field_t))		// 43,840
 #define AR_VID_STREAM	((AR_VID_IMG + 2 * VID_BLOCK + 3) & ~3u)			// 44,352 (tests/sim/video_sim.mjs's AR_VID_STREAM holds a copy)
 #define AR_VID_FIL		((AR_VID_STREAM + sizeof(vid_stream_t) + 7) & ~7u)	// 71,752
 #define AR_VID_END		(AR_VID_FIL + sizeof(FIL))							// 71,792
-#define AR_VID_COLBK	AR_VID_END											// VID_ROWS
-#define AR_VID_LAST		(AR_VID_COLBK + VID_ROWS)							// 71,984: 1
 // the menu's work area at the arena's end (memmap_custom.ld's .arena_work, its size there too: atari_cart.c's
 // atr_buf, fno, namePath, errorBuf, real objects, bigcart.c writes errorBuf, the disks' bus loops atr_buf): made
 // and used inside one command, at start (main()'s strike of Remember), in the menu (Remember's record after load_file:
@@ -87,7 +84,7 @@
 #define ARENA_SIZE		128268u
 _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a cartridge, bank 3's RAM after it");
 _Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list");
-_Static_assert(AR_WORK > AR_VID_LAST && AR_WORK >= AR_BANK3 + BANK3_SIZE && AR_WORK % 4 == 0, "the menu's work area above a video's row and bank 3's RAM");
+_Static_assert(AR_WORK >= AR_VID_END && AR_WORK >= AR_BANK3 + BANK3_SIZE && AR_WORK % 4 == 0, "the menu's work area above a video's row and bank 3's RAM");
 _Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_HEAP + NES_HEAP <= AR_NES_BOT && AR_NES_SEC % 4 == 0, "a NES session's state below its bottoms");
 _Static_assert(AR_NES_END + 16384 <= AR_WORK && (1 << 20) / 512 <= NES_SECTORS,
 	"a Master System cartridge's RAM (sms.h's SMS_RAM, 16,384) below the menu's work area, a 1 MB game's list in the NES's place");

@@ -189,8 +189,8 @@ static void fail(const char *e)
 // a frame's time ends after the field session.c makes of it: a field is late on that too
 int nes_frame(uint8_t pad[2], int drawn)
 {
-	static const uint8_t colbk[VID_ROWS];
-	vid_build_field(&field, VID_LINES_NTSC, colbk, snd, VID_PRIOR_LUM, false, false, false);
+	memcpy(cv.snd[0], snd, sizeof snd), cv.col[0] = VID_PRIOR_LUM << 24;
+	cv_build_field(&field, VID_LINES_NTSC, 0, false);
 	TELL(2, 0);
 	check(drawn), pads(pad);
 	TELL(1, hash);

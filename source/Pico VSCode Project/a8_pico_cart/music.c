@@ -3,6 +3,7 @@
  * levels, the voices' loudness, the panel, the controls. In flash, the core's code stays in RAM. No SDK call: tests/test_music.c runs it on
  * the PC over the firmware's own FatFs. Design: docs/superpowers/specs/2026-12-29-music-controls-design.md
  */
+#include <stdio.h>
 #include <string.h>
 #include <strings.h>
 

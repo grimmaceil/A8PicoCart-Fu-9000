@@ -1,5 +1,5 @@
-; A8PicoCart Fu 9000: what the three RAM players share, byte for byte: vplayer.asm (videos), nplayer.asm (the NES's)
-; and cplayer.asm (the colour player: Game Boy, 2600, music) include this once, at their top. The chips' and the
+; A8PicoCart Fu 9000: what the two RAM players share, byte for byte: nplayer.asm (the NES's)
+; and cplayer.asm (the colour player: Game Boy, 2600, music, videos) include this once, at their top. The chips' and the
 ; cart's addresses, the zero page, and three pieces of code as macros, each used once a player, where its bytes
 ; belong. A macro's labels are its own (MADS); `.def :name` makes the ones a player or tools/mkrom.py names.
 ; a5player.asm is not one of them: the 6502 runs from the cartridge there, and its zero page is another.

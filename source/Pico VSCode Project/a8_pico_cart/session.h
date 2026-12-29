@@ -3,8 +3,7 @@
  * field. The NES's first; what the Game Boy and the 2600 do otherwise: at the end of this.
  *
  * The NES: the emulator (nes/nes_port.cpp) drives, a NES frame a field, on the video
- * player's transport (video.h: the windows, the ring, core 1's emulate_video; the 6502's nplayer: vplayer with the
- * inputs written and no key stop). The bodies of its three hooks (nes_video.h: nes_line, nes_sound, nes_frame),
+ * player's transport (video.h: the windows, the ring, core 1's emulate_video; the 6502's nplayer). The bodies of its three hooks (nes_video.h: nes_line, nes_sound, nes_frame),
  * static inline over the vid_* state, in one copy for session.c (the cart's core 0) and tests/video/vsim.c
  * (source=nes: the simulated Atari). The includer has vid_win, vid_ring, vid_seq, vid_ready, vid_underruns,
  * vid_stop_req, vid_quit_req, vid_mstd, vid_cur as atari_cart.c has them, vid_in (its own; the inputs themselves
@@ -68,7 +67,7 @@
  *  - a picture's display list goes with it into both its views (cv_dlist), for the rows the core drew: a zoom or a machine changes with a
  *    whole picture, and the 6502 knows nothing of it.
  *  - the records are cv_build_field's: a row's colours, the level's voices (the 2600: two channels, so the hold, the rise and the fade twice).
- *  - music (music.h) is a Game Boy to this file, but for its list (mode F, one for good), its bottoms: a picture's two views are its one window, and
+ *  - music (music.h) and a video (video.h) are a Game Boy to this file, but for their list (mode F, one for good), its bottoms: a picture's two views are its one window, and
  *    cv.own: a pause here would leave one picture standing on the screen, and ESC only wakes its screen saver.
  *  - a key newly down goes to the core as cv.key, not to vpad_set (J, T, D and the speeds are the NES's), once; in a pause too, for the next
  *    picture, whose P press isn't one. The inputs go raw (cv.raw: the 2600's) and as port 1's pad (cv.pad: the Game Boy's). ESC, P the same.
@@ -90,7 +89,6 @@ static int32_t ns_m;					// the NES's sound: its running mean (nes_level); its l
 static uint8_t ns_in;					// the next field up from silence: the session's first, the first after a pause (its rest is level 30)
 static uint8_t ns_p, ns_kd;				// P down at the inputs' last read (a press is P down with this 0); the key down
 										// then (KBCODE, $FF none: a setting's press is a new one, vpad_set)
-static const uint8_t ns_colbk[VID_ROWS] = {0};
 static vpad_t ns_pad[2];				// the two ports (vpad_scan's: their Joy2B+ seen bits, devices and speeds, vpad_set's, the session's)
 #define NS_TOP(n)	(&vid_ring[((n) & 1) * 2])	// field n's top slot; its bottom the next
 
@@ -148,7 +146,7 @@ static inline void ns_sound(int raw)
 		cv.snd[0][cv.k++] = nes_level(&ns_m, raw);
 }
 
-// nes_frame, cv_frame: the frame's field (video_run's loop, the emulator the source), ESC's fade and QUIT (1), a pause; the pads (the
+// nes_frame, cv_frame: the frame's field (the emulator the source), ESC's fade and QUIT (1), a pause; the pads (the
 // NES's into pad; the others' cv filled for their next frame)
 static int ns_frame(int m, uint8_t pad[2], int drawn)
 {
@@ -165,7 +163,7 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 	}
 	ns_in = 0;
 	if (m != CV_NES) {		// the picture drawn, its list in both its views (music's is the player's own, for good): the one to show
-		if (m != CV_MUS) {
+		if (m < CV_MUS) {
 			int n = cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny);
 			memcpy(cv.bot + NES_DL_AT, cv.top + NES_DL_AT, n);
 		}
@@ -205,9 +203,9 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		int i = vid_cur;		// the buffer: the picture, or the NES's of the pair
 		if (m == CV_NES) {
 			i = i * 2 + swap;
-			vid_build_field(t, lines, ns_colbk, cv.snd[0], swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM, false, false, end);
-		} else
-			cv_build_field(t, lines, m == CV_VCS, end);
+			cv.col[0] = (uint32_t)(swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM) << 24;
+		}
+		cv_build_field(t, lines, m == CV_VCS, end);
 		memcpy(b->code, t->code + (NES_SPLIT + 1) * VID_STRIDE, (lines - NES_SPLIT) * VID_STRIDE);
 		t->lines = NES_SPLIT, b->lines = lines - NES_SPLIT - 1, b->code[6] = b->code[b->lines * VID_STRIDE + 6] = 1;
 		t->win = vid_win[i], b->win = ns_bot[i];
@@ -262,6 +260,7 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		memcpy(cv.raw, vid_in, RAW_REGS);
 		cv.pad = vpad_core(&ns_pad[0], vpad_gb), cv.mach = vid_mstd;
 		cv.top = vid_win[i], cv.bot = ns_bot[i];
+		cv.t = ns_n > 2 ? NS_TOP(ns_n - 2)->t : 0;		// (field 0's is no time)
 		memset(cv.col, 0, sizeof cv.col);
 	}
 	cv.k = 0;

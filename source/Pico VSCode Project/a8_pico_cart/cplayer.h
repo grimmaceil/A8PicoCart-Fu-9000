@@ -1,4 +1,4 @@
-// The Game Boy, 2600 and music player's 6502 side: $BE10-$BFFF (the display list, the start, the header) and
+// The Game Boy, 2600, music and video player's 6502 side: $BE10-$BFFF (the display list, the start, the header) and
 // its RAM image (2 pages at $0600, served at $D5xx: VID_REG_IMG). Made by tools/mkrom.py
 // from source/Atari Boot ROM/cplayer.asm. Don't edit.
 #ifndef CPLAYER_H

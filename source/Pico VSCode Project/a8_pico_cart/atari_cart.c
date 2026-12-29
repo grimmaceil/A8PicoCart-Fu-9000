@@ -70,7 +70,6 @@
 #include "remember.h"
 #include "reset_sled.h"
 #include "video.h"
-#include "vplayer.h"
 #include "nplayer.h"
 #include "cplayer.h"
 #include "bigcart.h"
@@ -285,7 +284,7 @@ int boot_rom_atr_mode;
 #define CART_TYPE_NONE				0
 #define CART_TYPE_BIG				34	// a cartridge image: served from flash (bigcart.h, bc800.S)
 #define CART_TYPE_GAME				251	// a console's game opened for its session (session.c: game_open)
-#define CART_TYPE_VIDEO				252	// an .A8V opened for the video player
+
 #define CART_TYPE_ATR_400			253	// ATR mounted for the 400/800 ATR mode
 #define CART_TYPE_ATR				254
 #define CART_TYPE_XEX				255
@@ -1244,7 +1243,7 @@ const uint8_t *atr_basic_rom;	// the 400/800's BASIC from /BASIC-ROM, or NULL
 */
 uint8_t *vid_win[4];				// $A000-$BFFF: two pictures (shown, filled), each as is and swapped
 vid_field_t *vid_ring;				// VID_RING fields, field n in n % VID_RING
-uint8_t *vid_img;					// the 6502's player, its RAM image's 2 pages (vplayer.h; a NES session's nplayer.h), served at $D5xx: page 0 till VID_REG_START
+uint8_t *vid_img;					// the 6502's player, its RAM image's 2 pages (nplayer.h, cplayer.h), served at $D5xx: page 0 till VID_REG_START
 volatile uint32_t vid_seq;			// the field core 1 plays
 volatile uint32_t vid_ready;		// fields core 0 has made (0 to vid_ready - 1)
 volatile uint32_t vid_underruns;	// fields core 1 played again, waiting for core 0
@@ -2059,40 +2058,24 @@ void atr400_run(void)
 	}
 }
 
-/* ---- Video player (video.h): core 0's side ---- */
+/* ---- A session's transport (session.h) ---- */
 
-#define vid_s			((vid_stream_t *)&cart_ram[AR_VID_STREAM])
-#define vid_fil			((FIL *)&cart_ram[AR_VID_FIL])
-#define vid_colbk		(&cart_ram[AR_VID_COLBK])	// the picture's COLBKs on the other standard's GTIA (vid_map_colbk, vid_fill_grey)
-#define vid_last_sample	(cart_ram[AR_VID_LAST])		// the fade's start: the last field's last level
-static uint32_t vid_pic_seq;	// the last field made with a new picture
-int vid_cur;					// the picture (pair of windows) the last field made shows (a NES session's too)
+int vid_cur;					// the picture (pair of windows) the last field made shows
 
-static int vid_read(void *ctx, void *buf, uint32_t n)
-{
-	UINT br;
-	return f_read((FIL *)ctx, buf, n, &br) == FR_OK ? (int)br : -1;
-}
-
-static int vid_seek(void *ctx, uint32_t off)
-{
-	return f_lseek((FIL *)ctx, off) == FR_OK ? 0 : -1;
-}
-
-// A session's transport, its open's tail (video_open, game_open): the four windows from cart_ram's start, zeros and
-// the player's part at $BE10 (bin: vplayer's, nplayer's or cplayer's, VP_LEN bytes at VP_BASE, the others' the same), the 6502's
+// Its open's tail (game_open): the four windows from cart_ram's start, zeros and
+// the player's part at $BE10 (bin: nplayer's or cplayer's, NP_LEN bytes at NP_BASE, the others' the same), the 6502's
 // RAM image img, the ring zeroed with slot 0 on window 0 (its links the session's), no field, no key.
 // In flash, once an open
 void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_t *bin)
 {
-	_Static_assert(VP_BASE == NP_BASE && VP_LEN == NP_LEN && VP_MARK == VID_MARK && NP_MARK == VID_MARK &&
+	_Static_assert(NP_MARK == VID_MARK &&
 		GP_BASE == NP_BASE && GP_LEN == NP_LEN && GP_MARK == VID_MARK && AP_BASE == NP_BASE && AP_LEN == NP_LEN && AP_MARK == VID_MARK &&
 		MP_BASE == NP_BASE && MP_LEN == NP_LEN && MP_MARK == VID_MARK,
-		"vplayer.asm's, nplayer.asm's and the three cplayer.asm's window part at one place, their MARK video.h's");
+		"nplayer.asm's and the three cplayer.asm's window part at one place, their MARK video.h's");
 	for (int w = 0; w < 4; w++) {
 		vid_win[w] = &cart_ram[w * VID_WIN_SIZE];
 		memset(vid_win[w], 0, VID_WIN_SIZE);
-		memcpy(vid_win[w] + (VP_BASE - 0xA000), bin, VP_LEN);
+		memcpy(vid_win[w] + (NP_BASE - 0xA000), bin, NP_LEN);
 	}
 	vid_img = &cart_ram[AR_VID_IMG];
 	memcpy(vid_img, img, 2 * VID_BLOCK);
@@ -2100,51 +2083,12 @@ void __attribute__((noinline)) vid_session_open(const uint8_t *img, const uint8_
 	memset(vid_ring, 0, VID_RING * sizeof(vid_field_t));
 	vid_ring[0].win = vid_win[0];	// (the 6502's start is in every window, and runs before the first field)
 	vid_seq = 0;
-	vid_ready = 0;		// no field until the 6502 says which machine it is (video_run, ns_frame)
+	vid_ready = 0;		// no field until the 6502 says which machine it is (ns_frame)
 	vid_mstd = 0;
 	vid_underruns = 0;
 	vid_stop_req = 0;
 	vid_quit_req = 0;
 	vid_cur = 0;
-}
-
-// OPEN_ITEM on an .A8V: the file open, its first picture in window 0 and
-// its first field made. 0, or -1 with a message in msg (30 characters)
-static int video_open(const char *path, char *msg)
-{
-	doneFatFsInit = 0;	// the menu's directory reads unmount the volume
-	if (f_mount(&FatFs, "", 1) != FR_OK) {
-		strcpy(msg, "Can't read flash memory");
-		return -1;
-	}
-	doneFatFsInit = 1;
-	memset(vid_s, 0, sizeof(*vid_s));
-	if (f_open(vid_fil, path, FA_READ) != FR_OK) {
-		strcpy(msg, "Can't open file");
-		return -1;
-	}
-	vid_s->read = vid_read;
-	vid_s->seek = vid_seek;
-	vid_s->ctx = vid_fil;
-	uint8_t audio[VID_LINES];
-	int r = vid_stream_open(vid_s);
-	if (r == VID_OK)
-		r = vid_stream_next(vid_s, audio, 1);		// the first picture decodes
-	if (r == 1)
-		r = vid_stream_open(vid_s);		// (and from the start again, for video_run)
-	if (r != VID_OK) {
-		f_close(vid_fil);
-		strcpy(msg, r == VID_ERR_MAGIC ? "Not an A8V video" :
-			r == VID_ERR_VERSION ? "A8V: a newer version" :
-			r == VID_ERR_FORMAT ? "A8V: bad header or record" : "A8V: bad file");
-		return -1;
-	}
-	vid_session_open(vplayer_img, vplayer_bin);
-	for (int i = 0; i < VID_RING; i++)
-		vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
-	vid_pic_seq = 0;
-	vid_last_sample = 0;	// (a fade before the first field: from silence, not the last video's sound)
-	return 0;
 }
 
 // a fault while a video plays (hardfault_report): every line of every
@@ -2160,7 +2104,7 @@ static void __not_in_flash_func(video_fault_paint)(void)
 		}
 }
 
-void __ram_deferred_func(video_core1)(void)	// (video_run's and game_run's)
+void __ram_deferred_func(video_core1)(void)	// (game_run's)
 {
 	systick_hw->csr = 0;	// (as atr400_core1)
 	systick_hw->rvr = SYSTICK_MASK;
@@ -2180,82 +2124,6 @@ void A52_RAM a52_core1(void)	// game_run's, for a 5200 game
 	CALL_ENGINE(emulate_a52);
 	while (1)
 		__wfe();			// (core 0 resets this core)
-}
-
-// ACTIVATE after video_open: core 1 serves the player; core 0 keeps the
-// fields coming (the file over and over) until the 6502 quits, after a key
-// and a fade. Then back to the command loop: the menu is served at once.
-// (Its start and end are game_run's too, session.c: one function for both
-// re-laid emulate_atr400's spill slots in every arrangement tried, Task D1)
-static void video_run(void)
-{
-	bus_ctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;	// core 1 first
-	vid_active = true;
-	multicore_launch_core1(video_core1);
-	int stopping = 0;	// 1: the fade next (its last record has no marker: the 6502 leaves, QUIT), 2: made
-	uint8_t audio[VID_LINES];
-	while (!vid_quit_req) {
-		if (!vid_mstd) {	// the 6502's first VID_REG_START says; core 1 ignores them until a field is ready
-			__wfe();
-			continue;
-		}
-		int lines = vid_mstd & VID_M_PAL_ANTIC ? VID_LINES_PAL : VID_LINES_NTSC;	// ANTIC's
-		// a file of the other standard than the GTIA's: its colours through the tables, once a new picture (video.h)
-		const uint8_t *map = vid_s->hdr.pal == !(vid_mstd & VID_M_NTSC_GTIA) ? NULL : vid_colortab[vid_s->hdr.pal];
-		const uint8_t *colbk = map ? vid_colbk : vid_s->payload + VID_SCREEN_BYTES;
-		if (stopping == 0 && vid_stop_req)
-			stopping = 1;
-		bool apac = vid_s->hdr.mode == VID_MODE_APAC, swap = apac & vid_ready;		// APAC: every other field swapped
-		if (vid_ready >= vid_seq + VID_RING || stopping == 2) {
-			__wfe();
-			continue;
-		}
-		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
-		if (stopping == 1) {
-			vid_fade_audio(audio, vid_last_sample, lines);
-			vid_build_field(f, lines, colbk, audio, VID_PRIOR_LUM, apac, swap, true);
-			f->win = vid_win[vid_cur * 2 + swap];
-			stopping = 2;
-		} else {
-			// field N = vid_ready goes where field N - VID_RING was: f->t is when that one
-			// started. Core 0 is here once vid_seq >= N - VID_RING + 1, so core 1 is at least
-			// a field past it and (vid_seq <= N - 1) never in this slot: it won't stamp it
-			// again. Field 0 starts with VID_REG_START, no stamp: from field 1's on
-			if (vid_ready > VID_RING)
-				vid_stream_clock(vid_s, f->t, lines);
-			int r = vid_stream_next(vid_s, audio, lines);
-			if (r < 0) {		// a bad read: fade out, back to the menu
-				stopping = 1;
-				continue;
-			}
-			if (r == 1) {
-				// the other pair of windows is free once core 1 shows the last picture
-				while (vid_seq < vid_pic_seq && !vid_quit_req)
-					__wfe();
-				vid_cur ^= 1;
-				if (!apac)
-					vid_fill_grey(vid_win[vid_cur * 2], vid_colbk, vid_s->payload, map);
-				else {
-					vid_fill_screen(vid_win[vid_cur * 2], vid_win[vid_cur * 2 + 1], vid_s->payload, map);
-					if (map)
-						vid_map_colbk(vid_colbk, vid_s->payload + VID_SCREEN_BYTES, map);
-				}
-				vid_pic_seq = vid_ready;
-			}
-			if (!vid_ready)		// the first field: the sound up from silence (never again: a file's ends meet at the middle)
-				vid_fade_in(audio, lines);
-			vid_build_field(f, lines, colbk, audio, VID_PRIOR_LUM, apac, swap, false);
-			f->win = vid_win[vid_cur * 2 + swap];
-			vid_last_sample = audio[lines - 1];
-		}
-		__dmb();
-		vid_ready++;
-	}
-	vid_active = false;
-	multicore_reset_core1();
-	bus_ctrl_hw->priority = 0;
-	f_close(vid_fil);
-	scan_keep = true;	// the menu that comes back: keep the sample point
 }
 
 /* ---- The text reader: core 0's side ---- */
@@ -3056,27 +2924,13 @@ void atari_cart_main()
 					else
 						cart_d5xx[0x01] = 4;	// error, its message at $D502
 				}
-				else if (is_video_file(entry[n].filename))
-				{	// a video: the menu then sends ACTIVATE (from its ATR
-					// mode's reboot stub, which waits for 'A8' at $D5FC).
-					// Not remembered: Remember's record stays as it was
-					bigcart_forget();	// (the player uses cart_ram)
-					if (video_open(path, (char *)&cart_d5xx[0x02]) == 0) {
-						ov_load(video);		// video_run's: video_core1, emulate_video(_ras), vid_in_irq
-						cart_d5xx[0x01] = 6;
-						cartType = CART_TYPE_VIDEO;
-					} else {
-						cart_d5xx[0x01] = 4;	// error, its message at $D502
-						cartType = CART_TYPE_NONE;
-					}
-				}
-				else if (is_game_file(entry[n].filename) || type == PICK_VCS || is_music_file(entry[n].long_filename) ||
+				else if (is_game_file(entry[n].filename) || type == PICK_VCS || is_music_file(entry[n].long_filename) || is_video_file(entry[n].filename) ||
 					(cartType = is_cas_file(entry[n].filename) ? tape_open(path) : load_file(path, type, true)) == CART_TYPE_GAME)
-				{	// a tune (music.c), or a console's game (session.c), by its name, its header, by a pick, or of a size no Atari cartridge has: launched as a video
-					// is (the 6502 knows no file types: it acts on the answer). Not remembered: Remember's record stays as it was
+				{	// a tune (music.c), a video (video.c), or a console's game (session.c), by its name, its header, by a pick, or of a size no Atari cartridge has: the
+					// menu then sends ACTIVATE (from its ATR mode's reboot stub, which waits for 'A8' at $D5FC). Not remembered: Remember's record stays as it was
 					bigcart_forget();	// (the session uses cart_ram)
 					if (game_open(path, (char *)&cart_d5xx[0x02]) == 0) {
-						ov_load(video);		// game_run's, as video_run's (at the call, as the video's above)
+						ov_load(video);		// game_run's: video_core1, emulate_video(_ras), vid_in_irq
 						cart_d5xx[0x01] = 6;
 						cartType = CART_TYPE_GAME;
 					} else {
@@ -3474,13 +3328,6 @@ void atari_cart_main()
 			else if (cartType == CART_TYPE_ATR_400) {
 				diag_in_menu = false;
 				atr400_run();
-			}
-			else if (cartType == CART_TYPE_VIDEO) {
-				diag_in_menu = false;
-				video_run();		// (comes back: the menu next)
-				runlog_end(vid_seq, vid_underruns);
-				diag_in_menu = true;
-				cartType = CART_TYPE_NONE;
 			}
 			else if (cartType == CART_TYPE_GAME) {
 				diag_in_menu = false;

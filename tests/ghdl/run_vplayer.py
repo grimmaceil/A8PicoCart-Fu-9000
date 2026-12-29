@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The video player on the MiSTer fault core in GHDL: the real 6502 player
-(vplayer.asm) against tb_vplayer's model of the cart's $D5xx, on the core's
+(cplayer.asm's mplayer, music's and videos') against tb_vplayer's model of the cart's $D5xx, on the core's
 NTSC or PAL logic; the cycle trace goes to check_video.py. Adapted from the
 diag project's tools/ghdl/cycledump.py (its build and run, its patch table's
 form: read there for the details), which is not changed.
@@ -47,6 +47,7 @@ are under Mark Watson's (tb_vplayer.vhd's header).
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -122,10 +123,12 @@ def sim_ram(ramtop=0xA0):
 def bench(core):
     """The core bench's modules from the tree at core, with the files and PATCHES added."""
     core = Path(core).resolve()
+    # the fault vectors as wide as that core's (224 bits until its 7b55949, 320 since)
+    width = re.search(r'FILE_FAULTS\s*:\s*out\s+std_logic_vector\((\d+ downto 0)\)', (core / 'rtl/fault_file.vhd').read_text(encoding='utf-8'))[1]
     for f in VHDL:
         dst = core / 'sim' / 'core' / f
         if not dst.is_file() or dst.read_bytes() != (HERE / f).read_bytes():
-            shutil.copyfile(HERE / f, dst)
+            dst.write_text(re.sub(r'\b319 downto 0', width, (HERE / f).read_text(encoding='utf-8')), encoding='utf-8', newline='\n')
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(core / 'sim' / 'core'))
     import core_files

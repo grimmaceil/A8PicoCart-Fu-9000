@@ -1,14 +1,13 @@
-// The video player on a simulated Atari: the real 6502 player (vplayer.h:
-// the RAM player since v0.3.8) on a small 6502 with the scan line's timing
+// The sessions on a simulated Atari: the real 6502 players (cplayer.h, nplayer.h:
+// they run from RAM) on a small 6502 with the scan line's timing
 // (WSYNC, mode F DMA, refresh, the display list's fetches), core 1's engine
 // (as cart_engines.h emulate_video: the records at $D5xx, the next at the
 // 6502's WSYNC write, the image's pages on VID_REG_IMG; the inputs' pushes,
-// kept as vid_in_irq keeps them) and core 0's loop (as
-// atari_cart.c video_run) with the real video.c and inflate.c, playing an
-// .A8V until a key stops it and the player goes back to the menu.
+// kept as vid_in_irq keeps them) and core 0's loop (FW/session.h, the cart's one
+// copy) with the real sources: an .A8V (video.c, inflate.c) or a console's game,
+// until a key stops it and the player goes back to the menu.
 //
-//   vsim FILE.A8V [FRAMES] [fault=missstart|dropclock|dupclock[@FRAME[:LINE]]]
-//        [key=option|start|select|key|shift|fire|fire2] [held] [machine=ntsc|pal]
+//   vsim FILE.A8V [FRAMES] [as source=gb below, but slow=, set=] [held] [machine=ntsc|pal]
 //        [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]
 //        [float=FRAME.LINE.CYCLE [floatn=FIELDS] [ret=menu|sled|video] [fdma] [floatcyc=CYCLES]]
 //   vsim GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME] [slow=US] [quit=FRAME] [key=...] [held] [machine=...]
@@ -21,7 +20,7 @@
 //
 // source=nes: the NES cartridge's session (FW/session.h, the cart's one copy of it) on the same
 // transport, the NES player (nplayer.h: no margin-mask players, GTIA 10's eight registers set once, no key stop,
-// the Atari's inputs raw to $D5E0-$D5E9, one a blank line, the sticks every line) in vplayer's place: the emulator (nes/infones, nes/nes_port.cpp, built
+// the Atari's inputs raw to $D5E0-$D5E9, one a blank line, the sticks every line): the emulator (nes/infones, nes/nes_port.cpp, built
 // as the firmware has them) plays the file (NES_ROM: never in the repo; an empty name: SKIP) and drives, as on
 // the cart's core 0: its waits run the simulated Atari a scan line each (__wfe()), so the emulator itself takes
 // no Atari time. NES Start is down at Atari frames 310-319 (START, its CONSOL: the game's tune; a title screen
@@ -118,6 +117,11 @@
 // session finds the last one's. It draws the odd frames, not the even: field 0 shows black, a picture's fields are its B, then its A.
 // Its 192 lines are rows 24-215, its 224 rows 8-231; the rows a picture leaves out must be black, whatever the one before had there.
 // In frames 310-319 fire is down (button 1, most games' start), not START, its PAUSE. What the core draws and plays: tests/sms, not here.
+//
+// No source=, an .A8V: the colour path as source=gb below, with mplayer (mode F: PRIOR, COLBK, AUDC1-4 a line; the players over the
+// picture's margin columns too) and vid_main in the core's place, each field it makes checked against FILE.expect (vid_check: every
+// byte, both registers of every line, every line's level, by the stamp of the field two before), what the Atari then shows and plays
+// against the field made. Any key ends it, down at the start (held) or not; P pauses (pause=, key=p).
 //
 // source=gb, source=a26: the Game Boy's and the 2600's sessions, the same session.h with their real cores (FW/gb, FW/vcs) and
 // the colour player's two images (cplayer.h: mode E, six colour and sound writes a line). The core state, the cartridge's RAM and
@@ -235,7 +239,6 @@
 #include <stdbool.h>
 #include "atari_cart.h"
 #include "video.h"
-#include "vplayer.h"
 #include "nplayer.h"
 #include "cplayer.h"
 #include "cvideo.h"
@@ -243,10 +246,10 @@
 #include "vpos.h"
 #include "vpad.h"
 
-static int ses, nes, sms, cvm;			// a console game's session (0: a video); on the NES's path (HIP, nplayer): source=nes, sms; source=sms; the
-										// colour path's machine (cvideo.h: CV_GB, CV_VCS), else CV_NES, 0, as session.c gives it for both
-#define PL(n)	(cvm == CV_GB ? GP_##n : cvm ? AP_##n : nes ? NP_##n : VP_##n)	// its player's image and labels
-static const char *who = "NES";			// ... its name, in the time file too
+static int nes, sms, cvm = CV_VID;		// on the NES's path (HIP, nplayer): source=nes, sms; source=sms; the
+										// colour path's machine (cvideo.h: CV_GB, CV_VCS, a video: CV_VID), else CV_NES, 0, as session.c gives it for both
+#define PL(n)	(cvm == CV_VID ? MP_##n : cvm == CV_GB ? GP_##n : cvm ? AP_##n : NP_##n)	// its player's image and labels
+static const char *who = "A8V";			// ... its name
 static long frames, line = 200, cyc = 0;	// the beam: scan line 0-261 (PAL 0-311), cycle 0-113
 static uint64_t ncyc;					// its cycles since the start
 static double cyc_us;					// a cycle in the Pico's microseconds
@@ -281,8 +284,6 @@ static void err(const char *fmt, ...)
 static vexp_t ex;
 static bool expect;
 static vpos_t vp;
-static struct { uint8_t snd[VID_LINES]; uint32_t rec; } *xf;	// field N: its lines' levels, its picture's record
-static uint32_t xn;								// fields worked out
 static uint32_t stamp[MAXF];					// when each field started (the timer at its VID_REG_FIELD write)
 static uint32_t fade_seq = UINT32_MAX;		// the fade's field, once core 0 makes it
 // source=nes: what the emulator gave: picture p in xp[p & 7] (field A's window as a grey file's payload, its
@@ -294,49 +295,6 @@ static uint32_t xpic[8];
 static struct { uint8_t y0, ny, win; uint32_t col[CV_ROWS]; } xc[8];	// source=gb, a26: picture p's rows, its buffer (0-2), the rows' colours (cv.col)
 static uint32_t vfield[4];			// source=nes: the field each ring slot holds (a pair a field: its top, its bottom)
 static long pfirst = VID_FIRST, prows = VID_ROWS;	// the picture's scan lines (source=nes: NTSC 16-239, PAL 8-246)
-
-static void exp_to(uint32_t seq)
-{
-	if (seq >= MAXF) { printf("over %d fields\n", MAXF); exit(2); }
-	for (; xn <= seq; xn++) {
-		if (xn == 0)
-			vpos_start(&vp);
-		if (xn == fade_seq) {		// (the fade: the picture stays, nothing of the file is played)
-			xf[xn].rec = xf[xn - 1].rec;
-			continue;
-		}
-		if (xn > VID_RING)
-			vpos_stamp(&vp, stamp[xn - VID_RING], ex.rate, (uint32_t)LN);
-		for (long k = 0; k < LN; k++) {
-			uint32_t i = vpos_line(&vp, ex.total);
-			xf[xn].rec = vexp_rec(&ex, i);
-			xf[xn].snd[k] = (uint8_t)(xn ? vexp_lvl(&ex, i) : vexp_lvl(&ex, i) * k / (LN - 1));	// (field 0: up from silence)
-		}
-	}
-}
-static uint8_t map_pic[VID_PAYLOAD];
-static const uint8_t *exp_pic(uint32_t seq)	// the picture field `seq` shows (a file of the other standard than the GTIA's: its colours mapped)
-{
-	static uint32_t mapped = UINT32_MAX;
-	if (ses)		// (HIP: field A's window on even fields, B's on odd)
-		return (nes && seq & 1 ? xb : xp)[xpic[seq & 7] & 7];
-	exp_to(seq);
-	const uint8_t *p = vexp_pic(&ex, xf[seq].rec);
-	if (fpal == gpal)
-		return p;
-	if (mapped != xf[seq].rec) {
-		mapped = xf[seq].rec;
-		(fgrey ? vmap_grey : vmap_pic)(map_pic, p, vid_colortab[fpal]);
-	}
-	return map_pic;
-}
-static int exp_snd(uint32_t seq, long k)		// its sound at line k
-{
-	if (nes)
-		return xs[0][seq & 7][k];
-	exp_to(seq);
-	return xf[seq].snd[k];
-}
 
 // ---------------- the cart's side ----------------
 enum { C_VIDEO, C_FLOAT, C_MENU, C_SLED };
@@ -365,8 +323,7 @@ static void menu_init(void)		// the menu's engine: cart_d5xx as it may be, $11 a
 static uint8_t cart_ram[128 * 1024];
 static uint8_t *vid_win[4];
 static vid_field_t *vid_ring;
-static const uint8_t *vid_img = vplayer_img, *vid_bin = vplayer_bin;	// the RAM image's 2 pages (page 0: the sign-in page, WAIT at +7), the
-																// window's part; a session's: its player's
+static const uint8_t *vid_img, *vid_bin = mplayer_bin;		// the RAM image's 2 pages (page 0: the sign-in page, WAIT at +7), the window's part
 static uint32_t vid_seq, vid_ready, vid_underruns;
 static uint8_t vid_stop_req, vid_quit_req, vid_mstd;
 
@@ -387,8 +344,8 @@ static bool resetting;			// reset=: from RESET to s0's DMA on (no picture due: a
 // source=nes: core 1 on a bottom slot; the field it plays (seq1 counts slots, two a field); VID_STARTs served on a
 // bottom (a RESET's: the tag's step follows); a VID_START the last $D5F4 or $D5F2 write; the newest top entered, the
 // tops entered again (underruns: ns_reps must say as many); the 6502's WSYNC writes since its field's start
-#define BOT		(ses && (f1 - vid_ring) & 1)
-#define FLD		(ses ? vfield[f1 - vid_ring] : seq1)
+#define BOT		((f1 - vid_ring) & 1)
+#define FLD		vfield[f1 - vid_ring]
 static long rb, last_top = -1, reps, wsn;
 static bool after_start;
 static const char *fault = "";
@@ -419,22 +376,24 @@ static void core1_write(uint8_t addr, uint8_t data)
 		since_write = 0, wsync_w = false;
 		imgs++;
 	} else if (addr == VID_REG_FIELD) {
-		if (ses && (BOT ? fault_now("missend") : fault_now("missplit")))
+		if ((BOT ? fault_now("missend") : fault_now("missplit")))
 			return;		// (fault=missplit: the split's write unseen; missend: the field end's)
-		for (int n = ses && !BOT && fault_now("dupsplit") ? 2 : 1; n--; )	// (fault=dupsplit: counted twice)
+		for (int n = !BOT && fault_now("dupsplit") ? 2 : 1; n--; )	// (fault=dupsplit: counted twice)
 			if (seq1 + 1 < vid_ready) {
 				vid_seq = ++seq1;
 				f1 = f1->next;
 				win = f1->win;
 			} else
 				vid_underruns++;
-		stamp[seq1 % MAXF] = f1->t = timer_now();
+		f1->t = timer_now();
+		if (!BOT)
+			stamp[FLD % MAXF] = f1->t;
 		lp = f1->code;
 		lp_last = lp + f1->lines * VID_STRIDE;
 		since_write = 0, wsync_w = false;
-		if (ses && !BOT && (long)FLD <= last_top)
+		if (!BOT && (long)FLD <= last_top)
 			reps++;		// (a top entered again: core 0 late, the field played again)
-		else if (ses && !BOT)
+		else if (!BOT)
 			last_top = FLD;
 		after_start = false;
 	} else if (addr == VID_REG_START) {
@@ -448,7 +407,7 @@ static void core1_write(uint8_t addr, uint8_t data)
 			starts++;
 			rb += BOT;				// (on a bottom: the tag's step, a field of DMA off, then the top's VID_START)
 			after_start = true;
-			if (ses && !BOT && (long)FLD > last_top)
+			if (!BOT && (long)FLD > last_top)
 				last_top = FLD;
 		}
 	} else if (addr == VID_REG_STOP)
@@ -472,16 +431,10 @@ static void core1_wsync(void)
 		lp += VID_STRIDE;
 }
 
-// core 0 (video_open + video_run), as steps: it returns where the real one
-// would __wfe()
+// core 0: a video's stream (session.c's vid_open), the transport (vid_session_open)
 static FILE *fp;
 static vid_stream_t *vs;
-static uint32_t vid_pic_seq;
-static int vid_cur, stopping;
-static uint8_t last_sample;
-static uint8_t map_colbk[VID_ROWS];
-static int waiting_pic;		// a new picture decoded, waiting for its windows
-static uint8_t wait_audio[VID_LINES];
+static int vid_cur;
 static int rd(void *c, void *b, uint32_t n) { return (int)fread(b, 1, n, (FILE *)c); }
 static int sk(void *c, uint32_t o) { return fseek((FILE *)c, o, SEEK_SET); }
 
@@ -493,9 +446,8 @@ static void core0_open(const char *path)	// (source=nes: NULL, no stream)
 	if (path) {
 		fp = fopen(path, "rb");
 		if (!fp) { perror(path); exit(2); }
-		size_t at = (4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t) + 3) & ~3u;
-		vs = (vid_stream_t *)&cart_ram[at];
-		memset(vs, 0, sizeof(*vs));
+		static vid_stream_t s;
+		vs = &s;
 		vs->read = rd; vs->seek = sk; vs->ctx = fp;
 		uint8_t audio[VID_LINES];
 		int r = vid_stream_open(vs);
@@ -506,74 +458,8 @@ static void core0_open(const char *path)	// (source=nes: NULL, no stream)
 		memset(vid_win[w], 0, VID_WIN_SIZE);
 		memcpy(vid_win[w] + (PL(BASE) - 0xA000), vid_bin, PL(LEN));
 	}
-	for (int i = 0; i < VID_RING; i++) vid_ring[i].next = &vid_ring[(i + 1) % VID_RING];
 	vid_ring[0].win = vid_win[0];
-	vid_seq = 0; vid_ready = 0; vid_pic_seq = 0; vid_cur = 0;
-}
-
-static uint32_t step_lo = UINT32_MAX, step_hi;
-static void core0_step(int budget)
-{
-	uint8_t audio[VID_LINES];
-	while (budget-- > 0 && !vid_quit_req) {
-		if (!vid_mstd)
-			return;
-		int lines = vid_mstd & VID_M_PAL_ANTIC ? VID_LINES_PAL : VID_LINES_NTSC;
-		const uint8_t *map = vs->hdr.pal == !(vid_mstd & VID_M_NTSC_GTIA) ? NULL : vid_colortab[vs->hdr.pal];
-		const uint8_t *colbk = map ? map_colbk : vs->payload + VID_SCREEN_BYTES;
-		if (stopping == 0 && vid_stop_req)
-			stopping = 1;
-		bool apac = vs->hdr.mode == VID_MODE_APAC, swap = apac & vid_ready;
-		if (vid_ready >= vid_seq + VID_RING || stopping == 2)
-			return;
-		vid_field_t *f = &vid_ring[vid_ready % VID_RING];
-		if (stopping == 1 && !waiting_pic) {
-			vid_fade_audio(audio, last_sample, lines);
-			vid_build_field(f, lines, colbk, audio, VID_PRIOR_LUM, apac, swap, true);
-			f->win = vid_win[vid_cur * 2 + swap];
-			fade_seq = vid_ready;
-			stopping = 2;
-		} else {
-			int r;
-			if (waiting_pic) {
-				r = 1;
-				memcpy(audio, wait_audio, VID_LINES);
-			} else {
-				if (vid_ready > VID_RING)		// (field vid_ready - VID_RING was here: when it started)
-					vid_stream_clock(vs, f->t, lines);
-				if (vs->tn >= VID_AVG) {		// the measured step, all the run: a slip's long field mustn't move it
-					if (vs->step < step_lo) step_lo = vs->step;
-					if (vs->step > step_hi) step_hi = vs->step;
-				}
-				r = vid_stream_next(vs, audio, lines);
-			}
-			if (r < 0) { err("stream error %d", r); stopping = 1; continue; }
-			if (r == 1) {
-				if (vid_seq < vid_pic_seq) {		// the real one: __wfe() until core 1 gets there
-					waiting_pic = 1;
-					memcpy(wait_audio, audio, VID_LINES);
-					return;
-				}
-				waiting_pic = 0;
-				vid_cur ^= 1;
-				if (!apac)
-					vid_fill_grey(vid_win[vid_cur * 2], map_colbk, vs->payload, map);
-				else {
-					vid_fill_screen(vid_win[vid_cur * 2], vid_win[vid_cur * 2 + 1], vs->payload, map);
-					if (map)
-						vid_map_colbk(map_colbk, vs->payload + VID_SCREEN_BYTES, map);
-				}
-				vid_pic_seq = vid_ready;
-			}
-			if (!vid_ready)
-				vid_fade_in(audio, lines);
-			vid_build_field(f, lines, colbk, audio, VID_PRIOR_LUM, apac, swap, false);
-			f->win = vid_win[vid_cur * 2 + swap];
-			last_sample = audio[lines - 1];
-		}
-		__sync_synchronize();
-		vid_ready++;
-	}
+	vid_seq = 0; vid_ready = 0; vid_cur = 0;
 }
 
 // source=nes: core 0 is the emulator, as session.c's game_run, the session's field loop the cart's own
@@ -648,7 +534,8 @@ static void made(void)
 {
 	for (uint8_t d[NES_DL_MAX]; vmade < ns_n; vmade++) {
 		vfield[(vmade & 1) * 2] = vfield[(vmade & 1) * 2 + 1] = vmade;
-		int p = npic & 7, i = cvm ? xc[p].win = vid_cur : 0, e = cvm ? i + 1 : 4, n = cvm ? cv_dlist(d, xc[p].y0, xc[p].ny) : nes_dlist(d, mpal), bad = 0;
+		int p = npic & 7, i = cvm ? xc[p].win = vid_cur : 0, e = cvm ? i + 1 : 4, bad = 0,
+			n = cvm == CV_VID ? memcpy(d, mplayer_bin, sizeof d), MP_START - MP_DLIST : cvm ? cv_dlist(d, xc[p].y0, xc[p].ny) : nes_dlist(d, mpal);		// (a video's is the player's own)
 		for (; i < e; i++)
 			bad |= memcmp(vid_win[i] + NES_DL_AT, d, n) || memcmp(ns_bot[i] + NES_DL_AT, d, n);
 		if (bad)
@@ -837,10 +724,65 @@ int nes_frame(uint8_t pad[2], int drawn) { return frame(pad, drawn); }
 
 // source=gb, a26: a picture's rows $A5 before the core draws it (tests/cores' rule): one drawn while it still shows is seen as
 // stripes, a still picture or not. A row the core leaves out isn't: xp gets the stripes too (tests/gb and tests/vcs see that one)
+static uint8_t *row(int y) { return cvm == CV_VID ? cv.top + 16 + (y - 24) * VID_LINE_BYTES : cv_row(y); }		// (a video's from $A010 on: its rows are 24-215)
 static void stripes(void)
 {
-	for (int y = 0; y < CV_ROWS; y++)
-		memset(cv_row(y), 0xA5, VID_LINE_BYTES);
+	for (int y = cvm == CV_VID ? 24 : 0; y < (cvm == CV_VID ? 216 : CV_ROWS); y++)
+		memset(row(y), 0xA5, VID_LINE_BYTES);
+}
+// source none, a video: field n as vid_main made it against the file (FILE.expect; vpos.h): each line's bytes, PRIOR and COLBK, on odd fields
+// each APAC row's two lines the other way round, and its levels: the file's from where the field before stopped, or, in a pause (P) and at the
+// end, down from the last one's last level, then none, and up again after it. The first field's rise is the session's (frame())
+static bool vhold;
+static long holds;
+static uint32_t step_lo = UINT32_MAX, step_hi;
+static void vid_check(uint32_t n)
+{
+	static bool on = true;
+	static uint8_t last, mapped[VID_PAYLOAD];
+	static uint32_t rec, was = UINT32_MAX;
+	bool live = cv.own < 2 && !vhold;
+	uint8_t s[VID_LINES];
+	if (vs->tn >= VID_AVG) {		// the measured step, all the run: a slip's long field mustn't move it
+		step_lo = vs->step < step_lo ? vs->step : step_lo;
+		step_hi = vs->step > step_hi ? vs->step : step_hi;
+	}
+	if (cv.own == 2 && stop_frame < 0) {
+		stop_frame = frames, fade_seq = n;
+		if (frames < key_at)
+			err("stopped before the key");
+	}
+	if (!expect)
+		return;
+	if (n >= MAXF) { printf("over %d fields\n", MAXF); exit(2); }
+	if (!n)
+		vpos_start(&vp);
+	if (live && n > 2)
+		vpos_stamp(&vp, stamp[n - 2], ex.rate, (uint32_t)LN);
+	for (long k = 0; k < LN; k++)
+		if (live) {
+			uint32_t i = vpos_line(&vp, ex.total);
+			rec = vexp_rec(&ex, i);
+			s[k] = (uint8_t)(on ? vexp_lvl(&ex, i) : vexp_lvl(&ex, i) * k / (LN - 1));
+		} else
+			s[k] = (uint8_t)(last * (LN - 1 - k) / (LN - 1));
+	on = live, last = s[LN - 1];
+	const uint8_t *p = vexp_pic(&ex, rec);
+	if (fpal != gpal) {			// (a file of the other standard than the GTIA's: its colours mapped)
+		if (was != rec)
+			(fgrey ? vmap_grey : vmap_pic)(mapped, p, vid_colortab[fpal]);
+		was = rec, p = mapped;
+	}
+	if (cv.k != LN || memcmp(cv.snd[0], s, (size_t)LN))
+		err("field %u: its sound isn't the file's", n);
+	for (int y = 0; y < VID_ROWS; y++) {
+		int j = y ^ (int)(n & !fgrey);
+		uint32_t c = (uint32_t)(fgrey || !(j & 1) ? 0x41 : 0xC1) << 8 | (uint32_t)p[VID_SCREEN_BYTES + j] << 16;		// GTIA 9, 11
+		if (memcmp(row(24 + y), p + j * VID_LINE_BYTES, VID_LINE_BYTES) || cv.col[24 + y] != c) {
+			err("field %u, line %d isn't the picture's line %d (record %u; $%06X, $%06X wanted)", n, y, j, rec, cv.col[24 + y], c);
+			break;
+		}
+	}
 }
 // The core's frame: what it gave, noted for the checks (its rows as this side's own model of its keys and the machine has them; both
 // channels' levels, frame 0's full scale); then what the session gives it for the next: the inputs and the pad (frame(), above), a key newly down
@@ -851,13 +793,15 @@ int cv_frame(void)
 	static const uint8_t greys[5][3] = {{2, 4, 6}, {2, 6, 8}, {2, 6, 10}, {4, 8, 12}, {4, 10, 14}};		// (dark, light, white)
 	uint8_t pad[2] = {0};
 	int p = npic & 7, big = cvm == CV_VCS && nframes && mpal, y0 = cvm == CV_GB ? zoom ? 48 : 12 : big ? 0 : 8, ny = cvm == CV_GB ? zoom ? 144 : 216 : big ? 239 : 224;
+	if (cvm == CV_VID)
+		y0 = 24, ny = 192, vid_check(ns_n);
 	if (cv.y0 != y0 || cv.ny != ny || (cvm == CV_GB && cv.col[y0] != (uint32_t)(greys[grey][2] << 24 | greys[grey][1] << 16 | greys[grey][0] << 8)))
 		err("%s frame %ld: %d rows from %d, the first's colours $%08X: %d from %d wanted, brightness %d", who, nframes, cv.ny, cv.y0, cv.col[cv.y0], ny, y0, grey);
 	xc[p].y0 = cv.y0, xc[p].ny = cv.ny;
 	memset(xc[p].col, 0, sizeof xc[p].col);
 	for (int y = cv.y0; y < cv.y0 + cv.ny; y++)
-		memcpy(xp[p] + y * VID_LINE_BYTES, cv_row(y), VID_LINE_BYTES), xc[p].col[y] = cv.col[y];
-	if (!nframes)
+		memcpy(xp[p] + y * VID_LINE_BYTES, row(y), VID_LINE_BYTES), xc[p].col[y] = cv.col[y];
+	if (!nframes && cvm != CV_VID)
 		memset(cv.snd, cvm == CV_GB ? 60 : 15, sizeof cv.snd);
 	if (frame(pad, 1))
 		return 1;
@@ -871,7 +815,9 @@ int cv_frame(void)
 		if (xc[xpic[n & 7] & 7].win == i)
 			err("picture %d is given to the core while field %u shows it (core 1 plays field %u)", i, n, FLD);
 	stripes();
-	if (cv.key != 0xFF) {
+	if (cvm == CV_VID)
+		vhold ^= cv.key == 0x0A, holds += cv.key == 0x0A;
+	else if (cv.key != 0xFF) {
 		if (cv.key != (nkeys < set_n ? set_k[nkeys].code : kc ? kc : 0xFF))
 			err("%s frame %ld: key %d given to the core is $%02X", who, nframes, nkeys + 1, cv.key);
 		nkeys++, zoom ^= cv.key == 0x17;
@@ -923,7 +869,7 @@ static void antic_frame(void)
 		line_addr[l] = -1, dl_f[l] = 0;
 	must_show = starts && !quitting && !floated && !resetting;
 	shown = 0;
-	if (ses && must_show && dmactl & 0x20) {	// a field's lines from its top slot (tag 0), the NES's its window cur * 2 + (n & 1) (HIP)
+	if (must_show && dmactl & 0x20) {	// a field's lines from its top slot (tag 0), the NES's its window cur * 2 + (n & 1) (HIP)
 		top8 = f1;
 		if (BOT || f1->code[6])
 			bot8++, err("field %u: the frame begins on a bottom view (slot %d)", FLD, (int)(f1 - vid_ring));
@@ -951,7 +897,7 @@ static void antic_frame(void)
 			if (chk && (cart_byte(pc) | cart_byte(pc + 1) << 8) != top)		// the JVB: the list's own start
 				err("display list: JVB to $%04X, the list starts at $%04X", cart_byte(pc) | cart_byte(pc + 1) << 8, top);
 			break;
-		} else if ((ins & 0x0F) == (cvm ? 0x0E : 0x0F)) {
+		} else if ((ins & 0x0F) == (cvm && cvm != CV_VID ? 0x0E : 0x0F)) {
 			if (ins & 0x40) { ctr = cart_byte(pc) | cart_byte(pc + 1) << 8; pc += 2; dl_f[l] = 3; }
 			dl_f[l] |= 4;
 			line_addr[l++] = ctr;
@@ -965,7 +911,7 @@ static void antic_frame(void)
 			err("display list: scan line %ld %s", l, line_addr[l] >= 0 ? "shown" : "not shown");
 			return;
 		}
-	if (ses && jvb != pfirst + prows)		// (NTSC 240, PAL 247: not a mode F line, HRM 4.6)
+	if (jvb != pfirst + prows)		// (NTSC 240, PAL 247: not a mode F line, HRM 4.6)
 		err("display list: the JVB on scan line %ld", jvb);
 	dl_ok = true;
 }
@@ -975,9 +921,9 @@ static void antic_line(long l)
 {
 	if (!dl_ok || line_addr[l] < 0 || floated)
 		return;
-	const uint8_t *e = expect ? exp_pic(FLD) : NULL;
-	int j = (int)(l - VID_FIRST), src = ses ? (int)l - 8 : j ^ (int)(seq1 & !fgrey);	// (a session: NES line, row l - 8)
-	for (int i = 0; e && i < VID_LINE_BYTES; i++) {
+	const uint8_t *e = (nes && FLD & 1 ? xb : xp)[xpic[FLD & 7] & 7];		// (HIP: field A's window on even fields, B's on odd)
+	int src = (int)l - 8;		// (NES line, row l - 8)
+	for (int i = 0; i < VID_LINE_BYTES; i++) {
 		long a = (line_addr[l] & 0xF000) | ((line_addr[l] + i) & 0x0FFF);
 		if (a < 0xA000 || a >= 0xC000 || cart_byte((uint16_t)a) != e[src * VID_LINE_BYTES + i]) {
 			err("field %u, scan line %ld: byte %d at $%04lX isn't the picture's line %d", FLD, l, i, a, src);
@@ -986,7 +932,7 @@ static void antic_line(long l)
 	}
 	shown++;
 	checked++;
-	hues += e && fpal != gpal;
+	hues += cvm == CV_VID && fpal != gpal;
 }
 
 static void next_cycle(void)
@@ -1002,7 +948,7 @@ static void next_cycle(void)
 		}
 		if (line == 8)
 			antic_frame();
-		if (ses && line == NES_SPLIT && dl_ok && (f1 != top8 + 1 || win != ns_bot[(top8->win - cart_ram) / VID_WIN_SIZE]))
+		if (line == NES_SPLIT && dl_ok && (f1 != top8 + 1 || win != ns_bot[(top8->win - cart_ram) / VID_WIN_SIZE]))
 			err("field %u: scan line %d not from its bottom view (slot %d)", FLD, NES_SPLIT, (int)(f1 - vid_ring));	// (the split: NES 191 top, 192 bottom)
 		antic_line(line);
 		if (nes && line && line < LN - 1 && must_show && !quitting && !resetting && !floated) {	// nplayer: the field's PRIOR, blank lines too
@@ -1067,36 +1013,16 @@ static long block_of(void) { return lp >= f1->code && lp <= lp_last ? (lp - f1->
 	// WSYNC moved the cart here (source=nes: a bottom's record j is its field's NES_SPLIT + 1 + j)
 // a step's bytes to its last write (AUDC4): vplayer's 13 instructions, 39; nplayer's 11, 33 (no PRIOR, COLBK; the
 // stick's ldy/sty)
-static bool in_step(uint16_t p) { int n = nes ? 33 : 39; return (p >= PL(STEPA) && p < PL(STEPA) + n) || (p >= PL(STEPB) && p < PL(STEPB) + n) || (p >= PL(STEP) && p < PL(STEP) + n); }
+static bool in_step(uint16_t p) { int n = 33; return (p >= PL(STEPA) && p < PL(STEPA) + n) || (p >= PL(STEPB) && p < PL(STEPB) + n) || (p >= PL(STEP) && p < PL(STEP) + n); }
 static void block_write(uint16_t a, uint8_t v)
 {
 	long k = block_of();
 	if (k < 0) { err("a step's write to $%04X outside a field's records", a); return; }
-	if (nes && (a == 0xD01B || a == 0xD01A)) { err("block %ld writes $%04X: nplayer's steps write AUDC1-4 alone", k, a); return; }
-	if ((a == 0xD01B || a == 0xD01A || a == 0xD201) && acyc != (nes ? (k == NES_SPLIT ? 2 : 108) : a == 0xD01B ? 108 : a == 0xD01A ? 112 : 2 + !!dma(aline, 1)))
-		err("block %ld writes $%04X at cycle %ld (PRIOR, COLBK, AUDC1: 108, 112, 116; nplayer's AUDC1: 108, the split step's 2)", k, a, acyc);
-	if (nes && a == 0xD201 && k != (acyc > 100 ? (aline + 1) % LN : aline))		// (the line it lands before: the split's at its line's 5)
+	if (a == 0xD01B || a == 0xD01A) { err("block %ld writes $%04X: nplayer's steps write AUDC1-4 alone", k, a); return; }
+	if (a == 0xD201 && acyc != (k == NES_SPLIT ? 2 : 108))
+		err("block %ld writes AUDC1 at cycle %ld (108, the split step's 2)", k, acyc);
+	if (a == 0xD201 && k != (acyc > 100 ? (aline + 1) % LN : aline))		// (the line it lands before: the split's at its line's 5)
 		err("block %ld's AUDC1 lands before line %ld", k, acyc > 100 ? (aline + 1) % LN : aline);
-	if (a == 0xD01B || a == 0xD01A) {
-		// the line it lands before: the line's end (cycle 100 on: overscan, ANTIC's blank from 111) and 0-~20
-		long l = cyc >= 100 ? (line + 1) % LN : line;
-		const char *reg = a == 0xD01B ? "PRIOR" : "COLBK";
-		if (!(cyc >= 100 || cyc <= 20))
-			err("%s written mid-line %ld at cycle %ld", reg, line, cyc);
-		if (k != l)
-			err("block %ld's %s lands before line %ld (cycle %ld)", k, reg, l, cyc);
-		if (a == 0xD01B)
-			prior_writes++;
-		if (!expect)
-			return;
-		int j = (int)(k - VID_FIRST), src = j ^ (int)(seq1 & !fgrey);
-		bool pic = j >= 0 && j < VID_ROWS;
-		uint8_t want = a == 0xD01B ? (!pic ? 0x41 : (src & 1) && !fgrey ? 0xC1 : 0x41)	// GTIA 9, 11
-			: pic ? exp_pic(seq1)[VID_SCREEN_BYTES + src] : 0;
-		if (v != want)
-			err("field %u, line %ld: %s $%02X, the picture's line %d wants $%02X", seq1, k, reg, v, src, want);
-		return;
-	}
 	int voice = a == 0xD201 ? 0 : a == 0xD203 ? 1 : a == 0xD205 ? 2 : a == 0xD207 ? 3 : -1;
 	if (voice < 0) { err("a block writes $%04X", a); return; }
 	audc[voice] = v;
@@ -1111,23 +1037,20 @@ static void block_write(uint16_t a, uint8_t v)
 	if (FLD == fade_seq) {			// the fade: down to 0 by its last line
 		if (level > fade_level)
 			err("the fade's level goes up at line %ld", k);
-		if (nes && !k && level != vid_total[xs[0][(FLD - 1) & 7][LN - 1]])	// (source=nes: from where the field before ended)
+		if (!k && level != vid_total[xs[0][(FLD - 1) & 7][LN - 1]])	// (source=nes: from where the field before ended)
 			err("the fade starts at %d, the field before ends at %d", level, vid_total[xs[0][(FLD - 1) & 7][LN - 1]]);
 		fade_level = level;
 		if (k == LN - 1)
 			fade_done = level == 0;
-	} else if (expect) {
-		int want = vid_total[exp_snd(FLD, k)];
-		if (level != want)
-			err("field %u, line %ld: sound level %d, the file's sound wants %d", FLD, k, level, want);
-	} else if (seq1 == 0 && k == 0 && level)
-		err("the first field starts at level %d, not from silence", level);
+	} else if (level != vid_total[xs[0][FLD & 7][k]])
+		err("field %u, line %ld: sound level %d, %d wanted", FLD, k, level, vid_total[xs[0][FLD & 7][k]]);
 }
 
 // source=gb, a26: a step's write to register i of the six (a record's +i, cvideo.h's table), for scan line l: the value the field's
 // row l - 8 or its sound's line l gives; on a picture's line on exactly the design's cycle (its section 2: all before the picture shows,
 // 24), a blank line's colours outside 24-104. Lines 1 to LN-12 get all six, in order, the others (step) the last four, no line left out
-static const uint16_t six[3][6] = {{0}, {0xD016, 0xD017, 0xD201, 0xD203, 0xD205, 0xD207}, {0xD016, 0xD017, 0xD018, 0xD01A, 0xD201, 0xD203}};
+#define CI	(cvm == CV_VID ? 3 : cvm)
+static const uint16_t six[4][6] = {{0}, {0xD016, 0xD017, 0xD201, 0xD203, 0xD205, 0xD207}, {0xD016, 0xD017, 0xD018, 0xD01A, 0xD201, 0xD203}, {0xD01B, 0xD01A, 0xD201, 0xD203, 0xD205, 0xD207}};
 static long wl = -1, landed;	// the line of the last such write (-1: none since a VID_START); the lines that had theirs
 static int wm;					// its registers so far, a bit each
 static bool ram_pc(uint16_t p)	// the player's RAM: the image, cplayer's third piece at $0500
@@ -1136,7 +1059,8 @@ static bool ram_pc(uint16_t p)	// the player's RAM: the image, cplayer's third p
 }
 static void reg_write(int i, uint8_t v)
 {
-	static const uint8_t at[3][6] = {{108, 112, 3, 11, 19, 47}, {108, 112, 3, 13, 23, 55}, {112, 3, 9, 17, 39, 65}};	// a line, with ANTIC's address, 200's
+	static const uint8_t at[4][6] = {{108, 112, 3, 11, 19, 47}, {108, 112, 3, 13, 23, 55}, {112, 3, 9, 17, 39, 65}, {112, 3, 7, 15, 31, 61}};	// a line, with ANTIC's address, 200's, a video's
+		// (its 200 has no address: tests/test_cplayer.py)
 	int n = FLD & 7, vcs = cvm == CV_VCS, colour = i < (vcs ? 4 : 2);
 	long l = acyc > 104 ? (aline + 1) % LN : aline;
 	uint32_t c = l >= 8 && l < 8 + CV_ROWS ? xc[xpic[n] & 7].col[l - 8] : 0, w = cvm == CV_GB && !c ? xc[xpic[n] & 7].col[xc[xpic[n] & 7].y0] >> 24 << 8 : c;	// (w: beside the picture the white's)
@@ -1147,12 +1071,12 @@ static void reg_write(int i, uint8_t v)
 		landed += wl >= 0, wl = l, wm = 0;
 	}
 	if (v != want || wm >> i)
-		err("field %u, line %ld: $%04X gets $%02X, $%02X wanted (registers so far $%02X)", FLD, l, six[cvm][i], v, want, wm);
+		err("field %u, line %ld: $%04X gets $%02X, $%02X wanted (registers so far $%02X)", FLD, l, six[CI][i], v, want, wm);
 	wm |= 1 << i;
 	if (cvm == CV_GB && c && gtia[0x18] != c >> 24)		// (its white isn't a line's: taken in the blank lines before)
 		err("field %u, line %ld: COLPF2 is $%02X, the picture's white $%02X", FLD, l, gtia[0x18], c >> 24);
-	if (line_addr[l] >= 0 ? acyc != at[l == NES_SPLIT ? 2 : dl_f[l] >> 1 & 1][i] : colour && acyc >= 24 && acyc <= 104)
-		err("field %u, line %ld: $%04X written at cycle %ld", FLD, l, six[cvm][i], acyc);
+	if (line_addr[l] >= 0 ? acyc != at[l == NES_SPLIT ? 2 + (cvm == CV_VID) : dl_f[l] >> 1 & 1][i] : colour && acyc >= 24 && acyc <= 104)
+		err("field %u, line %ld: $%04X written at cycle %ld", FLD, l, six[CI][i], acyc);
 	if (FLD == fade_seq && l == LN - 1)
 		fade_done = v == 0x10;
 }
@@ -1205,6 +1129,8 @@ static void np_write(uint8_t r, uint8_t v)
 	static const uint8_t regs[14] = {0, 0, 0, 0, 0, 0, 2, 4, 6, 8, 10, 12, 14, 0};	// $D00D-$D01A: GRAFP0-3, GRAFM, COLPM0-3, COLPF0-3, COLBK
 	static const uint8_t cregs[28] = {16, 208, 16, 208, 0x55, 0x55, 0x55, 0x55, 255, 255, 255, 255, 0x55, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0x55, 0x55, 14, 0x55, 0, 1};
 		// cplayer's, set once ($D000-$D01B): four black players, quad, over the border, COLPF2 $0E (the Game Boy's: reg_write), COLBK 0, PRIOR 1; $55: not set by it
+	static const uint8_t vregs[28] = {0, 20, 202, 226, 0x55, 0x55, 0x55, 0x55, 255, 255, 255, 255, 0x55, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0x55, 14, 0, 0x55, 0, 0x55};
+		// a video's: the players over its margin columns too, COLPF2 0 (COLPF0: no hi-res line shows it)
 	static const uint16_t src[RAW_REGS] = {0xD300, 0xD010, 0xD011, 0xD01F, 0xD20F, 0xD209, 0xD200, 0xD201, 0xD202, 0xD203};	// vpad.h's RAW_*
 	if (cart_rd && (r == VID_REG_IMG || r == VID_REG_FIELD || r == VID_REG_START || (r >= VID_REG_IN && r < VID_REG_IN + RAW_REGS)))
 		err("a cart read right before $D5%02X (the bus cycle before the write) by $%04X", r, op_pc);
@@ -1226,8 +1152,9 @@ static void np_write(uint8_t r, uint8_t v)
 			err("field %u: %ld stick writes since the field before's end, %ld wanted (one a line)", FLD, st_n, LN);
 		st_ends += r == VID_REG_FIELD && st_plain, st_n = 0, st_plain = r == VID_REG_FIELD;
 		wsn = 0;
+		const uint8_t *cr = cvm == CV_VID ? vregs : cregs;
 		for (int i = 0; cvm && i < 28; i++)
-			if (gtia[i] != cregs[i] && cregs[i] != 0x55 && !(i == 0x18 && cvm == CV_GB))
+			if (gtia[i] != cr[i] && cr[i] != 0x55 && !(i == 0x18 && cvm == CV_GB))
 				err("field %u: $%04X is $%02X", FLD, 0xD000 + i, gtia[i]);
 		if (r == VID_REG_START)
 			wl = -1;
@@ -1267,7 +1194,7 @@ static void wr8(uint16_t a, uint8_t v)
 	since_write++;
 	bool seen = cart == C_VIDEO || (cart == C_FLOAT && ret_to == C_VIDEO);	// the video engine sees the bus
 	if ((a & 0xFF00) == 0xD500) {
-		if (seen) { if (ses) np_write(a & 0xFF, v); core1_write(a & 0xFF, v); if (vid_quit_req && cart == C_VIDEO) menu_init(); }
+		if (seen) { np_write(a & 0xFF, v); core1_write(a & 0xFF, v); if (vid_quit_req && cart == C_VIDEO) menu_init(); }
 		else if (cart == C_SLED && a == 0xD5DF) menu_init();
 		else if (cart == C_MENU) {
 			menu_d5[a & 0xFF] = v;
@@ -1278,7 +1205,7 @@ static void wr8(uint16_t a, uint8_t v)
 	if ((a & 0xFF00) == 0xD200 && muted && !(op_pc >= PL(GONE) && op_pc < PL(GONE) + 14))
 		serr("POKEY written after the mute", a);
 	if (a == 0xD20B) {		// POTGO: the pots' next scan; source=nes: nplayer's, once a field after its four pot writes, in a blank line, from RAM
-		if (ses && ((in_w & 0x3C0) != (nes ? 0x3C0 : 0) || pg || (nes ? aline >= pfirst && aline < pfirst + prows : aline != 0) || !ram_pc(op_pc)))	// (cplayer's in line 0)
+		if (((in_w & 0x3C0) != (nes ? 0x3C0 : 0) || pg || (nes ? aline >= pfirst && aline < pfirst + prows : aline != 0) || !ram_pc(op_pc)))	// (cplayer's in line 0)
 			err("POTGO in line %ld by $%04X (the pots written $%X, POTGO %d before): once a field, after the four pots, in a blank line, from RAM",
 				aline, op_pc, in_w >> 6, pg);
 		pg++, potgo = ncyc, pot_up = 0;
@@ -1293,7 +1220,7 @@ static void wr8(uint16_t a, uint8_t v)
 		muted_early = vid_stop_req == 0;			// (the mute before any key's fade: the marker missed)
 	}
 	int i = cvm && op_pc < PL(RINIT) ? 5 : -1;		// (cplayer's loops and step are all of its RAM below rinit)
-	while (i >= 0 && six[cvm][i] != a)
+	while (i >= 0 && six[CI][i] != a)
 		i--;
 	if (cvm ? i >= 0 : in_step(op_pc)) {
 		if (floated && !muted && (a & 0xFF00) == 0xD200) garbage_audc++;
@@ -1445,11 +1372,10 @@ static int atari_step(void)
 		memset(ram + 0x0600, 0xFF, 512);			// (the image must come again: $FF is no opcode here)
 		if (cvm)
 			memset(ram + GP_L2RAM, 0xFF, GP_L2END - GP_L2SRC);
-		if (ses)
-			memset(ram + (cvm ? GP_RD : NP_RD), 0xFF, 40);	// (and the record's pointers: rinit's rz copies them again)
+		memset(ram + (cvm ? GP_RD : NP_RD), 0xFF, 40);	// (and the record's pointers: rinit's rz copies them again)
 		memset(gtia + (cvm ? 0 : 0x0D), 0x55, cvm ? 28 : 15);	// (and rinit write GRAFP0-3, GRAFM, $D012-$D019, COLBK again, s0 PRIOR; cplayer's all)
 	}
-	if (ses && (pc == PL(STEPB) ? line > 20 && line < 190 : cvm && pc == GP_L2RAM) && fault_now("slip"))
+	if ((pc == PL(STEPB) ? line > 20 && line < 190 : cvm && pc == GP_L2RAM) && fault_now("slip"))
 		for (int i = 0; i < 114; i++)		// fault=slip: the 6502 held a line in loop 1, cplayer's in loop 2 too (a line behind the beam from here)
 			next_cycle();
 	int r = step();
@@ -1462,7 +1388,7 @@ static int atari_step(void)
 	consol = 7; skstat = 0xFF; trig0 = trig1 = 1; porta = 0xFF; jdown = 0;		// every input up, then those down now
 	if ((frames >= key_at && frames < release) || (held && frames < 60))
 		press(key);
-	if (ses && frames >= esc_at && frames < esc_at + 10)
+	if ((cvm != CV_VID || !strcmp(key, "p")) && frames >= esc_at && frames < esc_at + 10)		// (a video's key ends it by itself, but P)
 		press("esc");
 	if (pause_f >= 0 && ((frames >= pause_f && frames < pause_f + 100) || (frames >= pause_f + 120 && frames < pause_f + 130)))
 		press("p");
@@ -1501,17 +1427,12 @@ static int atari_step(void)
 		for (long i = 0, n = (long)((ncyc - potgo) / 114); i < 4; i++)
 			if (!(pot_up >> i & 1) && ((joy >> i / 2 & 1 && !(jdown >> i & 1)) || n >= 228))
 				pot[i] = (uint8_t)(n >= 228 ? 228 : n > 1 ? n : 1), pot_up |= 1 << i;
-	if (vid_stop_req && stop_frame < 0) {		// (a video's VID_REG_STOP; nplayer has none: the session's stop, made())
-		stop_frame = frames;
-		if (frames < key_at)
-			err("stopped before the key");
-	}
 	if (vid_quit_req && quit_frame < 0) {
 		quit_frame = frames;
 		if (keys_down())
 			err("back to the menu with a key down");
 	}
-	if (frames > (ses ? esc_at : key_at) + 210) {
+	if (frames > esc_at + 210) {
 		err("didn't go back to the menu");
 		return -1;
 	}
@@ -1556,7 +1477,9 @@ static int ses_end(int r)
 	// that ends it (pause=: 120 frames on; key=p: none, ESC ends the session paused)
 	bool kok = (!(kpad[0] | kpad[1] | kz | kx) || key_on > 0 || miss_f >= 0) && (cvm || view(esc_at - 60) == 1 || (view(esc_at - 60) == 2 ? zpics : xpics));
 	long pp = pause_f >= 0 ? pause_f : key_at;
-	bool pok = pauses == (pause_f >= 0 || !strcmp(key, "p")) && (!pauses || (pz_from > pp && pz_from <= pp + 3
+	// a video: P is its own (vid_check has the sound; the holds here); the measured step the file's rate x the machine's line time
+	// (a clock counted twice ends its field a line early: a real field time, a line in 16 fields off: 16 of 65,536)
+	bool pok = cvm == CV_VID ? !pauses && holds == 2 * (pause_f >= 0) + !strcmp(key, "p") : pauses == (pause_f >= 0 || !strcmp(key, "p")) && (!pauses || (pz_from > pp && pz_from <= pp + 3
 		&& (pause_f >= 0 ? pz_to >= pp + 120 && pz_to <= pp + 122 : pz_to < 0)));
 	// a press in the pads of the frame whose field is 2 or 3 after the one the 6502 wrote it in (ns_frame's wait: the
 	// field it makes the next core 1 plays), slow or not, underruns or not; slow=: underruns over a field's time only
@@ -1564,6 +1487,11 @@ static int ses_end(int r)
 		&& st_ends > 0)), under = slow > LN * 114 * cyc_us;	// (rb, dupsplit:
 										// 4 once, the tag's step or the split's second enters the next top a field before it shows, so
 										// core 0 makes the one after a field early)
+	double ratio = cvm == CV_VID ? vs->hdr.rate * cyc_us * 114 * 65536 / 1e9 : 0;
+	bool vok = cvm != CV_VID || vid_seq >> 1 <= 2 * VID_AVG || (fabs(vs->step - ratio) < 1 && step_hi - step_lo <= ratio / (VID_AVG * LN) + 2);
+	if (cvm == CV_VID)
+		printf("the step %u to %u/65536 (the machine's ratio %.2f)%s; %ld lines mapped for the other GTIA; %s\n", step_lo, step_hi, ratio, vok ? "" : ": WRONG", hues,
+			expect ? "each field against the file" : "the structure alone (noexpect)");
 	// an encoder whose device the keys set: checked (enc=, set=)
 	bool eok = true;
 	char et[2][128];
@@ -1578,10 +1506,10 @@ static int ses_end(int r)
 			snprintf(et[q], sizeof et[q], "a stick (device %d, speed %d)", ns_pad[q ^ ns_pad[0].sw].dev, ns_pad[q ^ ns_pad[0].sw].sp);
 	}
 	// source=gb, a26: every key given to the core once, the file's list in the fourth window's place as it was put there
-	int keys = set_n + !!kc * (1 + held), listed = 1;
-	for (int k = 0; cvm && k < VID_WIN_SIZE / 2; k++)
+	int keys = cvm == CV_VID ? 0 : set_n + !!kc * (1 + held), listed = 1;
+	for (int k = 0; cvm && cvm != CV_VID && k < VID_WIN_SIZE / 2; k++)
 		listed &= ((uint16_t *)vid_win[3])[k] == k;
-	bool ok = r == 1 && safety == 0 && fok && (cvm ? landed && checked && nkeys == keys && listed : pblank && (sms || heap == NES_HEAP)) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
+	bool ok = r == 1 && safety == 0 && fok && vok && (cvm ? landed && checked && nkeys == keys && listed : pblank && (sms || heap == NES_HEAP)) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
 		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? key_at - 3 - 2 * (rs + rb + sl + sp) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
 		&& kok && pok && aok && tok && eok;
@@ -1649,8 +1577,6 @@ static void slurp_expect(const char *a8v)
 	uint8_t *b = malloc(n);
 	if (n <= 0 || fread(b, 1, n, f) != (size_t)n || vexp_load(&ex, b, n, fpacked)) { printf("%s: not an expect file\n", path); exit(2); }
 	fclose(f);
-	xf = calloc(MAXF, sizeof *xf);
-	expect = true;
 }
 
 int main(int argc, char **argv)
@@ -1693,13 +1619,13 @@ int main(int argc, char **argv)
 		else if (!strncmp(argv[i], "at=", 3))
 			cyc = atol(argv[i] + 3) % 114;
 		else if (!strcmp(argv[i], "source=nes"))
-			ses = nes = 1, vid_img = nplayer_img, vid_bin = nplayer_bin;
+			nes = 1, cvm = 0, who = "NES", vid_img = nplayer_img, vid_bin = nplayer_bin;
 		else if (!strcmp(argv[i], "source=sms"))
-			ses = nes = sms = 1, who = "SMS", vid_img = nplayer_img, vid_bin = nplayer_bin;
+			nes = sms = 1, cvm = 0, who = "SMS", vid_img = nplayer_img, vid_bin = nplayer_bin;
 		else if (!strcmp(argv[i], "source=gb"))
-			ses = 1, cvm = CV_GB, who = "GB", vid_img = gplayer_img, vid_bin = gplayer_bin;
+			cvm = CV_GB, who = "GB", vid_img = gplayer_img, vid_bin = gplayer_bin;
 		else if (!strcmp(argv[i], "source=a26"))
-			ses = 1, cvm = CV_VCS, who = "A26", vid_img = aplayer_img, vid_bin = aplayer_bin;
+			cvm = CV_VCS, who = "A26", vid_img = aplayer_img, vid_bin = aplayer_bin;
 		else if (!strncmp(argv[i], "slow=", 5))
 			slow = atol(argv[i] + 5);
 		else if (!strncmp(argv[i], "quit=", 5))
@@ -1760,7 +1686,7 @@ int main(int argc, char **argv)
 		printf("SKIP vsim source=%s_ROM\n", sms ? "sms: set SMS" : "nes: set NES");
 		return 0;
 	}
-	if (!ses) {
+	if (cvm == CV_VID) {
 		uint8_t h[8];
 		FILE *hf = fopen(file, "rb");
 		if (!hf || fread(h, 1, 8, hf) != 8) { printf("%s: no header\n", file); return 2; }
@@ -1774,22 +1700,47 @@ int main(int argc, char **argv)
 	LN = mpal ? VID_LINES_PAL : VID_LINES_NTSC;
 	cyc_us = period ? period / (LN * 114) : 2e6 / (gpal ? 3546895 : 3579545);	// (twice the CPU clocks, Hz)
 	release = key_at + 10;
-	esc_at = strcmp(key, "esc") ? release : key_at;		// (a session: ESC after any other key)
-	if (ses) {		// as game_open and game_run: the file's sectors (in one piece here, list k = k: nes_host has them scattered)
+	esc_at = strcmp(key, "esc") && (cvm != CV_VID || !strcmp(key, "p")) ? release : key_at;		// (ESC after any other key; a video ends by any but P)
+	uint8_t *bot = cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t);
+	const char *m = NULL;
+	expect = true;
+	if (cvm == CV_VID) {		// as session.c: the players over the picture's margin columns too
+		static uint8_t img[512];
+		vid_img = memcpy(img, mplayer_img, sizeof img);
+		memcpy(img, (uint8_t[]){0, 20, 202, 226}, 4);
+		if (noexpect)
+			expect = false;
+		else
+			slurp_expect(file);
+		core0_open(file);
+		memset(&cv, 0xA5, sizeof cv);
+		ns_open(bot, vid_bin, 0);
+		for (int i = 0; i < 3; i++)		// (a picture's two views are its one window)
+			ns_bot[i] = vid_win[i];
+		cv_start(vid_win[1], ns_bot[1]);
+		memcpy(in_val, (const void *)vpad_irq.raw, RAW_REGS);
+		pfirst = VID_FIRST, prows = VID_ROWS;
+		stripes();
+		core1_start();
+		pc = PL(START), S = 0xF0;
+		while (!vid_mstd)
+			__wfe();
+		cv.mach = vid_mstd;
+		vid_main(vs, vid_win[3]);
+	} else {		// as game_open and game_run: the file's sectors (in one piece here, list k = k: nes_host has them scattered)
 		static uint8_t g[(2 << 20) + 1];
 		static uint16_t list[NES_SECTORS];
 		static uint8_t state[CV_HEAP] __attribute__((aligned(8))), cram[32768] __attribute__((aligned(8)));	// (a core's; the Game Boy cartridge's RAM)
 		static cv_t w;
-		uint8_t *bot = cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t);
 		FILE *gf = fopen(file, "rb");
 		if (!gf) { perror(file); return 2; }
 		uint32_t size = (uint32_t)fread(g, 1, sizeof g, gf);
-		const char *m = cvm | sms ? NULL : nes_check(g, size);
+		m = cvm | sms ? NULL : nes_check(g, size);
 		fclose(gf);
 		if (m) { printf("%s: %s\n", file, m); return 2; }
 		for (int k = 0; k < NES_SECTORS; k++)
 			list[k] = k;
-		fgrey = expect = true;		// (mode 9 on every line, nothing swapped; the grey shown as it is on either GTIA)
+		fgrey = true;		// (mode 9 on every line, nothing swapped; the grey shown as it is on either GTIA)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
@@ -1815,59 +1766,8 @@ int main(int argc, char **argv)
 		pc = PL(START);
 		S = 0xF0;
 		cvm == CV_GB ? gb_main() : cvm ? vcs_main() : sms ? sms_main() : nes_main();	// back once the session has seen QUIT
-		back_frame = frames;
-		for (;;)
-			atari_line();		// on to the OS's cold start: the report
 	}
-	if (!noexpect)
-		slurp_expect(file);
-	core0_open(file);
-	core0_step(10);
-	core1_start();
-	pc = PL(START);
-	S = 0xF0;		// (the OS's stack)
-	int r;
-	while ((r = atari_step()) == 0) {
-		static long last_line = -1;
-		if (line != last_line) {			// core 0 gets time every scan line
-			last_line = line;
-			core0_step(1);
-		}
-	}
-	if (floatcyc) {			// a glitch: plays on, errors only in its frame and the next, as a fault's
-		bool gok = r == 1 && safety == 0 && float_frame >= 0 && ret_frame >= 0 && (errors == 0 || (first_err >= float_frame && last_err <= float_frame + 1))
-			&& vid_underruns == 0 && stop_frame >= key_at && fade_done && starts == 1 && !muted_early;
-		printf("%s glitch of %lu cycles at frame %ld line %ld cycle %ld: %s, %u fields played, VID_START %ld, errors %ld (frames %ld-%ld), safety %ld%s\n%s\n",
-			file, (unsigned long)floatcyc, float_f, float_l, float_c, r == 1 ? "back to the menu" : "STOPPED", vid_seq, starts, errors, first_err, last_err, safety,
-			muted_early ? ", left the video at the glitch" : "", gok ? "PASS" : "FAIL");
-		return gok ? 0 : 1;
-	}
-	if (float_f >= 0)
-		return float_end(r);
-	bool fault_ok = !*fault || (fault_frame >= 0 && (errors == 0 || (first_err >= fault_frame && last_err <= fault_frame + 1)));
-	long errs_outside = *fault ? (fault_ok ? 0 : errors) : errors;
-	long want_starts = 1;	// (a slip of the cart's: mended by the next VID_FIELD, no resync)
-	bool ok = r == 1 && safety == 0 && fault_ok && errs_outside == 0 && vid_underruns == 0 && stop_frame >= key_at
-		&& (long)vid_seq >= key_at - 3 && fade_done && starts == want_starts;
-	// what the cart made of the machine: the step at the end against the file's rate x the machine's line time
-	double ratio = vs->hdr.rate * cyc_us * 114 * 65536 / 1e9;
-	// (a clock counted twice ends its field a line early: a real field time, a line in 16 fields off: 16 of 65,536)
-	if (vid_seq > 2 * VID_AVG && (fabs(vs->step - ratio) >= 1 || step_hi - step_lo > ratio / (VID_AVG * LN) + 2)) {
-		errors++; ok = false;
-		printf("the step %u (%u to %u in the run), the machine's ratio is %.2f\n", vs->step, step_lo, step_hi, ratio);
-	}
-	printf("%s on a machine of %s ANTIC, %s GTIA (a field %.1f us): %s, %u fields played (%ld frames), ",
-		file, mpal ? "PAL" : "NTSC", gpal ? "PAL" : "NTSC", cyc_us * 114 * LN, r == 1 ? "back to the menu" : "STOPPED", vid_seq, frames);
-	if (expect)
-		printf("%ld display lines checked against the file (%ld of them mapped for the other standard's GTIA)", checked, hues);
-	else
-		printf("the structure alone (noexpect: %ld display lines shown, not checked)", checked);
-	printf(", the step %u to %u/65536 (the machine's ratio %.2f); VID_START %ld time%s (%ld wanted), underruns %u, PRIOR writes %ld, late WSYNC %ld, errors %ld",
-		step_lo, step_hi, ratio, starts, starts == 1 ? "" : "s", want_starts, vid_underruns, prior_writes, late_wsync, errors);
-	if (*fault)
-		printf(" (%s at frame %ld line %ld%s)", fault, fault_frame, fault_frame_line, fault_frame < 0 ? ": never happened" : !fault_ok ? ", not mended within a frame" : errors ? ", mended" : "");
-	if (!fade_done)
-		printf(" (the fade didn't end at 0)");
-	printf("\n%s\n", ok ? "PASS" : "FAIL");
-	return ok ? 0 : 1;
+	back_frame = frames;
+	for (;;)
+		atari_line();		// on to the OS's cold start: the report
 }

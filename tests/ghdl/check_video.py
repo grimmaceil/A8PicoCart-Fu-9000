@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""check_video.py TRACE: the video player's timing (v0.3.8: the player in
-RAM, a record a line) in a cycle trace of the MiSTer fault core
+"""check_video.py TRACE: the video player's timing (the shared player
+in RAM, cplayer.asm's mplayer, a record a line) in a cycle trace of the MiSTer fault core
 (tb_vplayer.vhd; format: the diag project's docs/design/cycle-trace-format.md):
 8-byte records, a header whose byte 15 is the standard, 0 NTSC or 1 PAL.
 Exit 0 and "PASS", or 1 and what failed; then the run's numbers (VID_START,
@@ -23,7 +23,7 @@ of the lines mod 262/312 must fit every read (they are all tried; none fits:
 the standard's line count isn't ANTIC's, or the 6502 saw VCOUNT out of step;
 more than one: the reads don't say which line is which, a failure too).
 
-Checks (L = 262 or 312; vplayer.h's labels):
+Checks (L = 262 or 312; cplayer.h's labels):
  - the 6502 reads $D014 (GTIA's PAL register: bits 1-3 zero on PAL) and the
    standard shows in it;
  - VID_START ($D5F2) is written once (a second is a resync: the player lost
@@ -41,24 +41,27 @@ Checks (L = 262 or 312; vplayer.h's labels):
    lines 32 and 134 (62: ANTIC fetches the LMS address on cycles 6-7 too),
    the other blank ones, the field's last, L-4 to L-1 (the keys, the
    marker, VID_FIELD), and line 0 (DMACTL, the display list);
- - record k of a field (k counts PRIOR writes since VID_START or VID_FIELD):
-   its PRIOR ($D01B, $41 or $C1) and COLBK ($D01A, k mod 256: the test's
-   records say k that way) are written at the end of line k-1, the right-hand
+ - record k of a field (step k is the one after its WSYNC write k + 1 since
+   the field's start): its PRIOR ($D01B, $41 or $C1) and COLBK ($D01A, k mod
+   256: the test's records say k that way), in steps 1 to L-12 (not in the
+   blank lines at the field's end), are written at the end of line k-1, the right-hand
    overscan and ANTIC's horizontal blank (antic.vhdl: 111-16): cycles 105-113
-   of line k-1 or 0-20 of line k; a field has L records and L WSYNC writes
-   (the cart's advances), and VID_FIELD writes are 114 * L cycles apart;
+   of line k-1 or 0-20 of line k; a field has L-12 of each and L WSYNC writes
+   (the cart's advances); VID_FIELD is written twice a field, after step 200's
+   WSYNC (line 199: the cart's bottom slot) and in its last line, and those
+   last ones are 114 * L cycles apart;
  - the 6502 runs from RAM from the loader's first opcode on: no instruction
    fetched from the cart ($A000-$BFFF or $D5xx). An instruction fetched from
    p is a read of p that the 6502's next cycle follows with a read of p + 1,
    as every instruction's second cycle does (the player's own reads of the
    cart are each followed by an opcode from RAM); the loader's first is the
-   first such at VP_LDR ($0100: `start`'s copy loop reads it once before, its
+   first such at MP_LDR ($0100: `start`'s copy loop reads it once before, its
    STA $0100,X's dummy read);
  - no 6502 access to the cart (S4, S5 or CCTL) in the 3 cycles after its write
    to $D5xx or to WSYNC (core 1's time for its work: cart_engines.h);
  - ANTIC's DMA after VID_START: the display list's first fetch of each
-   field is at VP_DLIST ($BE10, one list for both standards) and the
-   picture's first line's data ($A000) is fetched in line 32 on both, fields
+   field is at MP_DLIST ($BE10, one list for both standards) and the
+   picture's first line's data ($A010) is fetched in line 32 on both, fields
    114 * L cycles apart;
  - every 6502 access to $D5xx has CCTL asserted.
 """
@@ -68,11 +71,11 @@ from collections import defaultdict
 
 from mkvid import vplayer
 
-LINE, RELEASE, STEP, HBLANK_LATE, FIRST, LAST_OK = 114, 105, 111, 20, 32, 103
-LMS = (32, 134)                                  # the display list's LMS lines: $A000 and $B000
+LINE, RELEASE, STEP, HBLANK_LATE, FIRST, LAST_OK, SPLIT = 114, 105, 111, 20, 32, 103, 201   # (SPLIT: WSYNC writes to the first VID_FIELD)
+LMS = (32, 134)                                  # the display list's LMS lines: $A010 and $B000
 STD = ((262, 0x04), (312, 0x01))                 # per standard: lines a field, VID_START's data (NTSC GTIA; PAL ANTIC)
 LAB = vplayer()[0]
-DL, DL_END, LDR = LAB['VP_DLIST'], LAB['VP_START'], LAB['VP_LDR']   # the display list (`start` follows it); the loader
+DL, DL_END, LDR = LAB['MP_DLIST'], LAB['MP_START'], LAB['MP_LDR']   # the display list (`start` follows it); the loader
 PALREG, WSYNC, VCOUNT, COLBK, PRIOR = 0xD014, 0xD40A, 0xD40B, 0xD01A, 0xD01B
 IMG, START, FIELD = 0xD5F0, 0xD5F2, 0xD5F4
 S4, S5, CCTL = 2, 4, 8
@@ -196,22 +199,25 @@ def check(std, recs):
             fail('late', f'clock {r[0]}: WSYNC written on cycle {c} of line {ln}, after {LAST_OK}: its line missed')
     notes.append('WSYNC written by cycle (slack): ' + ', '.join(f'{k} {latest[k]} ({LAST_OK - latest[k]})' for k in kinds if k in latest))
 
-    # the records, by field
-    k, nw, fields, cyc = None, 0, [], {PRIOR: set(), COLBK: set()}
+    # the records, by field: nw WSYNC writes since its start, so step nw - 1, record nw - 1
+    nw, n, fields, cyc = None, {PRIOR: 0, COLBK: 0}, [], {PRIOR: set(), COLBK: set()}
     for r in cpu:
         if r[0] < t_start or r[3] & 1:
             continue
+        if r[1] == FIELD and nw == SPLIT:       # (the top slot's end, in mid-field: the bottom follows)
+            continue
         if r[1] in (START, FIELD):
-            if k is not None and (k, nw) != (L, L):
-                fail('field', f'clock {r[0]}: the field before had {k} records and {nw} WSYNC writes, want {L} each')
-            k, nw = 0, 0
+            if nw is not None and (nw, n[PRIOR], n[COLBK]) != (L, L - 12, L - 12):
+                fail('field', f'clock {r[0]}: the field before had {n[PRIOR]} PRIORs, {n[COLBK]} COLBKs and {nw} WSYNC writes, '
+                              f'want {L - 12}, {L - 12} and {L}')
+            nw, n = 0, {PRIOR: 0, COLBK: 0}
             fields.append(r[0])
-        elif r[1] == WSYNC and k is not None:
+        elif r[1] == WSYNC and nw is not None:
             nw += 1
-        elif r[1] in (PRIOR, COLBK) and k is not None:
-            kb = k if r[1] == PRIOR else k - 1
+        elif r[1] in (PRIOR, COLBK) and nw is not None:
+            kb = nw - 1
+            n[r[1]] += 1
             if r[1] == PRIOR:
-                k += 1
                 if r[2] not in (0x41, 0xC1):
                     fail('record', f'clock {r[0]}: PRIOR ${r[2]:02X}')
             elif r[2] != kb & 0xFF:
@@ -240,7 +246,7 @@ def check(std, recs):
                     g.append([])
                 g[-1].append(r)
         return g
-    dls, pics = groups(DL, DL_END), groups(0xA000, 0xA028)
+    dls, pics = groups(DL, DL_END), groups(0xA010, 0xA038)
     for g in dls:
         if g[0][1] != DL:
             fail('dlist', f'clock {g[0][0]}: the display list is fetched from ${g[0][1]:04X}, want ${DL:04X}')

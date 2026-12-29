@@ -3,6 +3,7 @@
  */
 #include <string.h>
 #include "video.h"
+#include "cvideo.h"
 #include "inflate.h"
 #include "colortab.h"
 
@@ -43,7 +44,7 @@ int vid_parse_header(const uint8_t b[VID_HDR_SIZE], vid_header_t *h)
 // even steps off at worst, where no table is 18 to 23). So a level plays as the total whose output is nearest its even step of the
 // swing: the rest, level 30, is total 14 (0.504); 0 stays 0 (the players' own mute: no step at a session's ends, and every fade ends
 // there) and 60 stays 60; 41 totals are in use, a level 1.09 even steps off at worst (level 10). 61-63, which only a packed file not
-// the converter's can hold: 0. In flash, as the two that call this are (vid_build_field, cv_build_field)
+// the converter's can hold: 0. In flash, as the one that calls this is (cv_build_field)
 const uint8_t vid_total[64] = {
 	0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14,
 	15, 16, 16, 17, 17, 18, 19, 20, 20, 21, 22, 23, 24, 25, 26, 27, 29, 30, 32, 33, 35, 37, 39, 42, 44, 48, 51, 55, 60
@@ -53,26 +54,6 @@ void vid_audio_voices(uint8_t level, uint8_t audc[4])
 {
 	for (unsigned i = 0, t = vid_total[level]; i < 4; i++)
 		audc[i] = 0x10 | (uint8_t)((t + i) / 4);
-}
-
-void vid_build_field(vid_field_t *f, int lines, const uint8_t colbk[VID_ROWS], const uint8_t audio[VID_LINES],
-	uint8_t prior, bool apac, bool swap, bool end)
-{
-	uint8_t *r = f->code, a[4];
-	f->lines = lines;
-	for (int k = 0; k < lines; k++, r += VID_STRIDE) {
-		int j = k - VID_FIRST, src = j ^ swap;		// the picture's line shown here
-		bool pic = j >= 0 && j < VID_ROWS;
-		r[0] = !pic ? VID_PRIOR_LUM : !apac ? prior : src & 1 ? VID_PRIOR_HUE : VID_PRIOR_LUM;	// (mode 9 on the blank lines)
-		r[1] = pic ? colbk[src] : 0;
-		vid_audio_voices(audio[k], a);
-		r[2] = a[0];
-		r[7] = VID_MARK;
-		r[VID_STRIDE + 3] = a[1];		// AUDC2-4: the next record's (the 6502 reads them after its WSYNC write)
-		r[VID_STRIDE + 4] = a[2];
-		r[VID_STRIDE + 5] = a[3];
-	}
-	r[7] = end ? 0 : VID_MARK;		// record `lines`: the last line's AUDC2-4, and the end
 }
 
 void vid_fade_audio(uint8_t audio[VID_LINES], uint8_t from, int n)
@@ -87,51 +68,65 @@ void vid_fade_in(uint8_t audio[VID_LINES], int n)
 		audio[k] = (uint8_t)(audio[k] * k / (n - 1));
 }
 
-void vid_fill_screen(uint8_t *win, uint8_t *swp, const uint8_t payload[VID_PAYLOAD], const uint8_t *map)
+// two lookups a byte of a row (mode 1: its luminance byte's and its hue byte's nibbles paired; mode 2: a line's, over a black hue line)
+static void vid_map(uint8_t *o, const uint8_t *p, const uint8_t *map, bool apac)
 {
-	for (int j = 0; j < VID_ROWS; j += 2) {		// a row: lines j (luminance) and j + 1 (hue), never either side of line 102
-		int at = j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES;
-		const uint8_t *p = payload + j * VID_LINE_BYTES, *cb = payload + VID_SCREEN_BYTES + j;
-		uint8_t *l = win + at, *h = l + VID_LINE_BYTES, *sh = swp + at, *sl = sh + VID_LINE_BYTES;
-		if (!map) {
-			memcpy(l, p, 2 * VID_LINE_BYTES);
-			memcpy(sh, p + VID_LINE_BYTES, VID_LINE_BYTES);
-			memcpy(sl, p, VID_LINE_BYTES);
-			continue;
-		}
-		// the row's slice: 256 bytes of flash (32 of XIP's 8-byte cache lines) for its 160 lookups
-		const uint8_t *m = map + VID_CT_ROWS + ((cb[0] >> 4) << 11 | (cb[1] & 0x0E) << 7);
-		for (int i = 0; i < VID_LINE_BYTES; i++) {		// a byte of each line: two pixels, (l, h) -> l' << 4 | h'
-			uint8_t x = p[i], y = p[i + VID_LINE_BYTES];
+	const uint8_t *cb = p + VID_SCREEN_BYTES;
+	uint8_t *oc = o + VID_SCREEN_BYTES;
+	for (int j = 0, n = 1 + apac; j < VID_ROWS; j += n, p += n * VID_LINE_BYTES, o += n * VID_LINE_BYTES) {
+		int row = cb[j] >> 4 << 3 | (apac ? cb[j + 1] >> 1 & 7 : 0);
+		const uint8_t *m = map + VID_CT_ROWS + (apac ? row << 8 : 0);
+		oc[j] = map[row] & 0xF0;
+		if (apac)
+			oc[j + 1] = map[row] & 0x0E;
+		for (int i = 0; i < VID_LINE_BYTES; i++) {		// two pixels, (l, h) -> l' << 4 | h'
+			uint8_t x = p[i], y = apac ? p[i + VID_LINE_BYTES] : 0;
 			uint8_t a = m[(x & 0xF0) | y >> 4], b = m[(uint8_t)(x << 4) | (y & 15)];
-			l[i] = sl[i] = (a & 0xF0) | b >> 4;
-			h[i] = sh[i] = (uint8_t)(a << 4) | (b & 15);
+			o[i] = (a & 0xF0) | b >> 4;
+			if (apac)
+				o[i + VID_LINE_BYTES] = (uint8_t)(a << 4) | (b & 15);
 		}
 	}
 }
 
-void vid_map_colbk(uint8_t out[VID_ROWS], const uint8_t colbk[VID_ROWS], const uint8_t *map)
+void vid_main(vid_stream_t *s, uint8_t copy[VID_PAYLOAD])
 {
-	for (int j = 0; j < VID_ROWS; j += 2) {
-		uint8_t m = map[(colbk[j] >> 4) << 3 | (colbk[j + 1] >> 1 & 7)];
-		out[j] = m & 0xF0;			// the tint
-		out[j + 1] = m & 0x0E;		// the brightness
-	}
-}
-
-void vid_fill_grey(uint8_t *win, uint8_t colbk[VID_ROWS], const uint8_t payload[VID_PAYLOAD], const uint8_t *map)
-{
-	for (int j = 0; j < VID_ROWS; j++) {
-		const uint8_t *p = payload + j * VID_LINE_BYTES;
-		uint8_t *l = win + (j < 102 ? j * VID_LINE_BYTES : 0x1000 + (j - 102) * VID_LINE_BYTES);
-		if (!map) {
-			memcpy(l, p, VID_LINE_BYTES);
-			continue;
+	int lines = cv.mach & VID_M_PAL_ANTIC ? VID_LINES_PAL : VID_LINES_NTSC;		// ANTIC's
+	const uint8_t *map = s->hdr.pal == !(cv.mach & VID_M_NTSC_GTIA) ? NULL : vid_colortab[s->hdr.pal], *p = map ? copy : s->payload;
+	bool apac = s->hdr.mode == VID_MODE_APAC, hold = 0, on = 1;		// on: the field before had sound
+	uint8_t last = 0, arm = 3;
+	cv.y0 = 24, cv.ny = VID_ROWS, cv.own = 1;
+	for (int swap = 0; ; swap ^= apac) {
+		bool live = !hold && cv.own < 2;
+		if (live) {
+			if (cv.t)
+				vid_stream_clock(s, cv.t, lines);
+			int r = vid_stream_next(s, cv.snd[0], lines);
+			if (r < 0)			// a bad read: the last field
+				cv.own = 2, live = 0;
+			else if (!on)
+				vid_fade_in(cv.snd[0], lines);
+			if (r == 1 && map)
+				vid_map(copy, s->payload, map, apac);
 		}
-		const uint8_t *m = map + VID_CT_ROWS;			// tint 0, brightness 0's slice: m[l * 16] = l' << 4
-		colbk[j] = map[payload[VID_SCREEN_BYTES + j] >> 4 << 3] & 0xF0;
-		for (int i = 0; i < VID_LINE_BYTES; i++)		// two luminances a byte
-			l[i] = (m[p[i] & 0xF0] & 0xF0) | m[(uint8_t)(p[i] << 4)] >> 4;
+		if (!live)				// down from where the sound was, then none
+			vid_fade_audio(cv.snd[0], last, lines);
+		on = live, last = cv.snd[0][lines - 1], cv.k = lines;
+		for (int y = 0; y < VID_ROWS; y++) {
+			int j = y ^ swap;
+			memcpy(cv.top + 16 + y * VID_LINE_BYTES, p + j * VID_LINE_BYTES, VID_LINE_BYTES);
+			cv.col[24 + y] = (apac && j & 1 ? VID_PRIOR_HUE : VID_PRIOR_LUM) << 8 | p[VID_SCREEN_BYTES + j] << 16;
+		}
+		if (cv_frame())
+			return;
+		hold ^= cv.key == 0x0A;		// P, the one key that doesn't end it. The others once all are up (the RETURN or fire that began it): the
+		const uint8_t *i = cv.raw;	// first two records are the start's idle ones, then the 6502's
+		bool key = !(i[RAW_SKSTAT] & 4);
+		if ((key && (i[RAW_KBCODE] & 0x3F) != 0x0A) || !(i[RAW_SKSTAT] & 8) || (i[RAW_CONSOL] & 7) != 7 || !(i[RAW_TRIG0] & i[RAW_TRIG1] & 1)) {
+			if (!arm)
+				cv.own = 2;
+		} else if (arm && !key)
+			arm--;
 	}
 }
 

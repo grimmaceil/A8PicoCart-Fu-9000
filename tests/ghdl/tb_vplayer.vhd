@@ -2,7 +2,7 @@
 -- tb_vplayer.vhd: the Atari800_Faults core's bus, one record a machine
 -- cycle, in the diag project's cycle trace format (docs/design/
 -- cycle-trace-format.md there), with the A8PicoCart's video player's cart
--- model on the $D5xx bus: the REAL 6502 player (vplayer.asm, in the .car's
+-- model on the $D5xx bus: the REAL 6502 player (cplayer.asm's mplayer, in the .car's
 -- $BE10-$BFFF) runs against it on the core's NTSC or PAL logic, and
 -- check_video.py reads the trace.
 --
@@ -23,7 +23,7 @@
 -- (cart_engines.h, emulate_video): MEM(vid_at + vid_a), MEM being
 -- CART_FILE's bytes (mkvid.py: the player's RAM image, pages 0 and 1, then
 -- a field's 263 records for an NTSC ANTIC and 313 for a PAL one, 8 bytes
--- each: video.c's vid_build_field) and $FF past them. vid_at is
+-- each: cvideo.c's cv_build_field) and $FF past them. vid_at is
 --   page 0 of the image until a write says otherwise (the sign-in page)
 --   writes $D5F0 VID_IMG    page (data bit 0) of the image
 --          $D5F2 VID_START  this field's record 0; its data (the 6502's MACH,
@@ -33,9 +33,10 @@
 --                           only the hues: the model's records have none).
 --                           The first is taken (the firmware's core 0 may want
 --                           a field more: WAIT, and the 6502's VID_START again)
---          $D5F4 VID_FIELD  the next field's record 0 (the same table)
+--          $D5F4 VID_FIELD  the next slot: from the top (records 0-200) the bottom (201 on),
+--                           from the bottom the next field's top (the same table)
 --   the 6502's write to WSYNC (A0-A12 $140A, as core 1 matches it)  the next
---          record, never past the field's last (record 262 or 312); on a
+--          record, never past the slot's last (record 200; 262 or 312); on a
 --          page of the image none
 -- vid_at changes at the clock of the write's record; the 6502 reads the
 -- cart 4 cycles later at the soonest (STA VID_START / LDA MARKER), where
@@ -332,7 +333,7 @@ begin
 		variable refresh : boolean := false;        -- ANTIC_REFRESH_CYCLE was high in it
 		variable r_addr, r_data, r_flags : natural := 0;
 		variable multi, n_cpu, n_dma, n_ref, n_idle : natural := 0;
-		variable at, last, fld : natural := 0;      -- the model: vid_at, the field's last record, its record 0
+		variable at, last, fld : natural := 0;      -- the model: vid_at, the slot's last record, the field's record 0
 		constant HEAD_LEN : natural := (22 + NAME'length + 7) / 8 * 8;
 
 		function slv_nat(v : std_logic_vector) return natural is   -- (a bit that isn't '1' or 'H': 0)
@@ -463,9 +464,15 @@ begin
 								case r_addr mod 256 is
 								when 16#F0# => at := (r_data mod 2) * 256; last := at;
 								when 16#F2# => fld := NTSC_AT + (r_data mod 2) * (PAL_AT - NTSC_AT);   -- bit 0: PAL's
-									last := fld + (262 + (r_data mod 2) * 50) * 8; at := fld;
+									last := fld + 200 * 8; at := fld;
 									report "VS " & integer'image(r_data) & " at " & integer'image(c);
-								when 16#F4# => at := fld;
+								when 16#F4# =>
+									if last = fld + 200 * 8 then
+										at := last + 8;
+										if fld = NTSC_AT then last := fld + 262 * 8; else last := fld + 312 * 8; end if;
+									else
+										at := fld; last := fld + 200 * 8;
+									end if;
 								when others => null;
 								end case;
 							end if;
