@@ -133,6 +133,27 @@ for k, n in ((.82, ''), (.48, 'small ')):
         o.extend(wing(k, d, far).sprite('%s%s wing up %d degrees' % (n, 'back' if far else 'near', d)) for d in (68, 42, 14, -16, -42))
 o.append('};\n')
 
+# the astronaut, turned as he is drawn, so square points: 48 x 48, 8 to a word as a sprite's; the suit white, the visor dark with the sun in it
+im = Image.new('L', (48 * S, 48 * S))
+d = ImageDraw.Draw(im)
+
+
+def limb(l, w, *pts):
+    q = [((x + 24) * S, (y + 24) * S) for x, y in pts]
+    d.line(q, l * 16, round(w * S))
+    for x, y in q:
+        d.ellipse((x - w * S / 2, y - w * S / 2, x + w * S / 2, y + w * S / 2), l * 16)
+
+
+limb(6, 9, (-6, -7), (6, -7), (6, 5), (-6, 5), (-6, -7))                            # the pack on his back
+for pts in (((-6, -4), (-15, -7), (-18, -15)), ((6, -4), (15, 2), (19, -3)), ((-3, 7), (-7, 15), (-5, 20)), ((3, 7), (9, 13), (15, 18))):
+    limb(2, 7, *pts), limb(12, 5.5, *pts), limb(8, 5, pts[1]), limb(9, 6, pts[2])   # arms and legs, their joints, gloves and boots
+limb(2, 14, (0, -3), (0, 4)), limb(14, 12, (0, -3), (0, 4))
+limb(6, 4, (-2, 2), (2, 2)), limb(15, 1.5, (-2, 2)), limb(1, 1.5, (2, 2))           # the controls on his chest
+limb(2, 17, (0, -13)), limb(15, 15, (0, -13)), limb(3, 9, (-1, -13), (1, -13)), limb(15, 2.5, (-3, -15))
+a = np.clip(np.rint(np.array(im, float).reshape(48, S, 48, S).mean((1, 3)) / 16), 0, 15).astype(int)
+table('uint32_t vis_man[48 * 6]', [sum(int(c) << 4 * i for i, c in enumerate(r[j:j + 8])) for r in a for j in range(0, 48, 8)], 12, lambda x: '0x%X' % x)
+
 # 0-9, 3 x 5: a row an octal digit, the top one highest
 o.append('static const uint16_t vis_dig[10] = {075557, 026227, 071747, 071717, 055711, 074717, 074757, 071111, 075757, 075717};\n#endif\n')
 

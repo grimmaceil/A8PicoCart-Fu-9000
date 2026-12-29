@@ -247,6 +247,15 @@ static FAST void echo(int32_t *pcm, int n)
 static FAST void run(int n)
 {
 	uint8_t *reg = dsp.reg;
+	if (mu.skip) {						// (unheard: which voices are on, and the time)
+		for (int i = 0; i < 8; i++)
+			if (reg[KOFF] >> i & 1)
+				dsp.v[i].mode = RELEASE;
+			else if (dsp.konw >> i & 1)
+				dsp.v[i].kon = 5, dsp.v[i].mode = ATTACK;
+		dsp.kon = dsp.konw = 0, dsp.have += n, dsp.now = (dsp.now + n) % 30720;
+		return;
+	}
 	while (n) {
 		int k = 1, i, j, kon = 0, d;
 		uint32_t q;

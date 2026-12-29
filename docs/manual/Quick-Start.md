@@ -63,7 +63,7 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
 - **In a game of another console:** `ESC` ends it, `P` pauses, `S` swaps the two
   joystick ports, paddles too. **Leave a game you saved in with `ESC`:** only then the cart keeps the save. All the keys:
   [Games of Other Consoles](Console-Games.md).
-- **Music:** RETURN on a tune plays it, then the file's other tunes and the folder's next. Fire changes the picture, `C` the colours,
-  right and left the tune; `ESC` goes back to the menu. [Music](Music.md).
+- **Music:** RETURN on a tune plays it, then the file's other tunes and the folder's next. Up and down pick a control, right and left change it (the
+  first is the tune); fire changes the picture; `ESC` goes back to the menu. [Music](Music.md).
 - **A damaged drive:** hold fire on joystick 1 while switching on, then
   press `R` at `Reset flash memory?` (this erases the cart's files).

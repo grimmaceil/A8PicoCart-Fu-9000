@@ -10,6 +10,7 @@
 #   run_trk.sh arm [FIELDS [TUNE ...]]	the firmware's own (build/a8_pico_cart.elf, ELF=) on a simulated Pico at 250 MHz, trk_arm.mjs: the cache emptied
 #				  before each field, waves on: a tune's average and longest field, its stack; over 8.6 ms on NTSC (LINES=312: 10.8) fails. The
 #				  heaviest real tunes if none is named. ARENA=N: only so many bytes of the core's memory; PROF=N: what takes the longest
+#   run_trk.sh vis [FIELDS]		the same Pico: every picture at 192 lines, the sliders, the panel and all nine filters, ms a field (the pictures' share: 2.9). WAY=N: how far deep space has come
 # MUS_DIR: a folder with the clones libxmp (5c63c2f7), hivelytracker (f393ca7c) and it2play, where the study put them otherwise; without it SKIP.
 # No tune nor anything made from one goes into the repository. Usage (Linux/WSL); arm-none-eabi-gcc, node: PATH or the maintainer's ~/opt, ~/.local
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$HERE/../.."
@@ -19,13 +20,15 @@ PATH="$PATH:$HOME/opt/arm-gnu/bin:$HOME/.local/bin"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export T PYTHONDONTWRITEBYTECODE=1
 bad=0
-[ -d "$MUS_DIR/libxmp/src" ] || { echo "SKIP trk: no libxmp in MUS_DIR ($MUS_DIR)"; exit 0; }
-if [ "$1" = arm ]; then
+[ "$1" = vis ] || [ -d "$MUS_DIR/libxmp/src" ] || { echo "SKIP trk: no libxmp in MUS_DIR ($MUS_DIR)"; exit 0; }
+if [ "$1" = arm ] || [ "$1" = vis ]; then
+	VIS=; [ "$1" = arm ] || VIS=1
 	E="${ELF:-$REPO/build/a8_pico_cart.elf}" N=${2:-3600} D="$MUS_DIR/libxmp/test-dev/data" H="$MUS_DIR/hivelytracker/Songs"; shift; shift
 	arm-none-eabi-nm "$E" | grep -q ' trk_open$' || { echo "SKIP trk arm: no firmware with the trackers in it ($E): ./build.sh"; exit 0; }
 	arm-none-eabi-objcopy -O binary "$E" "$T/fw.bin"		# names: the other machines' sets lie at .ov_trk's addresses
 	arm-none-eabi-objdump -t "$E" | sed -nE 's/^([0-9a-f]{8}) (.{7}) (\S+)\t[0-9a-f]+ (\.hidden )?(.*)$/\1|\2|\3|\5/p' |
 		awk -F'|' '$3 !~ /^\.ov_/ || $3 == ".ov_trk" { print $1, ($2 ~ /F/ ? "t" : "b"), $4 }' > "$T/fw.sym"
+	[ -z "$VIS" ] || set -- vis-192-{0..12} vis-128-{13..15}
 	[ $# = 0 ] && set -- "$D"/m/{4th_Symmetriad.it,Fight2.it,"another life.it",sll7.mod,xyce-dans_la_rue.xm,"memories of anna.mmd1"} "$D"/p/data_jack.s3m "$H"/{yoake_no_myoujou,drainage_proble}.hvl
 	printf '%s\n' "$@" | REPO="$REPO" xargs -P ${JOBS:-$(nproc)} -d '\n' -n 1 node --single-threaded "$HERE/trk_arm.mjs" "$T/fw" $N || bad=1
 	exit $bad

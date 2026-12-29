@@ -19,6 +19,17 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.13: the music player's controls
+
+**A test build, not flashed yet.** v0.4.2.12 and what the user asked for on 2026-12-29 ("build new controls. Like an eq", "advance and rewind", high and low pass, "add screen saver mode", "slowly roll the screen",
+"make it more colorful", a loop, the file's name): [the design](superpowers/specs/2026-12-29-music-controls-design.md), [the keys](manual/Music.md#the-controls).
+
+- **The sound with everything off** is v0.4.2.12's, level for level (`test_music`). The filters are at most 0.8 dB off their curves.
+- **Seeking:** what a tune sounds like after a skip against the same tune played through, every kind: loudness within 1.5 dB, all notes right; MOD, AHX and MP3 to the sample.
+- **Pictures:** 13, at 128 and 192 lines, in every set of colours, NTSC and PAL: no more than 3 flashes a second in any (2.0 the most, the scopes).
+- **Time** (a simulated Pico; of a field's 16.7 ms a tune's core has 8.6 at most): a picture 0.8 to 2.6 ms, deep space 3.2 while something large is near, all nine filters 1.0, the panel 0.4.
+- **Whole sessions** on the firmware with the new keys: every line as the PC's harness has it, 0 underruns.
+
 ## v0.4.2.12: MED 4 tunes
 
 **A test build, on cart 3 since 2026-12-29 08:47** (the user: "flash"), 404 files the same after it. Commit `21299f4`, md5 `4ede4ccced9392afef6b355baf065254`: v0.4.2.11 and a music player that plays MED 4 (the user, of `march of wonders.med` and `Synth-a-sysmic.med`, which said `Not a module`: "yes add the older format", 2026-12-29).

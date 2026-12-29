@@ -42,7 +42,7 @@ the beginning.** Everything below works on an XL/XE too.
 
 ## After v0.4.2: not released yet
 
-In the test builds, the newest is v0.4.2.12 (29 December 2026). The release, v0.4.2, doesn't have these:
+In the test builds, the newest is v0.4.2.13 (29 December 2026). The release, v0.4.2, doesn't have these:
 
 - **Atari 7800 games** (`.A78`) in full colour (tried); `G` makes one grey.
 - **Saved games**: a NES, Game Boy or Master System cartridge's battery saves are kept on the cart's
@@ -50,6 +50,8 @@ In the test builds, the newest is v0.4.2.12 (29 December 2026). The release, v0.
 - **Clearer sound** in console games, music and videos, and truer notes on the NES (tried with NES games).
 - **`X`** in a NES or Master System game: a sharper picture (tried).
 - **`-` and `=`** in a Game Boy game: a darker screen and back (tried).
+- **Music with controls** (not tried yet): an equalizer, high and low pass, back and on in a tune, a loop, seven more pictures,
+  and a screen saver: [Music](Music.md#the-controls).
 - **Older `.MED` tunes** of the Amiga, those of MED 2.10 to 3 (tried).
 - **`/CART.LOG`**, a short log for [reporting a problem](Troubleshooting.md#reporting-a-problem).
 - **Atari 5200 games**: right sound and colours in the 27 games where v0.4.2 slips for a while, and RESET no

@@ -1,7 +1,7 @@
 /**
  * A music session's part of core 0 on the PC (run.sh): the firmware's own music.c, vis.c, the tunes' cores (trk/) and cvideo.c, its FatFs over a flash
- * image of mkflashfs.c's, given the inputs by the frame. A frame is a call of cv_frame: a pause's fields, ESC's and the rise from silence after
- * the start or a pause are session.h's, not in here (video_sim.mjs has them).
+ * image of mkflashfs.c's, given the inputs by the frame. A frame is a call of cv_frame: the rise from silence after the
+ * start is session.h's, not in here (video_sim.mjs has it); a pause and ESC are the player's own (cv.own), ESC in SCRIPT the end.
  *   host IMG /TUNE.MOD FRAMES MACH SCRIPT OUT
  * OUT, a record a frame: the picture as ANTIC reads it, 192 x 40 bytes; a word a line, mu_line's (PRIOR in bits 8-15, COLBK 16-23); mu.lines levels
  */
@@ -61,7 +61,7 @@ int cv_frame(void)
 		if (f == fr)
 			*(what == 'k' ? &cv.key : &cv.pad) = v;
 	}
-	return fr == frames;
+	return fr == frames || cv.own > 1;
 }
 
 int main(int c, char **v)
@@ -77,7 +77,7 @@ int main(int c, char **v)
 	if (m)
 		printf("refused: %s\n", m), exit(3);
 	printf("%s: \"%s\", \"%s\", %s, %d songs, %d voices\n", mu.path, mu.title, mu.author, mu.kind, mu.songs, mu.voices);
-	cv_start(win[1], NULL), cv.mach = 0x80 | strtol(v[4], NULL, 16);		// (ns_open, game_run)
+	cv_start(win[1], NULL), cv.raw[RAW_SKSTAT] = 0xFF, cv.mach = 0x80 | strtol(v[4], NULL, 16);		// (ns_open, game_run)
 	frames = atoi(v[3]), script = v[5];
 	mus_main();
 	printf("%d frames, the last of %s, song %d\n", fr, mu.path, mu.song);

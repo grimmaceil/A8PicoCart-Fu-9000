@@ -154,6 +154,8 @@ static FAST void lines(fm_t *f, fm_ch *c, const int16_t *s, int n)		// a channel
 static FAST void run(fm_t *f, fm_ch *c, int to)		// channel c up to the field's sample `to`
 {
 	fm_op *o = c->o;					// in the registers' order: 1 3 2 4
+	if (mu.skip)						// (unheard: the envelopes stand still, the notes go on)
+		c->at = to;
 	// B's levels and in 1 and 5 A's go through the chip's one-sample delay: they begin a place earlier, with the run's before; m: where they are
 	int16_t *A = f->buf + 1, *C = A + FM_RUN + 1, *B = C + FM_RUN + 1, *m, *out;
 	for (int n, i; (n = to - c->at) > 0; c->at += n) {

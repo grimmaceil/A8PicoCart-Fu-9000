@@ -1,14 +1,20 @@
 // Host test for vis.c, the music player's pictures: each with each palette, on NTSC and PAL, the beat known (a tracker's) and found, over
 // 600 fields of a made-up mix: a drum, a bass, a lead and hats, then (field 300 on) all of it cut in and out five times a second, the
 // worst case for the flashes; from 500 on C every 25 fields.
-//   rows_all_written   a field drawn twice from the same state, over two patterns: the same bytes, lines 0-159 and their words, and nothing
+// Each at both heights, over the panel and as a screen saver.
+//   rows_all_written   a field drawn twice from the same state, over two patterns: the same bytes, mu.rows lines and their words, and nothing
 //                      beside them. The pattern goes over the FFT's numbers too (ear's macro), so none is left in the picture
 //   flash_limit        a quarter of the picture brighter by 0.1 of white within 6 fields, then darker, or the other way: 3 a second at most
 //                      (after WCAG 2.3.1, movement counted; blocks of 4 pixels x 4 lines, which take in both lines of a pair)
 //   state_fits         vis_t in mu.vis, and no other byte of mu, cv written but the lines' words
-// test_vis FOLDER    the palettes' (tools/a8video)
+//   scopes             nothing in them stands: silent, all of it is faint; and no two voices have a hue in common, whatever the field
+//   sliders            the equalizer's: each knob where its level is, bright on black, in all rows; the spectrum behind dimmer than any knob
+//   nothing            the last picture is black, all of it, always
+//   turned             a picture turned up by n lines is the same picture, its first n lines last
+// test_vis FOLDER [PICTURE]    the palettes' (tools/a8video); one picture's fields alone (run_tests.sh runs them side by side; 0: and the rest)
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "music.h"
 #include "visart.h"
@@ -16,11 +22,13 @@
 static uint8_t fill;
 #define ear(e, z)	(ear(e, z), memset(z, fill, 1024))
 #include "vis.c"
+#include "font8.h"
 
 cv_t cv;
 mu_t mu;
+mus_set_t mus_set;
 #define N		600
-#define BLOCKS	(40 * 20)
+#define BLOCKS	(MU_ROWS / 4 * 20)
 static struct { uint8_t snd[VID_LINES], hit, beat; int8_t wave[4][MU_POINTS]; } mix[2][N];
 static uint8_t win[8192] __attribute__((aligned(4)));
 static float light[2][256], L[N][BLOCKS];
@@ -48,14 +56,14 @@ static void make(int pal)
 	}
 }
 
-// the picture's blocks, their light: a pixel through GTIA (mode 9 its luminance in COLBK, 11 its hue, 0 black) and the palette
+// the picture's blocks, their light: a pixel through GTIA (mode 9 its luminance in COLBK, 11 its hue, 0 black; a line of text its 4 points) and the palette
 static void see(float *b, const float *y)
 {
 	memset(b, 0, BLOCKS * sizeof *b);
-	for (int r = 0; r < MU_ROWS; r++)
+	for (int r = 0; r < mu.rows; r++)
 		for (int x = 0; x < 80; x++) {
 			int p = win[16 + 40 * r + x / 2] >> (x & 1 ? 0 : 4) & 15, c = mu_line[r] >> 16 & 255;
-			b[r / 4 * 20 + x / 4] += y[mu_line[r] >> 8 & 0x80 ? p ? c | p << 4 : 0 : c | p] / 16;
+			b[r / 4 * 20 + x / 4] += mu_line[r] == MU_TEXT ? y[14] * __builtin_popcount(p) / 64 : y[mu_line[r] >> 8 & 0x80 ? p ? c | p << 4 : 0 : c | p] / 16;
 		}
 }
 static float flashes(int hz)			// a second's worst
@@ -69,8 +77,8 @@ static float flashes(int hz)			// a second's worst
 			float a = L[t - 6][i], b = L[t][i];
 			up += b - a >= .1f && a < .8f, down += a - b >= .1f && b < .8f;
 		}
-		if (up >= BLOCKS / 4 && way != 1 && up >= down) turn[t] = 1, way = 1;
-		else if (down >= BLOCKS / 4 && way != -1 && down >= up) turn[t] = 1, way = -1;
+		if (up >= mu.rows / 4 * 5 && way != 1 && up >= down) turn[t] = 1, way = 1;
+		else if (down >= mu.rows / 4 * 5 && way != -1 && down >= up) turn[t] = 1, way = -1;
 	}
 	for (int t = 0, n = 0; t < N; t++) {
 		n += turn[t] - (t >= hz ? turn[t - hz] : 0);
@@ -79,34 +87,43 @@ static float flashes(int hz)			// a second's worst
 	return most / 2.f;
 }
 
-static void run(int pic, int col, int pal, int known, float *worst)
+static void start(int pic, int col, int pal, int rows)
+{
+	memset(&cv, 0, sizeof cv), memset(&mu, 0xA5, sizeof mu);
+	strcpy(mu.name, "A name.mod"), strcpy(mu.title, "  a title"), strcpy(mu.author, ""), strcpy(mu.kind, "MOD");
+	cv.top = win, cv.k = mu.lines = pal ? 312 : 262, cv.mach = 0x80 | (pal ? VID_M_PAL_ANTIC : VID_M_NTSC_GTIA), cv.y0 = 24, cv.ny = 192;
+	mu.voices = col == 6 ? 8 : col + 1, mu.rows = rows, mu.roll = 0;
+	vis_open();
+	for (int i = 0; i < pic; i++) vis_next(1);
+	for (int i = 0; i < col; i++) vis_colour(1);
+}
+static void field(int t, int pal, int known)
+{
+	memcpy(cv.snd[0], mix[pal][t].snd, VID_LINES);
+	mu.beat = known ? mix[pal][t].beat : 0, mu.hit = mix[pal][t].hit;
+	for (int i = 0; i < mu.voices; i++)
+		memcpy(mu.wave[i], mix[pal][t].wave[i & 3], MU_POINTS), mu.vol[i] = 40, mu.note[i] = 60;
+}
+static void run(int pic, int col, int pal, int known, int rows, float *worst)
 {
 	static cv_t cv0;
 	static mu_t mu0;
 	static uint8_t one[8192];
 	static uint32_t lines[MU_ROWS];
-	memset(&cv, 0, sizeof cv), memset(&mu, 0xA5, sizeof mu);
-	cv.top = win, cv.k = mu.lines = pal ? 312 : 262, cv.mach = 0x80 | (pal ? VID_M_PAL_ANTIC : VID_M_NTSC_GTIA), cv.y0 = 24, cv.ny = 192;
-	mu.voices = col == 6 ? 8 : col + 1;
-	vis_open();
-	for (int i = 0; i < pic; i++) vis_next();
-	for (int i = 0; i < col; i++) vis_colour();
+	start(pic, col, pal, rows);
 	for (int t = 0; t < N; t++) {
-		memcpy(cv.snd[0], mix[pal][t].snd, VID_LINES);
-		mu.beat = known ? mix[pal][t].beat : 0, mu.hit = mix[pal][t].hit;
-		for (int i = 0; i < mu.voices; i++)
-			memcpy(mu.wave[i], mix[pal][t].wave[i & 3], MU_POINTS), mu.vol[i] = 40, mu.note[i] = 60;
-		if (t >= 500 && t % 25 == 0) vis_colour();
+		field(t, pal, known);
+		if (t >= 500 && t % 25 == 0) vis_colour(1);
 		memset(cv.col, 0x33, sizeof cv.col);
 		cv0 = cv, mu0 = mu;
 		memset(win, fill = 0x55, sizeof win), vis_frame(), memcpy(one, win, sizeof win), memcpy(lines, mu_line, sizeof lines);
 		cv = cv0, mu = mu0;
 		memset(win, fill = 0xAA, sizeof win), vis_frame();
-		CHECK(!memcmp(one + 16, win + 16, 40 * MU_ROWS) && !memcmp(lines, mu_line, sizeof lines), "rows_all_written: picture %d palette %d field %d", pic, col, t);
+		CHECK(!memcmp(one + 16, win + 16, 40 * rows) && !memcmp(lines, mu_line, sizeof lines), "rows_all_written: picture %d palette %d field %d", pic, col, t);
 		for (int i = 0; i < 8192; i++)
-			CHECK((unsigned)(i - 16) < 40 * MU_ROWS || (one[i] == 0x55 && win[i] == 0xAA), "rows_all_written: picture %d field %d wrote byte %d", pic, t, i);
-		for (int i = 0; i < CV_ROWS; i++)		// (a word is PRIOR and COLBK, no more, and one of music.h's two)
-			CHECK((unsigned)(i - 24) < MU_ROWS ? !(cv.col[i] & 0xFF0000FF) && (cv.col[i] >> 8 & 0x7F) == 0x41 : cv.col[i] == 0x33333333, "rows_all_written: picture %d field %d row %d: %08x", pic, t, i, cv.col[i]);
+			CHECK((unsigned)(i - 16) < 40u * rows || (one[i] == 0x55 && win[i] == 0xAA), "rows_all_written: picture %d field %d wrote byte %d", pic, t, i);
+		for (int i = 0; i < CV_ROWS; i++)		// (a word is PRIOR and COLBK, no more, and one of music.h's three)
+			CHECK((unsigned)(i - 24) < (unsigned)rows ? cv.col[i] == MU_TEXT || (!(cv.col[i] & 0xFF0000FF) && (cv.col[i] >> 8 & 0x7F) == 0x41) : cv.col[i] == 0x33333333, "rows_all_written: picture %d field %d row %d: %08x", pic, t, i, cv.col[i]);
 		memcpy(cv.col, cv0.col, sizeof cv.col), memcpy(mu0.vis, mu.vis, sizeof mu.vis);
 		CHECK(!memcmp(&cv, &cv0, sizeof cv) && !memcmp(&mu, &mu0, sizeof mu), "state_fits: picture %d wrote beside mu.vis", pic);
 		memcpy(mu_line, lines, sizeof lines), see(L[t], light[pal]);
@@ -115,12 +132,83 @@ static void run(int pic, int col, int pal, int known, float *worst)
 	}
 	float n = flashes(pal ? 50 : 60);
 	if (n > *worst) *worst = n;
-	CHECK(n <= 3, "flash_limit: picture %d palette %d %s %s: %.1f a second", pic, col, pal ? "PAL" : "NTSC", known ? "known" : "found", n);
+	CHECK(n <= 3, "flash_limit: picture %d of %d lines palette %d %s %s: %.1f a second", pic, rows, col, pal ? "PAL" : "NTSC", known ? "known" : "found", n);
+}
+
+static int px(int x, int y) { return win[16 + 40 * y + x / 2] >> (x & 1 ? 0 : 4) & 15; }
+static void scopes(void)
+{
+	for (int col = 0; col < 7; col++)
+		for (int pal = 0; pal < 2; pal++)
+			for (int nv = 1; nv <= 8; nv++) {
+				start(VIS_SCOPE, col, pal, 192), mu.voices = nv;
+				for (int t = 0; t < 300; t++) {
+					field(t, pal, 1);
+					if (t >= 150) memset(mu.wave, 0, sizeof mu.wave), memset(mu.vol, 0, sizeof mu.vol);
+					vis_frame();
+					int of[16] = {0}, h = 192 / nv;
+					for (int y = 0; y < nv * h; y++) {
+						int hue = mu_line[y] >> 20 & 15;
+						CHECK(col > PAL_RAINBOW || v->col > PAL_RAINBOW || (hue && (!of[hue] || of[hue] == y / h + 1 || pal)), "scopes: %d voices, field %d: line %d has the hue of voice %d", nv, t, y, of[hue] - 1);	// (PAL has two of a hue)
+						of[hue] = y / h + 1;
+						for (int x = 0; x < 80 && t > 150; x++)
+							CHECK(px(x, y) <= 5, "scopes: silent, but luminance %d at %d, %d", px(x, y), x, y);
+					}
+				}
+			}
+}
+static void sliders(void)
+{
+	static const int8_t set[3][MU_BANDS] = {{0}, {6, -6, 3, -3, 1, -1, 0}, {-6, -6, 6, 6, 6, -6, -6}};
+	static uint8_t one[8192];
+	for (int s = 0; s < 3; s++)
+		for (mu.band = 0, start(0, s, 0, 128); mu.band < MU_BANDS; mu.band++) {
+			memcpy(mus_set.eq, set[s], MU_BANDS);
+			for (int t = 0; t < 40; t++) {
+				field(t, 0, 1);
+				mu_t m = mu;
+				memset(win, fill = 0x55, sizeof win), vis_eq(), memcpy(one, win, sizeof win), mu = m;
+				memset(win, fill = 0xAA, sizeof win), vis_eq();
+				CHECK(!memcmp(one + 16, win + 16, 40 * 128) && win[15] == 0xAA && win[16 + 40 * 128] == 0xAA, "sliders: rows not all written");
+			}
+			for (int i = 0; i < MU_BANDS; i++)
+				for (int y = 0; y < 112; y++) {
+					int k = y - (48 - 8 * set[s][i]), want = k < -1 || k > 8 ? -1 : k < 0 || k > 7 ? 0 : k == 3 || k == 4 ? 2 : i == mu.band ? 15 : 10;
+					for (int x = 0; want >= 0 && x < 8; x++)
+						CHECK(px(3 + 10 * i + x, y) == (x && x < 7 ? want : 0), "sliders: band %d at %d: %d at %d, %d", i, set[s][i], px(3 + 10 * i + x, y), 3 + 10 * i + x, y);
+				}
+			for (int y = 0; y < 112; y++)
+				CHECK(px(74, y) <= 7, "sliders: the spectrum is %d bright", px(74, y));
+		}
+	memset(&mus_set, 0, sizeof mus_set);
+}
+static void nothing(void)
+{
+	start(VIS_NONE, 1, 0, 192);
+	for (int t = 0; t < 60; t++) {
+		field(t, 0, 1), vis_frame();
+		for (int y = 0; y < 192; y++)
+			for (int x = 0; x < 80; x++)
+				CHECK(!px(x, y) && mu_line[y] == MU_LUM(0), "nothing: something at %d, %d", x, y);
+	}
+}
+static void turned(void)
+{
+	static uint8_t one[8192];
+	uint32_t lines[MU_ROWS];
+	for (int pic = 0; pic < VIS_N; pic++)
+		for (int n = 1; n < 192; n += 38) {
+			start(pic, 1, 0, 192), field(0, 0, 1);
+			mu_t m = mu;
+			vis_frame(), memcpy(one, win, sizeof win), memcpy(lines, mu_line, sizeof lines), mu = m;
+			mu.roll = n, vis_frame();
+			for (int y = 0; y < 192; y++)
+				CHECK(!memcmp(win + 16 + 40 * y, one + 16 + 40 * ((y + n) % 192), 40) && mu_line[y] == lines[(y + n) % 192], "turned: picture %d by %d: line %d", pic, n, y);
+		}
 }
 
 int main(int c, char **a)
 {
-	(void)c;
 	for (int s = 0; s < 2; s++) {
 		char path[1024];
 		uint8_t rgb[768];
@@ -135,11 +223,18 @@ int main(int c, char **a)
 			}
 		make(s);
 	}
-	float worst[6] = {0};
-	for (int i = 0; i < 6 * 7 * 4; i++)
-		run(i % 6, i / 6 % 7, i / 42 & 1, i / 84, &worst[i % 6]);
+	float worst[VIS_N] = {0};
+	int only = c > 2 ? atoi(a[2]) : -1;
+	for (int i = 0; i < VIS_N * 7 * 8; i++) {
+		int k = i / VIS_N;
+		if (only >= 0 && only != i % VIS_N)
+			continue;
+		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
+	}
+	if (only < 1)
+		scopes(), sliders(), nothing(), turned();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);
-	for (int i = 0; i < 6; i++) printf(" %.1f", worst[i]);
+	for (int i = 0; i < VIS_N; i++) printf(" %.1f", worst[i]);
 	printf(failures ? "; %d FAILED\n" : "; all passed\n", failures);
 	return failures != 0;
 }

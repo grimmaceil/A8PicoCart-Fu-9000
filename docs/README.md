@@ -65,7 +65,8 @@ As they were written, by date; each says what was built and what changed since.
 | Master System games | [2026-12-23](superpowers/specs/2026-12-23-sms-design.md) | [2026-12-23](superpowers/plans/2026-12-23-sms.md) |
 | The drive through a power cut | [2026-12-24](superpowers/specs/2026-12-24-drive-power-cut-design.md) | |
 | One clock for the whole cart; the low-voltage test (neither done) | [2026-12-24](superpowers/specs/2026-12-24-one-clock-design.md); [2026-12-24](superpowers/specs/2026-12-24-power-design.md) | |
-| The music player | [2026-12-25](superpowers/specs/2026-12-25-music-player-design.md) | |
+| The music player | [2026-12-25](superpowers/specs/2026-12-25-music-player-design.md); [its controls](superpowers/specs/2026-12-29-music-controls-design.md) | |
+| One screen, sound and input layer; the menu on it; plug-ins (not built) | [2026-12-29](superpowers/specs/2026-12-29-screen-layer-design.md) | |
 | Atari 5200 games | [2026-12-26](superpowers/specs/2026-12-26-atari5200-design.md) | |
 | A program that needs more RAM than there is (looked into, not built) | [2026-12-26](superpowers/specs/2026-12-26-ram-check-research.md) | |
 | The review of v0.4.2 and its mends | [the brief](superpowers/specs/2026-12-27-review-brief.md), [the findings](superpowers/specs/2026-12-27-review-findings.md), [the mends](superpowers/specs/2026-12-27-review-mends-design.md) | [2026-12-27](superpowers/plans/2026-12-27-review-mends.md) |

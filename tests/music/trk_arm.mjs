@@ -7,10 +7,10 @@
 import { readFileSync, writeFileSync } from 'fs';
 const [, , prog, fields, tune] = process.argv, REPO = process.env.REPO, LINES = +(process.env.LINES || 262), RATE = LINES > 262 ? 15557 : 15700, GATE = LINES > 262 ? 10.8 : 8.6;
 const { RP2040 } = await import(`${REPO}/tests/sim/vendor/rp2040js/dist/esm/index.js`);
-const MS = 250e3, MISS = 112, TUNE = 0x400000, RAM = 0x20000000, STACK = 0x20042000, slot = (k) => (k * 2657 + 11) & 4095, name = tune.split('/').pop();
+const MS = 250e3, MISS = 112, TUNE = 0x400000, RAM = 0x20000000, STACK = 0x20042000, slot = (k) => (k * 2657 + 11) & 4095, name = tune.split('/').pop(), MIX = 1376;		// (MIX: mu.mix's place, music.h)
 const die = (m) => { console.log(`FAIL ${name}: ${m}`); process.exit(1); };
 const trap = (n, m) => die(`${at}: ${n}: ${m}, in ${who(c.PC)}, called from ${who(c.registers[14] & ~1)}`);
-const mcu = new RP2040(), c = mcu.core0, rom = readFileSync(tune), S = {};
+const mcu = new RP2040(), c = mcu.core0, rom = /^vis/.test(tune) ? Buffer.alloc(4) : readFileSync(tune), S = {};
 const text = readFileSync(`${prog}.sym`, 'utf8').split('\n').map((l) => l.split(' ')).filter((l) => l.length > 2);
 for (const [a, , n] of text) S[n] = parseInt(a, 16);
 mcu.logger = { debug() {}, info() {}, warn: (n, m) => trap(n, m), error: (n, m) => trap(n, m) };
@@ -62,7 +62,28 @@ function call(what, most, f, ...args) {
 const str = (a) => { let s = '', b; while ((b = a >= RAM ? mcu.sram[a - RAM] : mcu.flash[a - 0x10000000])) s += String.fromCharCode(b), a++; return s; };
 for (const f of ['__aeabi_mem_init', '__aeabi_bits_init', '__aeabi_float_init', '__aeabi_double_init']) if (S[f]) call(f, 5, S[f]);
 
-const mu = S.mu - RAM, V = mcu.sramView, x = /^(THX|HVL)/.test(rom.toString('latin1', 0, 3)) ? 'hvl' : 'trk';		// (mu_t's places: music.h)
+const mu = S.mu - RAM, V = mcu.sramView;
+if (/^vis/.test(name)) {			// TUNE vis-ROWS-PICTURE (run_trk.sh vis): that picture over FIELDS fields of loud noise, ROWS lines; 13: the sliders, 14: the panel, 15: all nine filters
+	const [, rows, k] = name.split('-').map(Number), cv = S.cv - RAM, B = mcu.sram, T = [], snd = cv + 984;		// (cv_t's and mu_t's places)
+	V.setUint32(cv + 956, 0x2003C000, true), B[cv + 966] = 0x84, V.setUint32(cv + 980, LINES, true), V.setUint16(mu + 8, RATE, true), V.setUint16(mu + 10, LINES, true), B[mu + 110] = 4, B[mu + 2633] = rows;
+	B.set(Buffer.from('A long enough name for a tune.mod'), mu + 5277), B.set(Buffer.from('A title of the tune in it'), mu + 12);
+	call('vis_open', 50, S.vis_open);
+	if (k === 15) B.set([6, 250, 6, 250, 6, 250, 6, 1, 3, 3], S.mus_set - RAM), call('mus_filters', 50, S.mus_filters);
+	for (let i = 0; i < k && k < 13; i++) call('vis_next', 5, S.vis_next, 1);
+	if (process.env.WAY) V.setUint32(mu + 2636 + 1376, +process.env.WAY, true);		// (vis_t's u.way: how far it has come)
+	let r = 1;
+	for (let i = 0; i < +fields; i++) {
+		for (let j = 0; j < LINES; j++) r = Math.imul(r, 1103515245) + 12345 | 0, B[snd + j] = i & 32 ? 30 : (r >>> 16) % 61, V.setInt32(mu + MIX + 4 * j, r >> 12, true);
+		for (let j = 125; j < 1373; j++) r = Math.imul(r, 1103515245) + 12345 | 0, B[mu + j] = r >>> 16;
+		B.fill(60, mu + 2624, mu + 2632), B[mu + 116] = i % 24 ? 0x80 : 0x81;
+		T.push(call(`field ${i}`, 60, k < 13 ? S.vis_frame : k === 13 ? S.vis_eq : k === 14 ? S.mus_panel : S.mus_level));
+	}
+	const ms = T.map((t) => t.ms), w = ms.indexOf(Math.max(...ms));
+	console.log(`${name}: ${(ms.reduce((a, b) => a + b, 0) / ms.length).toFixed(2)} ms a field, longest ${ms[w].toFixed(2)} (field ${w}: ${T[w].code} misses), stack ${Math.max(...T.map((t) => t.stack))}`);
+	if (prof) console.log('  ' + [...spent].sort((a, b) => b[1] - a[1]).slice(0, prof).map(([n, t]) => `${n} ${(t / MS / T.length).toFixed(3)}`).join(', '));
+	process.exit(0);
+}
+const x = /^(THX|HVL)/.test(rom.toString('latin1', 0, 3)) ? 'hvl' : 'trk';		// (mu_t's places: music.h)
 V.setUint32(mu, 0x10000000 + TUNE, true), V.setUint32(mu + 4, rom.length, true), V.setUint16(mu + 8, RATE, true), V.setUint16(mu + 10, LINES, true);
 const ram = S.__mu_trk_end, room = Math.min(S.__arena_end - ram, +(process.env.ARENA || 1e6)) & ~3;
 mcu.sram.fill(0x5a, ram - RAM, S.__arena_end - RAM), mcu.sram.fill(0, S.__mu_trk_start - RAM, S.__mu_trk_end - RAM);
@@ -72,9 +93,9 @@ const song = call('x_song', 1000, S[`${x}_song`], +(process.env.SONG || 0)), T =
 spent.clear();
 let sum = 0;
 for (let i = 0; i < +fields; i++) {
-	T.push(call(`field ${i}`, 200, S[`${x}_play`], S.mu + 1372, LINES));
-	if (process.env.OUT) out.push(Buffer.from(mcu.sram.subarray(mu + 1372, mu + 1372 + LINES * 4)));
-	for (let k = 0; k < LINES; k++) sum = (Math.imul(sum ^ V.getInt32(mu + 1372 + k * 4, true), 16777619) + (sum >>> 15)) >>> 0;
+	T.push(call(`field ${i}`, 200, S[`${x}_play`], S.mu + MIX, LINES));
+	if (process.env.OUT) out.push(Buffer.from(mcu.sram.subarray(mu + MIX, mu + MIX + LINES * 4)));
+	for (let k = 0; k < LINES; k++) sum = (Math.imul(sum ^ V.getInt32(mu + MIX + k * 4, true), 16777619) + (sum >>> 15)) >>> 0;
 }
 const mean = (k) => T.reduce((s, t) => s + t[k], 0) / T.length, ms = T.map((t) => t.ms).sort((a, b) => a - b), w = T.findIndex((t) => t.ms === ms.at(-1));
 if (T.length) console.log(`${name}: ${mean('ms').toFixed(2)} ms a field, 99% ${ms[Math.floor(ms.length * .99)].toFixed(2)}, longest ${ms.at(-1).toFixed(2)} (field ${w}: misses ${T[w].code} code, ${T[w].tune} tune); ` +

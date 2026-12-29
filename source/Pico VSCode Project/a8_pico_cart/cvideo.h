@@ -43,6 +43,7 @@ typedef struct {
 	uint16_t k;					// sound lines written this frame (the core counts; at most VID_LINES)
 	uint8_t snd[2][VID_LINES] __attribute__((aligned(4)));	// a level a scan line. NES, Game Boy: [0], 0-60. 2600: [0], [1], 0-15 each.
 								// (By words: the Game Boy's sound clears four at a time)
+	uint8_t own;				// music: 1: ESC and P are the core's, as cv.key, and no pause is cv_frame's; 2: this field is the last, its sound gone down to 0
 } cv_t;
 extern cv_t cv;
 static inline uint8_t *cv_row(int y) { return (y < 192 ? cv.top : cv.bot) + NES_AT(y); }

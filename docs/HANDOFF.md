@@ -21,9 +21,10 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 ## Next
 
-1. **The music's loudness.** "ok. A little quiet for the med sound" (2026-12-29). Measured: MED is not quieter than the other tunes
-   ([the record](TEST-LOG.md#v04212-med-4-tunes), tools in `.superpowers/loud/`). Asked: quiet against the other music, or all music against games and TV? If all: a gain with
-   the peaks pressed in `mus_level` (gain 2 is about 4 dB), its test first. Nothing built.
+1. **v0.4.2.13, the music player's controls** ([design](superpowers/specs/2026-12-29-music-controls-design.md)): built and tested, not flashed. The loudness stays as it is (the user:
+   "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
+   Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **videos onto the shared layer** (the second player and loop
+   go), **the menu drawn by the Pico** with the music going on and a screen saver of its own, **playlists**, and only then whether consoles as `.a8p` files on the drive pay.
 2. **The next release**, when the user calls a test build good: its name and the push are their word. Then: the version, the UF2 into `firmware/`, the README's table and the manual's
    list "After v0.4.2", `tools/mkmenupics.py`, the PDF, `CITATION.cff`, the release page with `LICENSE` and `NOTICE`. `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
 3. Then the [open list](#open).
@@ -32,8 +33,8 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 Saved up while they are away; ask them together when they are at the PC.
 
-1. The loudness, as above.
-2. **The next release:** is v0.4.2.12 good enough, what is it called, and may it be pushed?
+1. May v0.4.2.13 go on cart 3?
+2. **The next release:** is v0.4.2.12 or .13 good enough, what is it called, and may it be pushed?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -56,6 +57,7 @@ Saved up while they are away; ask them together when they are at the PC.
   as work; nobody here has such a machine.
 - **CTIA machines:** no GTIA modes: videos, NES, Master System and the music's pictures are wrong there.
 - Disks: Bruce Lee's ATX (a duplicate sector; CHKSUM one too low after the trap); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)). **Ali Baba is shelved by the user: no work on it.**
+- PHI2 wired to a 400's pin S: one read of $D500 right after the menu's bus scan comes late since v0.4.2 (another session's simulation, 2026-12-29); the menu goes on. Not chased.
 - SIC!'s register can't be read back at `$D5xx`. XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70).
 - NES: one wrong line in Klax; no 5B sound. Master System: two games stay black, 2D48C1D3 and 78BBB2EC. Game Boy and 2600: only the last key of a pause counts.
 - A console game's start runs the cartridge's flash check for nothing, 1.3 s a MB. RESET inside an XEX: 2 bytes. `flash_verdict.h` and its test serve nothing since USB `M` went.

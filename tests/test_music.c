@@ -1,6 +1,6 @@
 /**
  * music.c on the PC: the session's part of a music session (FW/music.h) with a made-up core and made-up pictures, over the firmware's own
- * FatFs and a volume in memory. The levels, the names, the folder's order, the changes of tune, PAL. Run by tests/run_tests.sh.
+ * FatFs and a volume in memory. The levels, the filters, the names, the folder's order, the controls, the screen saver, PAL. Run by tests/run_tests.sh.
  */
 #include <math.h>
 #include <stdio.h>
@@ -47,7 +47,8 @@ static void file(const char *path, const char *text)
 
 // ---- the made-up core: the file says what it does: S silent, E over in its first field, X refused, 2 two songs, else a sine of 440 Hz
 static char does;
-static int opens, songs, amp = 20000, starts;
+static int opens, songs, amp = 20000, starts, skips, ending = 0x7FFFFFFF;	// (skips: calls unheard; ending: outputs after which the tune is over and silent)
+static uint32_t made;
 static double ph;
 const char *trk_open(uint8_t *ram, uint32_t n)
 {
@@ -59,12 +60,14 @@ const char *trk_open(uint8_t *ram, uint32_t n)
 	opens++, mu.songs = does == '2' ? 2 : 1, mu.len = 0xFFFF;
 	return NULL;
 }
-void trk_song(int k) { starts++, songs = k, ph = 0; }
+void trk_song(int k) { starts++, songs = k, ph = 0, made = 0; }
 void trk_play(int32_t *out, int n)
 {
-	for (int i = 0; i < n; i++, ph += 440 * 2 * M_PI / mu.rate)
-		out[i] = does == 'S' ? 1000 : 1000 + amp * sin(ph);
-	mu.end = does == 'E';
+	CHECK(out == mu.mix && n == mu.lines, "a field");
+	skips += mu.skip, made += n;
+	for (int i = 0; i < n && !mu.skip; i++, ph += 440 * 2 * M_PI / mu.rate)
+		out[i] = does == 'S' || (int)made > ending ? 1000 : 1000 + amp * sin(ph);
+	mu.end = does == 'E' || (int)made > ending;
 }
 const char *hvl_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
 const char *mos_open(uint8_t *ram, uint32_t n) { return trk_open(ram, n); }
@@ -88,39 +91,67 @@ void gbs_play(int32_t *o, int n) { trk_play(o, n); }
 void hvl_song(int k) { trk_song(k); }
 void hvl_play(int32_t *out, int n) { trk_play(out, n); }
 
-// ---- the pictures and the field: fields fr on, what the pads and the keys do in each
-static int nexts, colours, fr, last, pal;
+// ---- the pictures and the field. SCRIPT, as host.c's: "FIELD:p=XX" cv.pad from it on, "FIELD:k=XX" cv.key in it alone, "FIELD:h=XX" a key held from it on (FF: up)
+static int nexts, colours, fr, last, pal, eqs, fields;
 static uint8_t win[3][8192] __attribute__((aligned(4)));
-static uint8_t (*pads)(int f), (*keys)(int f);
+static const char *script = "";
+static void (*look)(int f);			// a field as the Atari gets it
 static uint8_t at_change;
 void vis_open(void) { CHECK(cv.mach, "the machine is known to the pictures"); }
-void vis_frame(void) { }
-void vis_next(void) { nexts++; }
-void vis_colour(void) { colours++; }
+void vis_frame(void) { fields++; }
+void vis_eq(void) { eqs++; CHECK(mu.rows == MU_ROWS - MU_PANEL, "sliders in the screen saver"); }
+void vis_next(int dir) { nexts += dir; }
+void vis_colour(int dir) { colours += dir; }
+const char *vis_name(int c) { return c ? "Rainbow" : "Equalizer"; }
 int cv_frame(void)
 {
 	CHECK(cv.k == (pal ? 312 : 262) && mu.lines == cv.k && mu.rate == (pal ? 15557 : 15700), "field %d has %d outputs at %d", fr, cv.k, mu.rate);
 	for (int i = 0; i < cv.k; i++)
 		CHECK(cv.snd[0][i] <= 60, "level %d", cv.snd[0][i]);
-	CHECK(mu_line[MU_ROWS] == MU_TEXT && mu_line[MU_ROWS + MU_TROWS - 1] == MU_TEXT && cv.y0 == 24 && cv.ny == 192, "the text's lines");
+	CHECK(cv.y0 == 24 && cv.ny == 192 && (mu.rows == MU_ROWS ? !mu_line[MU_ROWS - 1] : mu_line[mu.rows] == MU_TEXT && mu_line[MU_ROWS - 1] == MU_TEXT), "the text's lines");
 	if (at_change && cv.snd[0][0] | cv.snd[0][cv.k - 1])		// (the field after the silent one: up from 0)
 		CHECK(cv.snd[0][0] <= 1, "a tune starts at level %d", cv.snd[0][0]), at_change = 0;
 	if (!(cv.snd[0][0] | cv.snd[0][99] | cv.snd[0][cv.k - 1]))
 		at_change = 1;
+	if (look)
+		look(fr);
 	fr++;
-	cv.pad = pads ? pads(fr) : 0, cv.key = keys ? keys(fr) : 0xFF;
-	cv.top = win[fr % 3], cv.k = 0, memset(cv.col, 0, sizeof cv.col);
-	return fr >= last;
+	cv.key = 0xFF;
+	for (char *s = (char *)script; *s; s += strspn(s, " ")) {
+		int f = strtol(s, &s, 10), what = s[1], v = strtol(s + 3, &s, 16);
+		if (f == fr) {
+			if (what == 'p') cv.pad = v;
+			else cv.key = v;
+			if (what == 'h') cv.raw[RAW_KBCODE] = v, cv.raw[RAW_SKSTAT] = v == 0xFF ? 0xFF : 0xFB;
+		}
+	}
+	memset(cv.top = win[fr % 3], 0, 8192), cv.k = 0, memset(cv.col, 0, sizeof cv.col);
+	return fr >= last || cv.own == 2;
 }
-static void run(const char *path, int fields, int is_pal)		// a session on path
+static void run(const char *path, int most, int is_pal, const char *s)		// a session on path
 {
 	memset(&mu, 0, sizeof mu), memset(&cv, 0, sizeof cv);
-	mu.base = (uintptr_t)disk, strcpy(mu.path, path);
-	opens = starts = nexts = colours = fr = at_change = 0, last = fields, pal = is_pal;
-	cv.top = win[0], cv.mach = pal ? VID_M_PAL_ANTIC : VID_M_NTSC_GTIA, cv.key = 0xFF;
+	mu.base = (uintptr_t)disk, strcpy(mu.path, path), script = s;
+	opens = starts = nexts = colours = fr = at_change = eqs = fields = skips = 0, last = most, pal = is_pal;
+	cv.top = win[0], cv.mach = pal ? VID_M_PAL_ANTIC : VID_M_NTSC_GTIA, cv.key = cv.raw[RAW_SKSTAT] = 0xFF;
 	const char *m = mus_open();
 	CHECK(!m, "%s: %s", path, m);
 	mus_main();
+}
+static const char *text(int r, int inv)		// the panel's row r as text; inv: its inverse part alone
+{
+	static char t[37];
+	const uint8_t *q = (uint8_t *)mu_row(MU_ROWS - MU_PANEL + 1 + 9 * r) + 2;
+	for (int i = 0; i < 36; i++) {
+		int x = -(q[i - 40] & 1), c = 94;
+		while (c && ({ int d = 0; for (int y = 0; y < 8; y++) d |= (q[i + 40 * y] ^ x ^ font8[c][y]) & 255; d; }))
+			c--;
+		t[i] = inv && !x ? ' ' : c + 32;
+	}
+	int n = 36;
+	while (n && t[n - 1] == ' ') n--;
+	t[n] = 0;
+	return t;
 }
 
 static void level_quiet(void)			// -34 dB still fills the scale within a second
@@ -152,6 +183,86 @@ static void level_never_clips(void)		// from silence to full scale and to the in
 		}
 		CHECK(lo < 4 && hi == 60, "%d: %d to %d", a, lo, hi);		// (a square leans in a high-pass: one side reaches its end)
 	}
+}
+// what the levels were before there were filters (v0.4.2.12's mus_level): with everything off or flat they still are, to the bit
+static void old_level(const int32_t *in, uint8_t *out, int n, int32_t *mean, int32_t *peak)
+{
+	int32_t m = *peak ? *mean : in[0] << 8, top = 0, p = *peak - (*peak >> 10), x[VID_LINES];
+	for (int i = 0; i < n; i++) {
+		x[i] = in[i] - (m >> 8), m += x[i];
+		top = abs(x[i]) > top ? abs(x[i]) : top;
+	}
+	*mean = m, p = p < 512 ? 512 : p, *peak = p = top > p ? top : p;
+	int s = p >> 15 ? 17 - __builtin_clz(p) : 0, g = (30 << 16) / (p >> s);
+	for (int i = 0; i < n; i++)
+		out[i] = 30 + (((x[i] >> s) * g + 0x8000) >> 16);
+}
+static void baseline(void)
+{
+	unsigned seed = 5;
+	for (int on = 0; on < 2; on++) {			// (the equalizer off with its sliders up; on and flat)
+		int32_t mean = 0, peak = 0;
+		uint8_t want[VID_LINES];
+		memset(&mus_set, 0, sizeof mus_set), mus_set.on = on, mus_set.eq[2] = on ? 0 : 6;
+		memset(&mu, 0, sizeof mu), mu.lines = 262, mus_filters(), mu.fast = 0;
+		for (int f = 0; f < 200; f++) {
+			for (int i = 0; i < 262; i++)
+				seed = seed * 1103515245 + 12345, mu.mix[i] = 3000 + (int)(seed >> 16 & 0x7FFF) * (f / 20 % 5) - 900 * (f & 3);
+			old_level(mu.mix, want, 262, &mean, &peak), mus_level();
+			CHECK(!memcmp(want, cv.snd[0], 262), "field %d: other levels than before", f);
+		}
+	}
+	memset(&mus_set, 0, sizeof mus_set);
+}
+static double gain(double hz, double a)		// a sine through mus_level's filters: dB, after they have settled
+{
+	double e = 0, q = 0;
+	memset(&mu, 0, sizeof mu), mu.lines = 262, mu.rate = 15700, mus_filters();
+	for (int f = 0; f < 90; f++) {
+		for (int i = 0; i < 262; i++)
+			mu.mix[i] = lrint(a * sin((f * 262. + i) * 2 * M_PI * hz / 15700));
+		mus_level();
+		for (int i = 0; f >= 30 && i < 262; i++)
+			e += (double)mu.mix[i] * mu.mix[i], q += a * a / 2;
+	}
+	return 10 * log10(e / q + 1e-12);
+}
+static void filters(void)
+{
+	static const double at[7] = {40, 125, 250, 500, 1000, 2000, 6000};
+	double worst = 0, g;
+#define NEAR(what, want, by) (g = what, worst = fmax(worst, fabs(g - (want))), CHECK(fabs(g - (want)) <= by, "%s: %.1f dB, not %.1f", #what, g, (double)(want)))
+	memset(&mus_set, 0, sizeof mus_set), mus_set.on = 1;
+	for (int b = 0; b < 7; b++)
+		for (int l = -6; l <= 6; l += 3) {
+			mus_set.eq[b] = l;
+			NEAR(gain(at[b], 20000), 2 * l, 1.3);
+			NEAR(gain(at[b], 300), 2 * l, 1.5);				// (-40 dB: the integers' noise doesn't fill it)
+			for (int k = 0; k < 7; k++)						// two octaves away and more: next to nothing
+				if (abs(k - b) > 2)
+					NEAR(gain(at[k], 20000), 0, 1.3);
+			mus_set.eq[b] = 0;
+		}
+	mus_set.high = 8;										// 500 Hz, 12 dB an octave
+	NEAR(gain(500, 20000), -3, .5), NEAR(gain(3000, 20000), 0, .5), NEAR(gain(125, 20000), -24, 1.5);
+	mus_set.high = 1;
+	NEAR(gain(40, 20000), -3.3, .7), NEAR(gain(200, 20000), 0, .5);
+	mus_set.high = 0, mus_set.low = 7;						// 1 kHz
+	NEAR(gain(1000, 20000), -3, .5), NEAR(gain(200, 20000), 0, .5), CHECK(gain(4000, 20000) < -23, "low pass");
+	mus_set.low = 1;
+	NEAR(gain(6000, 20000), -3, .5), NEAR(gain(2000, 20000), 0, .5);
+	// everything up, from the interface's loudest: the levels stay in their 60, both ends are reached, no number runs over (it would leave the sine's shape)
+	memset(mus_set.eq, 6, 7), mus_set.low = 0, mus_set.high = 0;
+	for (int k = 0; k < 7; k++) {
+		int lo = 60, hi = 0;
+		g = gain(at[k], 1 << 21);
+		for (int i = 0; i < 262; i++)
+			CHECK(cv.snd[0][i] <= 60, "level %d", cv.snd[0][i]), lo = cv.snd[0][i] < lo ? cv.snd[0][i] : lo, hi = cv.snd[0][i] > hi ? cv.snd[0][i] : hi;
+		CHECK(at[k] < 100 || (lo < 3 && hi > 57), "%g Hz at its loudest: %d to %d", at[k], lo, hi);
+		CHECK(g > -9 && g < 8, "%g Hz at its loudest: %.1f dB", at[k], g);
+	}
+	memset(&mus_set, 0, sizeof mus_set);
+	printf("  filters: at most %.1f dB off\n", worst);
 }
 static void names(void)
 {
@@ -192,39 +303,138 @@ static void step_order(void)			// all the way round the folder, both ways, in th
 		}
 	}
 }
-static uint8_t right_held(int f) { return f >= 10 && f < 200 ? 0x10 : 0; }
-static uint8_t up_once(int f) { return f == 10 ? 0x40 : 0; }
-static uint8_t some_keys(int f) { return f == 5 ? 0x21 : f == 9 ? 0x12 : f == 12 ? 0x0C : f == 20 ? 0x07 : 0xFF; }
 static void changes(void)
 {
 	f_mkdir("/A"), file("/A/a.mod", "A"), file("/A/b.mod", "X"), file("/A/c.mod", "X"), file("/A/d.ahx", "D");
-	pads = right_held;					// a right held for 190 fields: one change, over the two refused
-	run("/A/a.mod", 250, 0);
-	CHECK(opens == 2 && does == 'D' && !strcmp(mu.path, "/A/D.AHX"), "held key: %d opens, %s", opens, mu.path);
-	pads = NULL, keys = some_keys;		// SPACE and RETURN the picture, C the palette, * the next tune
-	run("/A/a.mod", 60, 0);
+	run("/A/a.mod", 250, 0, "10:p=10 200:p=0");		// a right held for 190 fields: one change, over the two refused
+	CHECK(opens == 2 && does == 'D' && !strcmp(mu.path, "/A/D.AHX"), "held: %d opens, %s", opens, mu.path);
+	run("/A/a.mod", 60, 0, "5:k=21 9:k=12 12:k=C 20:k=7");	// SPACE and RETURN the picture, C the palette, * the next tune
 	CHECK(nexts == 2 && colours == 1 && opens == 2, "keys: %d %d %d", nexts, colours, opens);
-	keys = NULL;
-	f_mkdir("/B"), file("/B/a.mod", "A"), file("/B/b.mod", "X"), pads = right_held;
-	run("/B/a.mod", 100, 0);			// every other one refused: round to this one, once
+	f_mkdir("/B"), file("/B/a.mod", "A"), file("/B/b.mod", "X");
+	run("/B/a.mod", 100, 0, "10:p=10");	// every other one refused: round to this one, once
 	CHECK(opens == 2 && does == 'A', "all others refused: %d opens", opens);
-	pads = NULL;
 	f_mkdir("/C"), file("/C/a.mod", "S"), file("/C/b.mod", "B");
-	run("/C/a.mod", 178, 0);			// silence: 3 seconds of it, then on
+	run("/C/a.mod", 178, 0, "");		// silence: 3 seconds of it, then on
 	CHECK(opens == 1, "silent: changed early");
-	run("/C/a.mod", 190, 0);
+	run("/C/a.mod", 190, 0, "");
 	CHECK(opens == 2 && does == 'B', "silent: %d opens", opens);
-	run("/C/a.mod", 160, 1);			// (PAL: 150 fields)
+	run("/C/a.mod", 160, 1, "");		// (PAL: 150 fields)
 	CHECK(opens == 2 && does == 'B', "silent, PAL: %d opens", opens);
 	f_mkdir("/D"), file("/D/a.mod", "E"), file("/D/b.mod", "E");
-	run("/D/a.mod", 600, 0);			// over in the first field: 3 seconds each all the same (10 seconds: 4 tunes)
+	run("/D/a.mod", 600, 0, "");		// over in the first field: 3 seconds each all the same (10 seconds: 4 tunes)
 	CHECK(opens == 4, "short tunes: %d opens", opens);
-	f_mkdir("/E"), file("/E/a.mod", "2"), pads = up_once;
-	run("/E/a.mod", 30, 0);
-	CHECK(opens == 1 && starts == 2 && songs == 1 && mu.song == 1, "the file's next song: %d %d", starts, songs);
-	pads = NULL;
+	f_mkdir("/E"), file("/E/a.mod", "2");
+	run("/E/a.mod", 30, 0, "3:p=80 4:p=0 6:p=80 7:p=0 10:p=10");		// down to the time, down to the file's tune, right
+	CHECK(opens == 1 && starts == 2 && songs == 1 && mu.song == 1 && mu.sel == K_TUNE, "the file's next song: %d %d", starts, songs);
 }
-static void pal_first_field(void) { run("/A/a.mod", 5, 1), CHECK(mu.sec == 0 && mu.at == 5 * 312, "time %u", (unsigned)mu.at); }		// (the rest: cv_frame's checks)
+static void pal_first_field(void) { run("/A/a.mod", 5, 1, ""), CHECK(mu.sec == 0 && mu.at == 5 * 312, "time %u", (unsigned)mu.at); }		// (the rest: cv_frame's checks)
+
+// down goes through the controls and round, the tune's left out where the file has one, up comes back; the one in hand is inverse; left and right change it
+static char seen[12][37], whole[7][37];
+static void marks(int f)
+{
+	if (f % 4 == 3 && f / 4 < 12)
+		for (int r = 0; r < 7; r++)
+			if (strspn(text(r, 1), " ") < strlen(text(r, 1)))
+				strcpy(seen[f / 4], text(r, 1) + strspn(text(r, 1), " "));
+	for (int r = 0; r < 7; r++)
+		strcpy(whole[r], text(r, 0));
+}
+static void panel(void)
+{
+	static const char *want[] = {"a.mod", "0:00", "Loop Off", "EQ Off", "High pass Off", "Low pass Off", "Picture Equalizer", "Colors Rainbow", "a.mod"};
+	look = marks;
+	run("/A/a.mod", 48, 0, "4:p=80 5:p=0 8:p=80 9:p=0 12:h=F 13:h=FF 16:p=80 17:p=0 20:p=80 21:p=0 24:p=80 25:p=0 28:p=80 29:p=0 32:p=80 33:p=0 36:p=40 37:p=0 40:h=8E 41:h=FF");	// (h=8E: the up key with CTRL)
+	for (int i = 0; i < 9; i++)
+		CHECK(!strcmp(seen[i], want[i]), "control %d: \"%s\"", i, seen[i]);
+	CHECK(!strcmp(seen[9], "Colors Rainbow") && !strcmp(seen[10], "Picture Equalizer"), "up: \"%s\", \"%s\"", seen[9], seen[10]);
+	CHECK(opens == 1 && !nexts && !colours, "a control picked is not a change");
+	run("/E/a.mod", 60, 0, "4:p=40 5:p=0 8:p=20 9:p=0 12:p=40 13:p=0 16:p=10 17:p=0 20:p=40 21:p=0 24:p=10 25:p=0 28:p=10 29:p=0 32:p=40 33:p=0 36:p=20 37:p=0 40:p=40 41:p=0 44:p=10 45:p=0 48:p=40 49:p=0 52:p=10 53:p=0");
+	CHECK(colours == -1 && nexts == 1 && mus_set.low == 2 && !mus_set.high && mus_set.on && mus_set.loop, "from below: %d %d %d %d %d %d", colours, nexts, mus_set.low, mus_set.high, mus_set.on, mus_set.loop);
+	CHECK(!strcmp(whole[4], "Tune 1/2              Loop On") && !strcmp(whole[5], "EQ On  High pass Off   Low pass 5kHz") && !strcmp(whole[6], "Picture Equalizer     Colors Rainbow"), "\"%s\" \"%s\" \"%s\"", whole[4], whole[5], whole[6]);
+	memset(&mus_set, 0, sizeof mus_set);
+	f_mkdir("/L"), file("/L/A name of a good many more characters than a line has.mod", "A");
+	strcpy(mu.path, "/L/x"), mu.path[3] = 0;
+	DIR d;
+	f_opendir(&d, "/L"), f_readdir(&d, &fno), f_closedir(&d);
+	char p[20];
+	sprintf(p, "/L/%s", fno.altname);
+	run(p, 60, 0, "");
+	CHECK(!strcmp(whole[0], "A name of a good many more character"), "a long name's start: \"%s\"", whole[0]);
+	run(p, 300, 0, "");
+	CHECK(!strcmp(whole[0], "any more characters than a line has.mod" + 3), "a long name's end: \"%s\"", whole[0]);
+	look = NULL;
+}
+// ten seconds after the last control the text goes; fire is the next picture there and no more; anything else wakes and does nothing else, held or not; ten
+// minutes on the picture is turned; ESC too only wakes
+static int slept, woke;
+static void sleeps(int f)
+{
+	if (mu.rows == MU_ROWS && !slept) slept = f;
+	if (mu.rows < MU_ROWS && slept && !woke) woke = f;
+}
+static void saver(void)
+{
+	look = sleeps, mus_set.loop = 1;
+	slept = woke = 0, run("/A/a.mod", 1400, 0, "100:p=80 101:p=0 760:p=1 770:p=0 780:k=21 900:p=10 1100:p=0");
+	CHECK(slept == 700, "asleep in field %d", slept);
+	CHECK(nexts == 2 && woke == 900, "fire in the screen saver: %d pictures, awake in %d", nexts, woke);
+	CHECK(opens == 1 && !mu.seek && mu.sel == K_TIME, "waking changed something: %d opens, control %d", opens, mu.sel);
+	slept = woke = 0, run("/A/a.mod", 700, 1, "600:k=1C");
+	CHECK(slept == 500 && woke == 600 && fr == 700, "PAL: asleep %d, ESC wakes %d, ends %d", slept, woke, fr);
+	slept = woke = 0, run("/A/a.mod", 610 * 60 + 91, 0, "");
+	CHECK(mu.roll == 4, "ten minutes on: %d lines up", mu.roll);
+	run("/A/a.mod", 610 * 60 + 91, 0, "36650:k=12");
+	CHECK(!mu.roll && !colours && mu.rows < MU_ROWS, "awake again: %d lines up, %d colours", mu.roll, colours);
+	look = NULL, mus_set.loop = 0;
+}
+// the time: right and left 10 seconds each, held ever more, nothing before both are let go; on the way nothing is heard and most of it is only skipped
+static int heard;
+static void hears(int f) { (void)f; heard += cv.snd[0][0] != cv.snd[0][131]; }
+static void seek(void)
+{
+	run("/A/a.mod", 40, 0, "4:p=80 5:p=0 10:p=10 13:p=0");
+	CHECK(mu.sec == 10 && starts == 1 && skips > 500 && skips < 545, "on: %d s, %d starts, %d skipped", mu.sec, starts, skips);
+	run("/A/a.mod", 80, 0, "4:p=80 5:p=0 10:p=10 13:p=0 40:p=20 42:p=0");
+	CHECK(mu.sec == 0 && starts == 2 && !mu.seek, "back: %d s, %d starts", mu.sec, starts);
+	run("/A/a.mod", 280, 0, "4:p=80 5:p=0 10:h=7 100:h=FF 160:p=20 161:p=0");		// at once, after 36 fields, then every 6: 1 + 9 steps; then back by one
+	CHECK(starts == 2 && mu.to == 90 && mu.sec >= 90 && mu.sec <= 93, "held: %d s, %d starts", mu.sec, starts);
+	look = hears, heard = 0;
+	run("/A/a.mod", 60, 0, "4:p=80 5:p=0 10:p=10 13:p=0");
+	CHECK(heard == 60 - 4, "heard in %d of 60 fields", heard);		// (10 seconds: 5 fields, the first goes down to silence)
+	look = NULL;
+}
+static void loops(void)
+{
+	mus_set.loop = 1, ending = 15700 * 5;		// over and silent after 5 seconds: again at once
+	run("/D/a.mod", 60 * 11, 0, "");
+	CHECK(opens == 1 && starts == 3, "a tune that stops: %d opens, %d starts", opens, starts);
+	ending = 0x7FFFFFFF;
+	run("/D/a.mod", 60 * 200, 0, "");			// over from its first field and never silent: on and on, past 3 minutes
+	CHECK(opens == 1 && starts == 1 && mu.sec == 200, "a tune that goes on: %d opens, %d starts, %d s", opens, starts, mu.sec);
+	mus_set.loop = 0;
+}
+static uint8_t still;
+static void silent(int f) { still = f >= 12 && f < 700 ? still | cv.snd[0][0] | cv.snd[0][200] : still; }
+static void pause_and_esc(void)
+{
+	look = silent, still = 0;
+	run("/A/a.mod", 800, 0, "10:k=A 700:k=12 701:k=A");
+	CHECK(!still && fields == 800 && opens == 1 && mu.sec == 1, "a pause: level %d, %d fields, %d s", still, fields, mu.sec);	// (P after the screen saver: C wakes it)
+	look = NULL;
+	run("/A/a.mod", 99, 0, "20:k=1C");
+	CHECK(fr == 21 && cv.own == 2 && !cv.snd[0][261] , "ESC: %d fields", fr);
+}
+static void sliders(void)
+{
+	look = marks;		// up to the EQ from below, fire: the sliders; right twice, up three times, left, down (held: 1 + 1 + 1), ESC back, ESC the end
+	run("/A/a.mod", 200, 0, "3:p=80 4:p=0 6:p=80 7:p=0 9:p=80 10:p=0 12:p=1 13:p=0 15:p=10 16:p=0 18:p=10 19:p=0 21:p=40 22:p=0 24:p=40 25:p=0 27:p=40 28:p=0 30:p=20 31:p=0 33:p=80 76:p=0 80:k=1C 99:k=1C");
+	CHECK(mus_set.on && mus_set.eq[2] == 3 && mus_set.eq[1] == -3 && !mus_set.eq[0] && mu.band == 1, "on %d: %d %d %d", mus_set.on, mus_set.eq[0], mus_set.eq[1], mus_set.eq[2]);
+	CHECK(fr == 100 && eqs == 68 && !nexts && mu.sel == K_EQ, "%d fields, %d of them the sliders, %d pictures", fr, eqs, nexts);
+	run("/A/a.mod", 40, 0, "3:p=80 4:p=0 6:p=80 7:p=0 9:p=80 10:p=0 12:p=1 13:p=0");
+	CHECK(!strcmp(whole[4], "62  Hz   0   dB") && strstr(whole[6], "Fire"), "\"%s\" \"%s\"", whole[4], whole[6]);
+	memset(&mus_set, 0, sizeof mus_set), look = NULL;
+}
 static void file_list(void)				// a file in pieces: written in turn with another
 {
 	static BYTE buf[512];
@@ -244,7 +454,7 @@ static void file_list(void)				// a file in pieces: written in turn with another
 	mu_read(a, 1000, 700);
 	for (int i = 0; i < 700; i++)
 		CHECK(a[i] == *mu_at(1000 + i), "mu_read at %d", i);
-	CHECK(!strcmp(mu.title, "BIG.MOD"), "a file without a title: %s", mu.title);
+	CHECK(!strcmp(mu.name, "BIG.MOD") && !mu.title[0], "a file without a title: %s, %s", mu.name, mu.title);
 	f_open(&f, "/BIG.MOD", FA_WRITE | FA_OPEN_APPEND), f_write(&f, buf, 512, &n), f_close(&f);
 	CHECK(mus_open(), "over 2 MB taken");
 	// an MP3 over 2 MB, by pieces of 2 KB: every sector of it, then one too many
@@ -263,7 +473,7 @@ static void file_list(void)				// a file in pieces: written in turn with another
 	f_open(&f, "/BIG.MP3", FA_WRITE | FA_OPEN_APPEND), f_write(&f, buf, 512, &n), f_close(&f);
 	CHECK((m = mus_open()) && !strcmp(m, "Music: over 8 MB"), "over 8 MB: %s", m);
 }
-// opened as the menu does, by the 8.3 name: the core is the long name's, which also stands for a title
+// opened as the menu does, by the 8.3 name: the core is the long name's, which the panel shows
 static void by_alias(void)
 {
 	static const struct { const char *n; int core; } t[] = {{"mod.echoing", C_TRK}, {"A long name.psid", C_MOS}, {"b.rsid", C_MOS}, {"thx.y and z", C_HVL}, {"Another long name.mod", C_TRK}, {"small.spc", C_SPC}};
@@ -277,7 +487,7 @@ static void by_alias(void)
 		f_closedir(&d);
 		strcpy(mu.path, "/N/"), strcat(mu.path, a.altname[0] ? a.altname : a.fname), mu.base = (uintptr_t)disk;
 		const char *m = mus_open();
-		CHECK(!m && mu.core == t[i].core && !strcmp(mu.title, t[i].n), "%s by %s: %s, core %d, title %s", t[i].n, mu.path, m ? m : "opened", mu.core, mu.title);
+		CHECK(!m && mu.core == t[i].core && !strcmp(mu.name, t[i].n), "%s by %s: %s, core %d, name %s", t[i].n, mu.path, m ? m : "opened", mu.core, mu.name);
 	}
 }
 static void notes(void)
@@ -291,7 +501,8 @@ int main(void)
 	static FATFS fs;
 	f_mkfs("", 0, work, sizeof work), f_mount(&fs, "", 1);
 	cv.top = win[0];
-	level_quiet(), level_never_clips(), names(), notes(), by_alias(), file_list(), step_order(), changes(), pal_first_field();
-	puts(bad ? "test_music: FAIL" : "test_music (levels, names, notes, a file's list, the folder's order both ways, changes of tune, PAL): PASS");
+	level_quiet(), level_never_clips(), baseline(), filters(), names(), notes(), by_alias(), file_list(), step_order(), changes(), pal_first_field();
+	panel(), saver(), seek(), loops(), pause_and_esc(), sliders();
+	puts(bad ? "test_music: FAIL" : "test_music (levels, filters, names, notes, a file's list, the folder's order both ways, changes of tune, the panel, the screen saver, the time, the loop, a pause, the sliders, PAL): PASS");
 	return !!bad;
 }

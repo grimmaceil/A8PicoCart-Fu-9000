@@ -6,36 +6,55 @@ picture; the Atari shows them, and the sound comes from its own TV or monitor.
 
 At a tune's end the file's next tune starts, where it has more than one;
 after its last the next file in the folder, and after the last file the
-first: a folder of tunes is a playlist.
+first: a folder of tunes is a playlist. With **Loop** on, the tune goes round instead.
 
-## Keys
+## The controls
 
-| Key / stick | What it does |
+(In the release, v0.4.2, left and right change the file, up and down the tune in it, and there are six pictures; the controls,
+the equalizer, the filters and the screen saver are newer.)
+
+Seven lines under the picture say what plays (the file's name, title, author, kind and time) and hold the controls. **Up and
+down pick one, left and right change it:** the stick, or the cursor keys with or without CONTROL.
+
+| Control | Left and right |
 |---|---|
-| cursor right, `*`, stick right | The folder's next tune |
-| cursor left, `+`, stick left | The folder's previous tune |
-| cursor up, `-`, stick up | The file's next tune, where it has more than one |
-| cursor down, `=`, stick down | The file's previous tune |
-| fire, SPACE, RETURN | The next picture |
+| Track, the file's name | The folder's previous and next file |
+| Time | 10 seconds back and on; held, on and on. Back plays the tune from its start, unheard, so late in a long tune it takes a while |
+| Tune | The file's previous and next tune, where it has more than one |
+| Loop | On: this tune again and again |
+| EQ | Off, on. Fire on it opens the sliders |
+| High pass | Takes away the low tones, from 40 to 500 Hz |
+| Low pass | Takes away the high tones, from 6 kHz down to 1 |
+| Picture, Colors | The previous and next one |
+
+| Key | What it does |
+|---|---|
+| fire, SPACE, RETURN | The next picture; on EQ the sliders |
 | `C` | The next colours |
 | `P` | Pause, and on again |
 | `Esc` | Back to the menu, in the same folder |
+
+**The equalizer:** seven bands from 62 Hz to 4 kHz over the tune's own spectrum. Left and right pick a band, up and down
+raise or lower it by up to 12 dB; fire or `Esc` goes back. It and the filters stay for every tune until the Atari is
+switched off or the cart's button is pressed.
+
+**The screen saver** comes 10 seconds after the last key: the picture alone, on the whole screen. Fire goes on to the next
+picture. Any other key or stick wakes the controls and does nothing else, `Esc` too. After ten more minutes the picture
+rolls slowly upwards, so that nothing burns in. The border is always black.
 
 RESET and the cart's button do what they do in a [console's game](Console-Games.md). Remember doesn't keep a tune.
 
 ## The pictures
 
-Six, in fire's order: an **equalizer**, **flowing colour**, **flying
-toasters**, a **scope** for each voice, **diamonds** after the Atari Video
-Music of 1977, and one to find out for yourself.
+Thirteen, in order: an **equalizer**, **flowing colour**, **flying toasters**, a **scope** for each voice, **diamonds** after
+the Atari Video Music of 1977, one to find out for yourself, **warp**, **fireworks**, a **lava lamp**, **deep space** (slow,
+and mostly empty: wait for it), a **cracktro** with the tune's own words, the **snow** of a dead TV channel, and **nothing**
+at all, the screen saver that saves the most.
 
-![The pictures, the sixth left out](../../images/manual/music.png)
+![Some of the pictures](../../images/manual/music.png)
 
 Seven sets of colours: Atari, rainbow, fire, ice, C64, glow and grey. They
 change by themselves after 64 beats; `C` changes them at once.
-
-Three lines under the picture say what plays: the title, the author, and the
-kind of file with the tune's number and the time.
 
 ## The files
 

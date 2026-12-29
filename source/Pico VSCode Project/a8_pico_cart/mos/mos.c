@@ -1051,7 +1051,7 @@ void mos_play(int32_t *out, int n)
 				frac = (frac & 0xFFFF) + mos.cpq;
 				int d = frac >> 16;
 				c_DoFrame(lim += d);
-				q[TAPS + i] = mos.mach == C64 ? sid_step(d) : apu_step(d);
+				q[TAPS + i] = mu.skip ? 0 : mos.mach == C64 ? sid_step(d) : apu_step(d);
 			}
 		for (i = 4; i <= 8; i += 4)		// the three chips about as loud as each other
 			l = down4(q + i), *out++ = mos.mach == C64 ? l * 3 >> 2 : l * 2;

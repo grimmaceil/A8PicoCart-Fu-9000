@@ -199,8 +199,9 @@ void trk_play(int32_t *out, int n)
 			left += c->s.ticksize;
 		}
 		k = MIN(n - i, (int)(left >> 16));
-		trk_mix(c, out, i, k);
+		if (!mu.skip) trk_mix(c, out, i, k);
 	}
+	if (mu.skip) return;
 	while (n--) *out++ >>= 4;		/* (four full voices, an Amiga, are full scale) */
 	for (i = 0; i < mu.voices; i++) {
 		k = p->virt.virt_channel[i].map;

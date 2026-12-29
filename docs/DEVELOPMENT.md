@@ -328,10 +328,13 @@ Since v0.4.1. How to use it: [manual/Music.md](manual/Music.md). Why each thing 
 [the design](superpowers/specs/2026-12-25-music-player-design.md).
 
 - **The way a field goes:** `FW/music.c` (the session, in flash) lets the file's core make the outputs (`x_play`), turns them
-  into POKEY's 60 levels, lets `FW/vis.c` draw the picture and gives both to core 1 through the consoles' `cv_frame`.
+  into POKEY's 60 levels, lets `FW/vis.c` draw the picture (`mu.rows` lines of it, a kind of line each: 16 brightnesses, 15 hues or text), writes the panel, and gives both to core 1 through the consoles' `cv_frame`.
   8.6 ms a field on NTSC, 10.8 on PAL. `FW/music.h` has the interface, all of it.
 - **The cores**, one overlay set each in the games' slot, each with its `UPSTREAM.md`: `trk/` (MOD, MED, S3M, XM, IT; AHX, HVL),
   `mos/` (SID, SAP and the Atari trackers, NSF), `gbs/`, `vgm/` (VGM, VGZ), `ay/` (YM, VTX, PT3, AY), `spc/`, `mp3/`.
+- **The controls** are `mus_main`'s, the keys its own (`cv.own`: the session takes neither `ESC` nor `P`). Seeking is `mu.skip`: a core lets its outputs pass and leaves out what only makes sound; one that doesn't look
+  at it seeks right, only slower. The filters are one kind (`svf_run`), between the outputs and the levels; all off, they aren't run.
+- **A new picture:** a function and a row in `vis.c`'s table; `test_vis` holds it to its lines, its room and three flashes a second. **The sixth is a surprise: don't say in a document what it is.**
 - **A new kind of file:** a row in `mus_ext`, and for a new core `x_open`, `x_song`, `x_play` and its `case` in `core_open` and `CORE`.
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md)): `tests/test_music.c` (the session) and a script a core,
   `tests/music/run_{trk,mos,gbs,ay,spc,mp3}.sh`: against each format's reference player, and the time a field on the simulated Pico.

@@ -1,9 +1,9 @@
-// The music session's text: 96 characters from the space on, 8 rows each, bit 7 left (ANTIC mode F's order). font8x8_basic by Daniel Hepper, public
+// The music session's text (music.c has it, vis.c too writes with it): 96 characters from the space on, 8 rows each, bit 7 left (ANTIC mode F's order). font8x8_basic by Daniel Hepper, public
 // domain (https://github.com/dhepper/font8x8, 8e279d2), its bits turned round
 #ifndef __FONT8_H__
 #define __FONT8_H__
 #include <stdint.h>
-static const uint8_t font8[96][8] = {
+const uint8_t font8[96][8] = {
 	{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
 	{0x18, 0x3C, 0x3C, 0x18, 0x18, 0x00, 0x18, 0x00},
 	{0x6C, 0x6C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},

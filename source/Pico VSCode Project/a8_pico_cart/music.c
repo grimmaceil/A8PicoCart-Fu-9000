@@ -1,7 +1,7 @@
 /**
- * Music, the session's part (music.h): which names are music, a file's sector list, the folder's next tune, the outputs as levels, the
- * voices' loudness, the text, the keys. In flash: about 0.3 ms a field, the core's code stays in RAM. No SDK call: tests/test_music.c
- * runs it on the PC over the firmware's own FatFs.
+ * Music, the session's part (music.h): which names are music, a file's sector list, the folder's next tune, the filters, the outputs as
+ * levels, the voices' loudness, the panel, the controls. In flash, the core's code stays in RAM. No SDK call: tests/test_music.c runs it on
+ * the PC over the firmware's own FatFs. Design: docs/superpowers/specs/2026-12-29-music-controls-design.md
  */
 #include <string.h>
 #include <strings.h>
@@ -17,6 +17,7 @@ mu_t __attribute__((section(".mu_state"))) mu;						// (memmap_custom.ld: AR_NES
 uint16_t __attribute__((section(".mu_list"))) mu_list[MU_SECTORS];	// (AR_CV_SEC)
 extern FILINFO fno;			// atari_cart.c's: in the arena's last bytes, a core's while one plays, free between two
 int is_valid_file(char *filename);
+mus_set_t mus_set;			// (.bss, not the arena: it outlives the session)
 
 // The cores, and the names that are theirs. AMI: an Amiga's file, whose format may stand first ("mod.echoing"). Names are long ones, or as the
 // menu shows them (head and extension whole); an alias's extension has three characters
@@ -89,13 +90,16 @@ static const char *core_open(void)
 	default: mp3_##f; }
 static void core_song(void)
 {
-	mu.sec = mu.at = mu.mean = mu.peak = mu.end = mu.beat = mu.quiet = 0;
+	mu.sec = mu.at = mu.end = mu.beat = mu.quiet = 0;
 	memset(mu.note, 0, sizeof mu.note), memset(mu.wave, 0, sizeof mu.wave);
 	CORE(song(mu.song))
 }
 static void core_play(void)
 {
 	CORE(play(mu.mix, mu.lines))
+	mu.at += mu.lines;
+	if (mu.at >= mu.rate)
+		mu.at -= mu.rate, mu.sec++;
 }
 
 // fno: path's file as its folder has it, with its long name. The menu's paths are 8.3 names ("mod.echoing" is MOD~1.ECH), and f_stat gives the name
@@ -118,9 +122,8 @@ void mus_entry(char *path)
 const char *mus_open(void)
 {
 	FIL f;
-	char name[sizeof mu.title] = {0};		// (fno goes under the core)
 	mus_entry(mu.path);
-	strncpy(name, fno.fname, sizeof name - 1);
+	memset(mu.name, 0, sizeof mu.name), strncpy(mu.name, fno.fname, sizeof mu.name - 1);		// (fno goes under the core)
 	mu.core = is_music_file(fno.fname);
 	if (f_open(&f, mu.path, FA_READ) != FR_OK)
 		return "Can't open file";
@@ -135,12 +138,9 @@ const char *mus_open(void)
 	}
 	f_close(&f);
 	mu.title[0] = mu.author[0] = mu.kind[0] = mu.song = mu.voices = mu.len = 0, mu.songs = 1;
-	const char *m = core_open(), *t = mu.title;
+	const char *m = core_open();
 	mu.whole = !mu.voices, mu.voices += mu.whole;
-	while (*t == ' ')
-		t++;
-	if (!*t)
-		memcpy(mu.title, name, sizeof name);
+	mu.mean = mu.peak = 0;
 	return m;
 }
 
@@ -178,12 +178,66 @@ static void mus_step(int dir)
 	strcpy(base + 1, near.alt[0] ? near.alt : far.alt);
 }
 
-// mu.mix to levels 0-60: less its running mean (a high-pass at 10 Hz: a chip's output has an offset, and rest must be level 30), then by the
-// loudest output so far, which sinks by 1/1024 a field, so a quiet tune fills the 60 levels too. Never louder than 60 levels: the peak is
-// the field's own before it is used. (No error carried on to the next: it costs 3 dB of noise.) quiet: fields 54 dB down
-static void mus_level(void)
+// The filters: the high pass, the equalizer's seven, the low pass, one kind: Andrew Simper's state variable filter (Cytomic, "SVF, trapezoidal"),
+// stable at any corner and, in 32-bit integers, quiet at 62 Hz, where a biquad isn't. b is its band pass, l its low pass; m0-m2 mix the kind
+// wanted. The samples have 4 bits of fraction in here. Off or flat: a1 0, not run, so the levels stay what they are without
+#define MUL(a, c)	(((a) >> 15) * (c) * 2 + (((a) & 0x7FFF) * (c) >> 14))
+static void svf_run(mus_svf_t *f, int32_t *p, int n)
 {
-	int32_t m = mu.peak ? mu.mean : mu.mix[0] << 8, top = 0, p = mu.peak - (mu.peak >> 10);	// (a tune's first: no step from 0 to its offset)
+	int a1 = f->a1, a2 = f->a2, g = f->g, s1 = f->s1, s2 = f->s2;
+	for (; n--; p++) {
+		int x = *p, d = x - s2, b = MUL(d, a2) + MUL(s1, a1), l = s2 + MUL(b, g);
+		s1 = 2 * b - s1, s2 = 2 * l - s2;
+		*p = MUL(x, f->m0) + MUL(b, f->m1) + MUL(l, f->m2);
+	}
+	f->s1 = s1, f->s2 = s2;
+}
+static void svf_set(mus_svf_t *f, float g, float k, float m0, float m1, float m2)
+{
+	float a = 16384 / (1 + g * (g + k));
+	if (!f->a1)
+		f->s1 = f->s2 = 0;
+	f->a1 = a, f->a2 = a * g, f->g = g * 16384, f->m0 = m0 * 16384, f->m1 = m1 * 16384, f->m2 = m2 * 16384;
+}
+// the factors from mus_set. The corners as tan(pi f / rate), worked out by the compiler (NTSC's rate: on PAL they are 1% low); a level's
+// A is 10^(dB / 40). The outer two bands are shelves, for all below and above
+#define TAN(f)	((float)__builtin_tan(3.14159265 * (f) / 15700))
+#define DB(d)	((float)__builtin_pow(10, (d) / 40.0))
+static const char high_name[9][6] = {"Off", "40Hz", "60Hz", "90Hz", "130Hz", "180Hz", "250Hz", "350Hz", "500Hz"}, low_name[8][5] = {"Off", "6kHz", "5kHz", "4kHz", "3kHz", "2kHz", "1.5k", "1kHz"};
+static void mus_filters(void)
+{
+	static const float high[9] = {0, TAN(40), TAN(60), TAN(90), TAN(130), TAN(180), TAN(250), TAN(350), TAN(500)},
+		low[8] = {0, TAN(6000), TAN(5000), TAN(4000), TAN(3000), TAN(2000), TAN(1500), TAN(1000)},
+		band[MU_BANDS] = {TAN(90), TAN(125), TAN(250), TAN(500), TAN(1000), TAN(2000), TAN(2800)},
+		amp[13] = {DB(-12), DB(-10), DB(-8), DB(-6), DB(-4), DB(-2), 1, DB(2), DB(4), DB(6), DB(8), DB(10), DB(12)},
+		root[13] = {DB(-6), DB(-5), DB(-4), DB(-3), DB(-2), DB(-1), 1, DB(1), DB(2), DB(3), DB(4), DB(5), DB(6)};
+	mus_svf_t *f = mu.f;
+	mus_set.high ? svf_set(f, high[mus_set.high], 1.4142f, 1, -1.4142f, -1) : (void)(f->a1 = 0);
+	for (int i = 0; i < MU_BANDS; i++) {
+		int e = mus_set.eq[i] + 6;
+		float A = amp[e], g = band[i];
+		f++;
+		if (e == 6 || !mus_set.on)
+			f->a1 = 0;
+		else if (!i)
+			svf_set(f, g / root[e], 1.4142f, 1, 1.4142f * (A - 1), A * A - 1);
+		else if (i == MU_BANDS - 1)
+			svf_set(f, g * root[e], 1.4142f, A * A, 1.4142f * (1 - A) * A, 1 - A * A);
+		else
+			svf_set(f, g, .7071f / A, 1, .7071f * (A - 1 / A), 0);
+	}
+	mus_set.low ? svf_set(f + 1, low[mus_set.low], 1.4142f, 0, 0, 1) : (void)(f[1].a1 = 0);
+	mu.fast = 120;
+}
+
+// mu.mix to levels 0-60: less its running mean (a high-pass at 10 Hz: a chip's output has an offset, and rest must be level 30), through the
+// filters, then by the loudest output so far, which sinks by 1/1024 a field (1/128 for two seconds after a filter is turned: what it takes
+// away comes back as gain), so a quiet tune fills the 60 levels too. Never louder than 60 levels: the peak is the field's own before it is
+// used. (No error carried on to the next: it costs 3 dB of noise.) quiet: fields 54 dB down
+static __attribute__((noinline)) void mus_level(void)		// (a name of its own: run_trk.sh vis times it)
+{
+	int32_t m = mu.peak ? mu.mean : mu.mix[0] << 8, top = 0, p = mu.peak - (mu.peak >> (mu.fast ? 7 : 10));	// (a tune's first: no step from 0 to its offset)
+	int on = 0;
 	for (int i = 0; i < mu.lines; i++) {
 		int32_t x = mu.mix[i] - (m >> 8);
 		m += x;
@@ -191,8 +245,23 @@ static void mus_level(void)
 		x = x < 0 ? -x : x;
 		top = x > top ? x : top;
 	}
-	mu.mean = m;
+	mu.mean = m, mu.fast -= mu.fast > 0;
 	mu.quiet = top < 64 ? mu.quiet + 1 : 0;
+	for (int k = 0; k < MU_BANDS + 2; k++)
+		if (mu.f[k].a1) {
+			for (int i = 0; !on && i < mu.lines; i++) {		// (2^18: eight times full scale, room for the boosts)
+				int32_t x = mu.mix[i];
+				mu.mix[i] = (x > 1 << 18 ? 1 << 18 : x < -(1 << 18) ? -(1 << 18) : x) * 16;
+			}
+			on = 1, svf_run(mu.f + k, mu.mix, mu.lines);
+		}
+	if (on)
+		top = 0;
+	for (int i = 0; on && i < mu.lines; i++) {
+		int32_t x = mu.mix[i] >>= 4;
+		x = x < 0 ? -x : x;
+		top = x > top ? x : top;
+	}
 	p = p < 512 ? 512 : p;		// (-36 dB: under it a tune's rest stays a rest)
 	mu.peak = p = top > p ? top : p;
 	int s = p >> 15 ? 17 - __builtin_clz(p) : 0, g = (30 << 16) / (p >> s);		// (p >> s: 15 bits at most, so x * g fits)
@@ -229,67 +298,199 @@ static char *mus_num(char *p, unsigned v)		// v's digits, the last at p; the pla
 	return p;
 }
 
-// Three lines of text, 36 characters from column 2 (the OS's left margin), at the picture's lines 162, 172, 182: drawn every field.
-// The third: the kind, the song of the file's (more than one), the time
-static void mus_text(void)
+// w characters of s, then spaces, at line y from column c of the 36 (the OS's left margin before them) on; on: inverse, and the line above with them
+static void put(int y, int c, int w, const char *s, bool on)
 {
-	char t[37] = "                                    ", *p;
-	memcpy(t, mu.kind, strlen(mu.kind));
-	if (mu.songs > 1) {
-		p = mus_num(t + 24, mu.songs), *p = '/';
-		mus_num(p - 1, mu.song + 1);
-	}
-	t[34] = '0' + mu.sec % 60 / 10, t[35] = '0' + mu.sec % 10, t[33] = ':';
-	mus_num(t + 32, mu.sec / 60);
-	memset(mu_row(MU_ROWS), 0, MU_TROWS * 40);
-	for (int i = MU_ROWS; i < MU_ROWS + MU_TROWS; i++)
-		mu_line[i] = MU_TEXT;
-	for (int r = 0; r < 3; r++) {
-		const char *s = r == 2 ? t : r ? mu.author : mu.title;
-		uint8_t *q = (uint8_t *)mu_row(MU_ROWS + 2 + 10 * r) + 2;
-		for (int i = 0; i < 36 && s[i]; i++, q++) {
-			int c = (s[i] & 0x7F) - 32;
-			for (int y = 0; y < 8; y++)
-				q[40 * y] = font8[c < 0 ? 0 : c][y];
-		}
+	uint8_t *q = (uint8_t *)mu_row(y) + 2 + c, x = -on;
+	for (; w--; q++) {
+		int k = *s ? (*s++ & 0x7F) - 32 : 0;
+		q[-40] = x;
+		for (int i = 0; i < 8; i++)
+			q[40 * i] = font8[k < 0 ? 0 : k][i] ^ x;
 	}
 }
-
-static int mus_shown(void)		// this field: its picture and text, to the Atari; 1: quit
+static const char *walk(const char *s)			// s from where a line of 36 shows it now: longer ones walk, 8 characters a second, and wait at both ends
 {
-	vis_frame(), mus_text();
+	int n = strlen(s) - 36, k;
+	n = n < 0 ? 0 : n, k = (mu.tick >> 3) % (n + 24) - 12;
+	return s + (k < 0 ? 0 : k > n ? n : k);
+}
+static char *mus_time(char *p, unsigned s)		// 1:05, its last digit at p; the place before it
+{
+	*p-- = '0' + s % 10, s /= 10;
+	*p-- = '0' + s % 6, s /= 6;
+	*p-- = ':';
+	return mus_num(p, s);
+}
+
+// The panel: seven rows of 9 lines under the picture, the control in hand inverse. The file's name, its title, its author; the kind and the time; the
+// rest. The equalizer has its own last three rows, and its bands' names under the sliders
+enum { K_TRACK, K_TIME, K_TUNE, K_LOOP, K_EQ, K_HIGH, K_LOW, K_PIC, K_COL, K_N };	// up and down's order
+static void mus_panel(void)
+{
+	static const struct { uint8_t row, col, w; char s[11]; } it[K_N] = {{0, 0, 36, ""}, {3, 25, 11, ""}, {4, 0, 12, "Tune "}, {4, 22, 8, "Loop "}, {5, 0, 6, "EQ "}, {5, 7, 15, "High pass "}, {5, 23, 13, "Low pass "},
+		{6, 0, 17, "Picture "}, {6, 22, 14, "Colors "}};
+	static const char hz[MU_BANDS][4] = {"62", "125", "250", "500", "1k", "2k", "4k"};
+	int y = MU_ROWS - MU_PANEL;
+	memset(mu_row(y), 0, MU_PANEL * 40);
+	for (int i = y; i < MU_ROWS; i++)
+		mu_line[i] = MU_TEXT;
+	put(++y + 9, 0, 36, walk(mu.title), 0), put(y + 18, 0, 36, walk(mu.author), 0), put(y + 27, 0, 15, mu.kind, 0);
+	for (int i = 0; i < K_N; i++) {
+		char t[24] = "", *p = t + 10;
+		const char *s = t;
+		if (i == K_TRACK)
+			s = walk(mu.name);
+		else if (i == K_TIME) {
+			memset(t, ' ', 11);
+			if (mu.len && mu.len != 0xFFFF && !mus_set.loop)
+				p = mus_time(p, mu.len), *p-- = '/';
+			mus_time(p, mu.seek && mu.held & 0x30 ? mu.to : mu.sec);
+		} else if (mu.page || (i == K_TUNE && mu.songs < 2))
+			continue;
+		else {
+			strcpy(t, it[i].s), p = t + strlen(t);
+			if (i == K_TUNE) {
+				mus_num(p + (mu.song > 98 ? 2 : mu.song > 8), mu.song + 1), p += strlen(p), *p = '/';
+				mus_num(p + (mu.songs > 99 ? 3 : mu.songs > 9 ? 2 : 1), mu.songs);
+			} else
+				strcpy(p, i == K_HIGH ? high_name[mus_set.high] : i == K_LOW ? low_name[mus_set.low] : i >= K_PIC ? vis_name(i == K_COL) : (i == K_EQ ? mus_set.on : mus_set.loop) ? "On" : "Off");
+		}
+		put(y + 9 * it[i].row, it[i].col, it[i].w, s, i == mu.sel && !mu.page);
+	}
+	if (!mu.page)
+		return;
+	for (int i = 0; i < MU_BANDS; i++)
+		put(y - 14, 5 * i + !hz[i][2], strlen(hz[i]), hz[i], i == mu.band);
+	for (int i = y - 15; i < y - 5; i++)
+		mu_line[i] = MU_TEXT;
+	char t[8] = "", *p = t;
+	int d = 2 * mus_set.eq[mu.band];
+	if (d)
+		*p++ = d < 0 ? '-' : '+';
+	d = d < 0 ? -d : d, mus_num(p + (d > 9), d);
+	put(y + 36, 0, 3, hz[mu.band], 0), put(y + 36, 4, 2, "Hz", 0), put(y + 36, 9, 3, t, 0), put(y + 36, 13, 2, "dB", 0);
+	put(y + 45, 0, 36, "Left, right: band   Up, down: level", 0), put(y + 54, 0, 36, "Fire: done", 0);
+}
+
+// One field to the Atari: live, the tune's next; else silence, gone down to over the first, and the first live one comes up from it: the level's rest is
+// 30, so nothing else is without a click. The pictures go on in it. 1: quit
+static int mus_field(bool live)
+{
+	if (live)
+		core_play(), mus_level();
+	else
+		memset(mu.note, 0, sizeof mu.note), memset(mu.wave, 0, sizeof mu.wave), mu.beat &= MU_BEATS, memset(cv.snd[0], 30, mu.lines), cv.k = mu.lines;
+	mus_voices(), mu.tick++;
+	mu.page && mu.rows < MU_ROWS ? vis_eq() : vis_frame();
+	if (mu.rows < MU_ROWS)
+		mus_panel();
+	if (live && !mu.on)
+		vid_fade_in(cv.snd[0], mu.lines);
+	else if (!live && mu.on)
+		vid_fade_audio(cv.snd[0], mu.last, mu.lines);
+	else if (!live)
+		memset(cv.snd[0], 0, mu.lines);
+	mu.on = live, mu.last = cv.snd[0][mu.lines - 1];
 	return cv_frame();
 }
 
-// The session (game_run, once cv.mach is known). ESC, P and QUIT are cv_frame's. A change of tune: the sound down to 0 over a field, a silent
-// one, which core 1 shows again and again while the next is opened, then up from 0
+static void mus_turn(uint8_t *v, int d, int n)		// a list's next or one before, to its ends
+{
+	*v += d > 0 ? *v + 1 < n : -(*v > 0);
+	mus_filters();
+}
+// The session (game_run, once cv.mach is known). A change of tune: two silent fields, of which core 1 shows the second again and again while the next
+// is opened
 void mus_main(void)
 {
-	bool pal = cv.mach & VID_M_PAL_ANTIC, in = false;
-	mu.lines = pal ? VID_LINES_PAL : VID_LINES_NTSC, mu.rate = pal ? 15557 : 15700;
-	cv.y0 = 24, cv.ny = 192;
-	vis_open();
+	bool pal = cv.mach & VID_M_PAL_ANTIC;
+	mu.lines = pal ? VID_LINES_PAL : VID_LINES_NTSC, mu.rate = pal ? 15557 : 15700, mu.fps = pal ? 50 : 60;
+	cv.y0 = 24, cv.ny = 192, cv.own = 1, mu.on = 1;
+	vis_open(), mus_filters();
 	for (core_song(); ; ) {
-		core_play(), mus_level(), mus_voices();
-		if (in)
-			vid_fade_in(cv.snd[0], mu.lines), in = false;
-		mu.at += mu.lines;
-		if (mu.at >= mu.rate)
-			mu.at -= mu.rate, mu.sec++;
-		uint8_t last = cv.snd[0][mu.lines - 1];
-		if (mus_shown())
+		bool asleep = mu.idle >= 10 * mu.fps, live = !mu.hold;
+		mu.rows = asleep ? MU_ROWS : MU_ROWS - MU_PANEL;
+		if (mu.seek && !(mu.held & 0x30)) {		// left and right let go: back is the tune from its start, on two of its seconds a field, unheard; the
+			live = 0;							// last of them whole, for voices that sound on
+			if (mu.to < mu.sec)
+				core_song();
+			for (int i = 2 * mu.fps; i-- && mu.sec < mu.to && (!mu.end || mus_set.loop); )
+				mu.skip = mu.sec + 1 < mu.to, core_play();
+			mu.skip = 0, mu.seek = mu.sec < mu.to && (!mu.end || mus_set.loop);
+		}
+		if (mus_field(live))
 			return;
-		// dir: a tune of the folder; step: one of the file. The end: the file's next, after its last the folder's. A tune gets 3 seconds
-		// at least (a file of short sounds would run through the folder)
-		int dir = 0, step = 0, down = cv.pad & ~mu.held;
-		mu.held = cv.pad;
-		if (down & 0x10 || cv.key == 0x07) dir = 1;				// right, *
-		if (down & 0x20 || cv.key == 0x06) dir = -1;			// left, +
-		if (down & 0x40 || cv.key == 0x0E) step = 1;			// up, -
-		if (down & 0x80 || cv.key == 0x0F) step = -1;			// down, =
-		if (down & 1 || cv.key == 0x21 || cv.key == 0x0C) vis_next();	// fire, SPACE, RETURN
-		if (cv.key == 0x12) vis_colour();						// C
-		if ((mu.end && mu.sec > 2) || mu.quiet == (pal ? 150 : 180) || mu.sec == (mu.len ? mu.len : 180)) {
+
+		// the controls: a stick's direction or a cursor key (CTRL or not) is one, pressed or held; k: a key newly down
+		uint8_t k = cv.raw[RAW_SKSTAT] & 4 ? cv.key : cv.raw[RAW_KBCODE] & 0x3F, now = cv.pad;
+		now |= k == 0x07 ? 0x10 : k == 0x06 ? 0x20 : k == 0x0E ? 0x40 : k == 0x0F ? 0x80 : k == 0x21 || k == 0x0C;		// * + - =; SPACE, RETURN
+		uint8_t down = now & ~mu.held;
+		mu.held = now, k = cv.key;
+		int dir = 0, step = 0;				// dir: a tune of the folder; step: one of the file
+		if (!(now & 0xF0) || down & 0xF0)
+			mu.rep = 0;
+		else if (mu.rep != 255 && ++mu.rep == 36 && (mu.page || mu.sel == K_TIME))		// (held: again after 0.6 s, then ten times a second)
+			mu.rep = 30, down |= now & 0xF0;
+		else if (mu.rep == 36)
+			mu.rep = 35;
+		if (asleep) {
+			if (down & 1)
+				vis_next(1);
+			if (down & ~1 || (k != 0xFF && !(down & 1)))
+				mu.idle = mu.roll = 0, mu.rep = 255;
+			else if (++mu.idle == 610 * mu.fps)		// ten minutes on: a line up every half second
+				mu.idle -= mu.fps / 2, mu.roll = (mu.roll + 1) % MU_ROWS;
+			down = 0, k = 0xFF;
+		} else
+			mu.idle = now || k != 0xFF ? 0 : mu.idle + 1;
+		int lr = (down >> 4 & 1) - (down >> 5 & 1), ud = (down >> 6 & 1) - (down >> 7);
+		if (k == 0x12) vis_colour(1);		// C
+		if (k == 0x0A) mu.hold ^= 1;		// P
+		if (mu.page) {
+			mu.band = (mu.band + MU_BANDS + lr) % MU_BANDS;
+			int e = mus_set.eq[mu.band] + ud;
+			if (ud && e >= -6 && e <= 6)
+				mus_set.eq[mu.band] = e, mus_filters();
+			mu.page = !(down & 1) && k != 0x1C;
+		} else {
+			if (k == 0x1C) {				// ESC: a last field, down to silence
+				cv.own = 2, mus_field(0);
+				return;
+			}
+			if (ud)
+				do
+					mu.sel = (mu.sel + K_N - ud) % K_N;
+				while (mu.sel == K_TUNE && mu.songs < 2);
+			if (lr)
+				switch (mu.sel) {
+				case K_TRACK: dir = lr; break;
+				case K_TUNE: step = lr; break;
+				case K_TIME: {
+					int most = !mu.len ? 179 : mu.len == 0xFFFF || mus_set.loop ? 5999 : mu.len - 1, t = (mu.seek ? mu.to : mu.sec) + 10 * lr;
+					mu.to = t < 0 ? 0 : t > most ? most : t, mu.seek = 1;
+					break;
+				}
+				case K_LOOP: mus_set.loop ^= 1; break;
+				case K_EQ: mus_set.on ^= 1, mus_filters(); break;
+				case K_HIGH: mus_turn(&mus_set.high, lr, 9); break;
+				case K_LOW: mus_turn(&mus_set.low, lr, 8); break;
+				case K_PIC: vis_next(lr); break;
+				default: vis_colour(lr);
+				}
+			if (down & 1) {
+				if (mu.sel == K_EQ)
+					mu.page = 1, mus_set.on = 1, mus_filters();
+				else
+					vis_next(1);
+			}
+		}
+		// The end: the file's next, after its last the folder's; looping, only a tune that fell silent begins again. A tune gets 3 seconds at least
+		// (a file of short sounds would run through the folder)
+		if (mus_set.loop) {
+			if (mu.quiet >= (mu.end ? mu.fps / 4 : 3 * mu.fps))
+				core_song();
+		} else if ((mu.end && mu.sec > 2) || mu.quiet >= 3 * mu.fps || mu.sec >= (mu.len ? mu.len : 180)) {
 			if (mu.song + 1 < mu.songs)
 				step = 1;
 			else
@@ -297,19 +498,17 @@ void mus_main(void)
 		}
 		if (!dir && !step)
 			continue;
-		cv.k = mu.lines, vid_fade_audio(cv.snd[0], last, mu.lines);
-		if (mus_shown())
+		mu.seek = 0;
+		if (mus_field(0) || mus_field(0))
 			return;
-		cv.k = mu.lines, memset(cv.snd[0], 0, mu.lines);
-		if (mus_shown())
-			return;
-		if (dir)
+		if (dir) {
 			do			// (a refused file: the one after it; this one, which played, at the latest)
 				mus_step(dir);
 			while (mus_open());
-		else
-			mu.song = (mu.song + step + mu.songs) % mu.songs;
+			if (mu.songs < 2 && mu.sel == K_TUNE)
+				mu.sel = K_TRACK;
+		} else
+			mu.song = (mu.song + step + mu.songs) % mu.songs, mu.peak = 0;
 		core_song();
-		in = true;
 	}
 }

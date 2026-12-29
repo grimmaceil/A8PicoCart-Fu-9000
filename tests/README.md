@@ -818,10 +818,13 @@ hold.
 
 - **`test_music.c`** (`music.c`, the session on core 0), with a made-up core and made-up pictures over the firmware's
   own FatFs on a volume in memory: a core's memory cleared before each open, the levels, the names and notes, the songs
-  of a file, the folder's order both ways, a tune its core refuses, the changes of tune, PAL.
+  of a file, the folder's order both ways, a tune its core refuses, the changes of tune, PAL; the filters' curves (all off:
+  the levels as without them), every control by its keys, the seek, the loop, a pause, the screen saver and its roll.
 - **`test_vis.c`** (`vis.c`, the pictures), under the address and undefined sanitizers: each picture with each palette,
-  on NTSC and PAL, with the beat known and found, over 600 fields of a made-up mix: every row and its words written and
-  nothing beside them, three flashes a second at most, the state within its room.
+  on NTSC and PAL, at 128 and 192 lines, with the beat known and found, over 600 fields of a made-up mix: every row and its words written and
+  nothing beside them, three flashes a second at most, the state within its room. A second argument: that picture alone (`run_tests.sh` runs them side by side).
+- **`music/skip.c`** (`HOST=skip.c music/run.sh IMAGE /TUNE ...`): a tune after 11 s passed over unheard (`mu.skip`, the seek) beside the same tune
+  played through: loudness within 1.5 dB, the same notes.
 - **A script a core:**
 
   | Script | Formats | Beside |
@@ -844,7 +847,8 @@ hold.
   MED's own player does with command E (the waveform list goes on from that line, for a note too; libxmp leaves it out).
   `tempo`, a made-up IT of a click a row for 180 s, every click within 2 ms. And the generated files are `trk/mk.py`'s.
 - **`SCRIPT arm`** (not in `run_tests.sh`, and not for `run_mod6.sh`): the core alone as Cortex-M0+ code at 250 MHz over
-  a flash at 62.5: a tune's average and longest field and the stack; a field over its time fails.
+  a flash at 62.5: a tune's average and longest field and the stack; a field over its time fails. `run_trk.sh vis`: the pictures, the sliders,
+  the panel and the filters the same way.
 
 A tune as the cart plays it, field by field (`music/run.sh`), and its session on a simulated Atari:
 [`video_sim.mjs`](#the-video-player-on-the-real-firmware-simvideo_simmjs), "Tunes".

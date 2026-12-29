@@ -131,7 +131,7 @@ void hvl_play(int32_t *out, int n)
 			irq++, hvl_play_irq(T), left += tick, mu.end |= T->ht_SongEndReached;	/* (its end, a jump back, or the stop command) */
 		}
 		k = MIN(n - i, (int)(left >> 16)), memset(trk_was, 0, sizeof trk_was);
-		for (c = 0; c < T->ht_Channels; c++) {
+		for (c = 0; c < T->ht_Channels && !mu.skip; c++) {
 			mix(&T->ht_Voices[c], out + i, k);
 			if (c < MU_V) trk_wave(c, out + i, i, k);
 		}

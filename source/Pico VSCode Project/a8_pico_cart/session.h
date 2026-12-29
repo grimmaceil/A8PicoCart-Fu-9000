@@ -68,7 +68,8 @@
  *  - a picture's display list goes with it into both its views (cv_dlist), for the rows the core drew: a zoom or a machine changes with a
  *    whole picture, and the 6502 knows nothing of it.
  *  - the records are cv_build_field's: a row's colours, the level's voices (the 2600: two channels, so the hold, the rise and the fade twice).
- *  - music (music.h) is a Game Boy to this file, but for its list (mode F, one for good) and its bottoms: a picture's two views are its one window.
+ *  - music (music.h) is a Game Boy to this file, but for its list (mode F, one for good), its bottoms: a picture's two views are its one window, and
+ *    cv.own: a pause here would leave one picture standing on the screen, and ESC only wakes its screen saver.
  *  - a key newly down goes to the core as cv.key, not to vpad_set (J, T, D and the speeds are the NES's), once; in a pause too, for the next
  *    picture, whose P press isn't one. The inputs go raw (cv.raw: the 2600's) and as port 1's pad (cv.pad: the Game Boy's). ESC, P the same.
  */
@@ -178,7 +179,7 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 	if (m == CV_NES && drawn)	// its lines are in the other pair (ns_line)
 		vid_cur ^= 1;
 	cv.key = 0xFF;
-	for (bool end = false, pause = false; ; ) {
+	for (bool end = cv.own > 1, pause = false; ; ) {
 		// room: field n = ns_n is made into pair n & 1 once core 1 has stepped into n - 1's top (its stamp: core 1 then
 		// reaches only n - 1's two slots and, once published, n's top), fields 0 and 1 at once: one field ahead, as
 		// v0.0.12's vid_seq + 2. The inputs read below are then those the 6502 wrote at n - 2's end (when this frame is
@@ -230,7 +231,7 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		// machines' own (cv.key), but P's: the press that ends a pause leaves a Z in it for the next picture
 		for (int i = 0; i < RAW_REGS; i++)
 			vid_in[i] = vpad_irq.raw[i];
-		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE], p = nes_pause_key(vid_in);
+		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE], p = !cv.own && nes_pause_key(vid_in);
 		if (kd != ns_kd) {
 			if (m == CV_NES) {
 				vpad_set(kd, ns_pad);
@@ -242,7 +243,7 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		}
 		pause ^= p && !ns_p;	// a P press: paused, or on again
 		ns_p = p;
-		end = vid_stop_req || nes_quit_key(vid_in);
+		end = vid_stop_req || (!cv.own && nes_quit_key(vid_in));
 		if (!end && !pause)
 			break;
 		ns_in = 1;

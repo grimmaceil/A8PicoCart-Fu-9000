@@ -331,6 +331,10 @@ static FAST void granule(void)
 		frame();
 	mp3.left--;
 	const gr_t *g = mp3.g[mp3.gr++];
+	if (mu.skip) {						// (unheard: its bits are kept for the next, no more)
+		mp3.have += 18 * mp3.n;
+		return;
+	}
 	int parts = 1, nb = mp3.nb;			// 2: left and right have different blocks, each its own transform
 	memset(mp3.x, 0, sizeof mp3.x);
 	if (mp3.ok) {
@@ -388,6 +392,8 @@ void mp3_play(int32_t *out, int n)
 	for (; n--; mp3.at += mp3.step) {
 		if ((mp3.at >> 16) + TAPS > mp3.have)
 			granule();
+		if (mu.skip)
+			continue;
 		const int16_t *x = mp3.pcm + (mp3.at >> 16), *f = fir[mp3.at >> 10 & 63];
 		int32_t a = 1 << 12, b = a;		// the filter at the 64ths before and behind the output's place, then straight from one to the other
 		for (int i = 0; i < TAPS; i++)

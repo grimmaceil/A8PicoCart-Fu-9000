@@ -84,7 +84,7 @@ static __attribute__((noinline)) int down4(const int *p)	// the 32 newest steps 
 void gbs_play(int32_t *out, int n)
 {
 	field();
-	for (int at = 0; at < n / 2; at++) {		// two lines: a point of mu.wave
+	for (int at = 0; at < n / 2 && !mu.skip; at++) {		// two lines: a point of mu.wave
 		const uint8_t *p = snd[0] + at * 8;
 		for (int i = 0; i < 8; i++)
 			q[TAPS + i] = p[i] + p[i + APU_APART] + p[i + APU_APART * 2] + p[i + APU_APART * 3];

@@ -1,38 +1,45 @@
 /**
- * The music player's six pictures and their palettes (music.h: vis_*). Pure C, no SDK; it runs from flash, its state is mu.vis alone.
+ * The music player's pictures and their palettes (music.h: vis_*). Pure C, no SDK; it runs from flash, its state is mu.vis alone.
  * Most pictures are made a line, or a pair, at a time in px, a byte a pixel, and packed into the line's 40 bytes: put1 one line of one mode,
  * put2 a pair, a luminance line and a hue line of the same pixels, whose places change every field: the eye mixes them to 256 colours (the
  * video player's APAC). Hue 0 is black on a hue line: grey is sharp only where both lines are luminance lines (the toasters).
+ * All of them draw mu.rows lines, 128 over the panel or the screen saver's 192. Nothing in them stands still for good: phosphor burns in.
  */
 #include <string.h>
 #include "music.h"
 #include "visart.h"
 #include "ear.h"
 
-enum { VIS_EQ, VIS_FLOW, VIS_TOAST, VIS_SCOPE, VIS_AVM, VIS_SIX, VIS_N };	// fire's order
+enum { VIS_EQ, VIS_FLOW, VIS_TOAST, VIS_SCOPE, VIS_AVM, VIS_SIX, VIS_WARP, VIS_WORKS, VIS_LAVA, VIS_SPACE, VIS_DEMO, VIS_SNOW, VIS_NONE, VIS_N };	// fire's order
 typedef struct { uint32_t col[80]; uint8_t wheel[256]; uint16_t t1, t2, t3, w, a, b; } flow_t;
 typedef struct { uint8_t tx[80]; int16_t e[2], size[2]; uint16_t beat, most; uint8_t hue[2], wait[2], shape, nh, nv; } avm_t;
 typedef struct { uint16_t row[8], beat, score; uint8_t x0, y0, x1, y1, c, r, bx, by, age, pad, fill; } six_t;	// (row: a bit a brick, 15)
+typedef struct { struct { uint8_t x, y, age, hue; uint16_t seed; } s[5]; uint16_t beat; uint8_t at; } works_t;
+typedef struct { uint16_t sum[80], r[5], t; uint8_t inv[256], map[256]; } lava_t;
 typedef struct {
 	ear_t e;
 	uint32_t px[20];				// the line being made
 	vis_pal_t pal[2];				// this palette and the one before, still in the lines the change hasn't come to
-	uint8_t pic, col, wipe, hue;	// the picture, the palette; the change's front (4 lines a step, 40: done); the glow's hue
+	uint8_t pic, col, wipe, hue;	// the picture, the palette; the change's front (4 lines a step, WIPED: done); the glow's hue
 	uint8_t mark;					// the beats / 8 when the palette came
 	uint16_t seed;
 	union {
 		flow_t flow;
-		uint32_t way;				// the toasters', 1/64 pixels
+		uint32_t way;				// the toasters', 1/64 pixels; the stars', the space's, the demo's
 		struct { int8_t old[MU_V][80]; uint8_t gain; } scope;		// (old: the field before's last)
 		avm_t avm;
 		six_t six;
+		works_t works;
+		lava_t lava;
 	} u;
 } vis_t;
 _Static_assert(sizeof(vis_t) <= sizeof mu.vis, "its place in the arena");
 static vis_t *const v = (vis_t *)(void *)mu.vis;
 
 static uint32_t rnd(void) { return v->seed = v->seed * 25173 + 13849; }
+static uint32_t hash(uint32_t n) { return n *= 2654435761u, n ^= n >> 15, n * 2246822519u; }
 static const vis_pal_t *pal(int y) { return &v->pal[y >> 2 >= v->wipe]; }		// line y's palette
+#define WIPED	(MU_ROWS / 4)
 #define PX	((uint8_t *)v->px)
 #define CLEAR()	memset(v->px, 0, sizeof v->px)
 
@@ -46,11 +53,16 @@ static void put1(int y, uint32_t line)
 		*d++ = (a & 0xFF) | (a >> 8 & 0xFF00) | (b & 0xFF) << 16 | (b << 8 & 0xFF000000);
 	}
 }
-// line y black
+// line y black; all of them
 static void put0(int y)
 {
 	mu_line[y] = MU_LUM(0);
 	memset(mu_row(y), 0, 40);
+}
+static void black(void)
+{
+	for (int y = 0; y < mu.rows; y++)
+		put0(y);
 }
 // lines y and y + 1 (y even) out of px's luminance << 4 | hue
 static void put2(int y, const vis_pal_t *p)
@@ -69,26 +81,27 @@ static void put2(int y, const vis_pal_t *p)
 	}
 }
 
-// 1: 15 bars of 17 lamps, a falling peak on each, over a floor that mirrors them. Each line its own hue, 16 luminances in it: a lamp is
+// 1: 15 bars of 13 or 21 lamps, a falling peak on each, over a floor that mirrors them. Each line its own hue, 16 luminances in it: a lamp is
 // round, its colour is its height's
 static void eq(void)
 {
 	static const uint8_t lit[4] = {8, 13, 11, 6}, peak[4] = {13, 15, 15, 12};
-	for (int s = 19; s >= 0; s--) {				// lamp s, from the top; 0-2 of them: the mirror's, below the floor
+	int n = mu.rows / 8 - 3;
+	for (int s = n + 2; s >= 0; s--) {			// lamp s, from the top; 0-2 of them: the mirror's, below the floor
 		int k = s - 3, m = k < 0 ? ~k : k;		// (k -1: lamp 0's image)
 		CLEAR();
 		for (int b = 0; b < 15; b++) {
-			int h = (v->e.band[b] * 17 >> 5) - m * 8, t = v->e.top[b] * 17 >> 8 == m && v->e.top[b] > 6;		// h: in lines of the lamp
+			int h = (v->e.band[b] * n >> 5) - m * 8, t = v->e.top[b] * n >> 8 == m && v->e.top[b] > 6;		// h: in lines of the lamp
 			uint8_t *p = PX + 3 + 5 * b;
 			for (int x = 0; x < 4; x++) {
 				int l = t ? peak[x] : h <= 0 ? 1 : h > 7 ? lit[x] : 1 + (lit[x] * h >> 3);
 				p[x] = k < 0 ? l >> ((k < -1) + 1) : l;
 			}
 		}
-		int y = k < 0 ? 136 + m * 8 : (16 - k) * 8;
+		int y = (k < 0 ? n + m : n - 1 - k) * 8, c = m * 15 / (n - 1);
 		for (int i = 0; i < 8; i++, y++)
 			if (k < 0 ? i > 1 : i < 6)
-				put1(y, MU_LUM(pal(y)->row[m * 15 >> 4]));
+				put1(y, MU_LUM(pal(y)->row[c]));
 			else
 				put0(y);
 	}
@@ -107,7 +120,7 @@ static void flow(void)
 		f->col[x] = ((x * 2 + (SIN((x * 5 + (f->t1 >> 5)) & 511) * A >> 15)) & 255) | ((x * 3 / 2 + (SIN((x * 7 + (f->t2 >> 5)) & 511) * B >> 15)) & 255) << 8
 			| (uint32_t)(SIN((x * 3 + (f->t3 >> 5)) & 511) / 256) << 16;
 	const vis_pal_t *was = 0;
-	for (int y = 0; y < 80; y++) {
+	for (int y = 0; y < mu.rows / 2; y++) {
 		const vis_pal_t *q = pal(2 * y);
 		if (q != was)
 			for (int i = 0; i < 256; i++)			// the colour wheel, twice round
@@ -131,16 +144,16 @@ static void flow(void)
 // a pair's (its greys, then brown), a star a hue: black behind all three (luminance 0 of a hue isn't). So metal and bread may never meet in
 // a line, and don't, by the flight's plan: all climb at one speed through a round of 230 lines, metal in two parts of it, bread in the two
 // between, and a slice jumps out of its slot only while no wing stands over the toasters. They rise from behind 24 lines of bars, the palette's
-#define SKY		136
-#define ROUND	230
+#define SKY		(mu.rows - 24)
+#define ROUND	262		// (over the screen saver's sky, 168, a toaster's 48 below it and 41 above)
 // a sprite over lines 0 to SKY - 1, which hold pixel x of a word in its bits 4x (the left one lowest: a shift moves all) till toast's end
 static void spr(const vis_spr_t *s, int x, int y, uint32_t brown)		// brown: bread's hue in every pixel; 0: metal
 {
 	const uint32_t *p = s->px;
-	int w = s->w, n = s->h, k = ((x -= s->x) & 7) * 4, at = x >> 3;
+	int w = s->w, n = s->h, k = ((x -= s->x) & 7) * 4, at = x >> 3, sky = SKY;
 	if ((y -= s->y) < 0)
 		n += y, p -= y * w, y = 0;
-	for (; n > 0 && y < SKY; n--, y++) {
+	for (; n > 0 && y < sky; n--, y++) {
 		uint32_t *d = mu_row(y) + at, hue = (y ^ v->e.n) & 1 ? brown : 0;		// (the pair's lines change places every field)
 		mu_line[y] = hue ? MU_HUE(8) : MU_LUM(0);
 		for (int i = at; i < at + w; i++, d++) {
@@ -161,17 +174,19 @@ static void toast(void)
 	// it reaches; then the far toasters, behind the near ones. A toaster's lines: 44 over its place (the wings up), 41 under it (the next one's)
 	enum { BREAD = 4, FAR = 8, ALL = 12 };
 	static const struct { uint8_t x, y, go; } fly[ALL] = {
-		{70, 101, 7}, {22, 104, 6}, {8, 216, 7}, {50, 213, 6},
-		{36, 25, 5}, {90, 47, 5}, {12, 140, 5}, {64, 162, 5},
-		{14, 42, 8}, {66, 32, 8}, {40, 157, 9}, {92, 147, 9}};
+		{70, 109, 8}, {22, 112, 4}, {8, 240, 8}, {50, 237, 4},
+		{36, 25, 3}, {90, 47, 3}, {12, 156, 3}, {64, 178, 3},
+		{14, 42, 9}, {66, 32, 9}, {40, 173, 11}, {92, 163, 11}};
+	int sky = SKY;
 	ear_t *e = &v->e;
 	uint32_t way = v->u.way += 10 + (e->loud >> 5);
 	int ph = e->ph >> 8, up = SIN(2 * ph) >> 13, wing = "\3\4\4\3\2\1\0\1"[ph >> 5];		// (down on the beat, which lifts them; slowly up again)
-	memset(mu_row(0), 0, SKY * 40);
-	for (int y = 0; y < SKY; y++) {
+	memset(mu_row(0), 0, sky * 40);
+	for (int y = 0; y < sky; y++) {
 		mu_line[y] = MU_LUM(0);
-		if (y % 5 == 2) {						// a star, and how it twinkles
-			int l = 4 + (e->band[y % 15] >> 5), h = pal(y)->row[y >> 3 & 15], x = (y * y * 11 + y * 23) % 80;
+		uint32_t r = (1u << 30) + y - (way >> 9);
+		if (r % 5 == 2) {						// a star, and how it twinkles: they fall behind, the other way, three depths at three speeds across
+			int l = 4 + (e->band[r % 15] >> 5), h = pal(y)->row[r / 5 & 15], x = (hash(r) + ((1u << 30) - (way * (1 + r % 3) >> 9))) % 80;
 			mu_row(y)[x >> 3] = (uint32_t)(h ? h : l) << (x & 7) * 4;
 			if (h)
 				mu_line[y] = MU_HUE(l & 14);
@@ -181,7 +196,7 @@ static void toast(void)
 	for (int i = -2; i < ALL; i++) {
 		int j = i < 0 ? i + 10 : i;				// (-2, -1: the slices of toasters 8 and 10, the highest of their two)
 		j += i == -1;
-		int x = (int)((fly[j].x * 64 + way * fly[j].go / 8) % (104 * 64) >> 6) - 12, y = 184 - up - (int)((fly[j].y * 64 + way * 7 / 4) % (ROUND * 64) >> 6);
+		int x = (int)((fly[j].x * 64 + way * fly[j].go / 8) % (104 * 64) >> 6) - 12, y = sky + 48 - up - (int)((fly[j].y * 64 + way * 7 / 4) % (ROUND * 64) >> 6);
 		const vis_spr_t *s = vis_spr + (i < 0 || i >= FAR || (i < BREAD && !(i & 1)) ? 0 : SPR_FAR);
 		if (i < 0) {
 			if (ph < 128)
@@ -191,17 +206,17 @@ static void toast(void)
 		else
 			spr(s + SPR_BACK + wing, x, y, 0), spr(s + SPR_BODY, x, y, 0), spr(s + SPR_WING + wing, x, y, 0);
 	}
-	for (uint32_t *d = mu_row(0); d < mu_row(SKY); d++)		// GTIA's order: a byte's left pixel in its bits 7-4
+	for (uint32_t *d = mu_row(0); d < mu_row(sky); d++)		// GTIA's order: a byte's left pixel in its bits 7-4
 		*d = (*d & 0x0F0F0F0F) << 4 | (*d >> 4 & 0x0F0F0F0F);
-	for (int y = SKY; y < MU_ROWS; y++) {
-		int h = (MU_ROWS - 1 - y) * 11;
+	for (int y = sky; y < mu.rows; y++) {
+		int h = (mu.rows - 1 - y) * 11;
 		if (!(y & 1)) {
-			memset(PX, y == SKY ? 6 : 2, 80);
+			memset(PX, y == sky ? 6 : 2, 80);
 			for (int b = 0; b < 15; b++)
 				if (e->band[b] > h)
 					PX[3 + 5 * b] = PX[6 + 5 * b] = 9, PX[4 + 5 * b] = PX[5 + 5 * b] = 12;
 		}
-		put1(y, MU_LUM(pal(y)->row[(MU_ROWS - 1 - y) * 5 >> 3]));
+		put1(y, MU_LUM(pal(y)->row[(mu.rows - 1 - y) * 5 >> 3]));
 	}
 }
 
@@ -210,10 +225,11 @@ static void dot(int x, int y, int l)
 	uint8_t *d = (uint8_t *)mu_row(y) + (x >> 1);
 	*d = x & 1 ? (*d & 0xF0) | l : (*d & 15) | l << 4;
 }
-// 4: a scope a voice, each in a lane and a hue of its own, held still at the steepest way up through its middle
+// 4: a scope a voice, each in a lane of its own, held still at the steepest way up through its middle. Its colours are its own too: 15 hues go round,
+// one on every 16 fields, and each voice has its share of them, spread from its middle line outwards. No line, no mark stands: a silent voice is faint
 static void scope(void)
 {
-	int nv = mu.voices, h = MU_ROWS / nv, most = 0, half = cv.k >> 1, g = v->u.scope.gain;
+	int nv = mu.voices, h = mu.rows / nv, mid = h >> 1, share = 15 / nv - 1, most = 0, half = cv.k >> 1, g = v->u.scope.gain;
 	for (int i = 0; i < nv; i++) {
 		int8_t w[80 + MU_POINTS];
 		memcpy(w, v->u.scope.old[i], 80), memcpy(w + 80, mu.wave[i], half), memcpy(v->u.scope.old[i], w + half, 80);
@@ -224,14 +240,14 @@ static void scope(void)
 		for (int k = 1; k < half; k++)
 			if (w[k - 1] < sum && w[k] >= sum && w[k] - w[k - 1] > up)
 				up = w[k] - w[k - 1], at = k - 1;
-		int y0 = i * h, mid = h >> 1, c = i * 16 / nv + 1;
-		for (int y = y0; y < y0 + h; y++) {			// the lane: its middle line, a mark every 8 pixels
-			uint32_t *d = mu_row(y);
-			mu_line[y] = MU_LUM(pal(y)->row[c]);
-			for (int x = 0; x < 10; x++)
-				d[x] = y == y0 + mid ? 0x22222222 : y & 3 || y == y0 ? 0 : 0x02000000;
+		int y0 = i * h, c = (v->e.n >> 4) + i * 15 / nv, lit = mu.vol[i] > 10 ? 15 : 5 + mu.vol[i];
+		for (int y = 0; y < h; y++) {
+			int k = (c + (y < mid ? mid - y : y - mid) * share / mid) % 15;
+			// (the first two palettes: the whole wheel; the others are their own few)
+			mu_line[y0 + y] = MU_LUM(v->col > PAL_RAINBOW ? pal(y0 + y)->row[k] : cv.mach & VID_M_NTSC_GTIA ? k + 1 : vis_hue_pal[k + 1]);
 		}
-		for (int x = 0, last = 0; x < 80; x++) {	// the trace, joined up, with a glow of 3 lines on both sides
+		memset(mu_row(y0), 0, h * 40);
+		for (int x = 0, last = 0; x < 80; x++) {	// the trace, joined up, with a glow of 3 lines on both sides, and filled to its middle
 			int s = w[at + x] - sum;
 			if (s > most) most = s;
 			if (-s > most) most = -s;
@@ -239,14 +255,16 @@ static void scope(void)
 			s = y0 + (s < 4 ? 4 : s > h - 4 ? h - 4 : s);
 			if (!x) last = s;
 			int lo = s < last ? s : last, hi = s < last ? last : s;
-			for (int k = 0; k < 3; k++)
+			for (int y = hi < y0 + mid ? hi : y0 + mid; y < (lo > y0 + mid ? lo : y0 + mid); y++)
+				dot(x, y, 4);
+			for (int k = 0; k < 3 && lit > 5; k++)
 				dot(x, lo - 3 + k, "\1\3\6"[k]), dot(x, hi + 3 - k, "\1\3\6"[k]);
 			for (uint8_t *d = (uint8_t *)mu_row(lo) + (x >> 1); d < (uint8_t *)mu_row(hi + 1); d += 40)
-				*d |= x & 1 ? 15 : 0xF0;
+				*d = x & 1 ? (*d & 0xF0) | lit : (*d & 15) | lit << 4;
 			last = s;
 		}
 	}
-	for (int y = nv * h; y < MU_ROWS; y++)
+	for (int y = nv * h; y < mu.rows; y++)
 		put0(y);
 	// the loudest voice fills 3/4 of its lane; the gain is slow to grow, the glow faint: with 8 voices cut in and out together the lanes flashed
 	int want = most < 24 ? 255 : 6000 / most;
@@ -279,9 +297,9 @@ static void avm(void)
 			sum[c] += s[c], a->e[c] += (s[c] * 64 - a->e[c]) >> 4;		// (e: 16 lines' mean, 1 ms, the outline's play)
 		}
 		int y = 2 * k - 32;				// sample k is scan lines 2k, 2k + 1
-		if ((unsigned)y >= MU_ROWS)
+		if ((unsigned)y >= mu.rows)
 			continue;
-		int t = y * a->nv * 8 / 5 & 255;
+		int t = y * a->nv * 256 / mu.rows & 255;
 		t = t < 128 ? 128 - t : t - 128;
 		int w0 = 20 + ((a->size[0] * 6 + a->e[0] / 8) * g >> 19) - t, w1 = 14 + ((a->size[1] * 6 + a->e[1] / 8) * g >> 19) - t, in = w1 < w0;	// (in: the inner one, which came last, is on top)
 		const vis_pal_t *q = pal(y);
@@ -310,19 +328,19 @@ static void avm(void)
 }
 
 // 6: the music plays a game: the ball is at a brick on one beat, at the bat on the next; the wall is an equalizer; over it the score and the
-// beats a minute. Lines: 0-9 the digits, 12-14 the top, 18-97 8 rows of bricks, 8 of 10 lines each, 151-154 the bat
+// beats a minute. Lines: 0-9 the digits, 12-14 the top, 18-97 8 rows of bricks, 8 of 10 lines each, the bat 4 lines, 5 above the last
 static void six(void)
 {
 	six_t *b = &v->u.six;
 	ear_t *e = &v->e;
-	int n = 0;
+	int n = 0, bat = mu.rows - 9;
 	for (int r = 0; r < 8; r++)
 		for (int m = b->row[r]; m; m &= m - 1)
 			n++;
 	if (e->beats != b->beat || !b->y0) {
 		b->beat = e->beats, b->x0 = b->x1, b->y0 = b->y1;
 		if (!b->y0)
-			b->x0 = 39, b->y0 = 146;
+			b->x0 = 39, b->y0 = bat - 5;
 		if (n < 24)						// too few left: a row more a beat, till the wall is whole
 			b->fill = 1;
 		if (n == 120)
@@ -335,7 +353,7 @@ static void six(void)
 		if (b->y1 && b->y1 < 100) {		// at a brick: it goes, and the ball comes back to the bat
 			b->row[b->r] &= ~(1 << b->c);
 			b->bx = b->c, b->by = b->r, b->age = 1, b->score++;
-			b->x1 = 7 + (rnd() >> 4) % 65, b->y1 = 146;
+			b->x1 = 7 + (rnd() >> 4) % 65, b->y1 = bat - 5;
 		} else {						// at the bat: to the loudest column's lowest brick, seldom the same twice
 			int best = -1000, c = 0;
 			for (int i = 0; i < 15; i++) {
@@ -354,7 +372,7 @@ static void six(void)
 		b->age = 0;
 	b->pad += b->y1 > 100 ? (b->x1 - b->pad) / 4 : (x - b->pad) / 8;
 	int bpm = (cv.k == VID_LINES_PAL ? 11966 : 14382) / e->per;
-	for (int y = 0; y < MU_ROWS; y++) {
+	for (int y = 0; y < mu.rows; y++) {
 		int c = 0, r = (y - 18) / 10, i = (y - 18) % 10;
 		CLEAR();
 		if (y < 10) {
@@ -374,7 +392,7 @@ static void six(void)
 					for (int k = 0; k < 15; k++, m >>= 1)
 						if (m & 1)
 							memset(PX + 3 + 5 * k, e->band[k] > (7 - r) * 32 ? i ? 11 : 14 : i ? 5 : 7, 4);
-			} else if (y >= 151 && y < 155)
+			} else if (y >= bat && y < bat + 4)
 				memset(PX + b->pad - 4, 12, 10);		// (grey: a hue's own black would show across the line)
 			if (b->age) {							// the brick that went: white, then its pieces fall
 				int yy = 18 + b->by * 10 + (b->age * b->age >> 3), l = 15 - (b->age >> 1);
@@ -390,6 +408,263 @@ static void six(void)
 	}
 }
 
+// 7: through the stars, as fast as the music is loud; each goes with a band, and its streak is as long as its way since the last field but two
+static void warp(void)
+{
+	int half = mu.rows / 2;
+	uint32_t way = v->u.way += 24 + (v->e.loud >> 1) + (v->e.ph < 8192 ? 24 : 0);		// (a push with the beat)
+	black();
+	for (int y = 0; y < mu.rows; y++) {
+		int d = y < half ? half - y : y - half;
+		mu_line[y] = MU_LUM(pal(y)->row[(d * 15 / half + (v->e.n >> 5)) & 15]);
+	}
+	for (int i = 0; i < 72; i++) {
+		uint32_t at = way * 2 + i * 1820, h = hash((at >> 14) * 72 + i + 1);		// (a round is 16,384; each time round a star of another place)
+		int x = (int)(h >> 24) - 128, y = (int)(h >> 16 & 255) - 128, b = v->e.band[i % 15] >> 5;
+		for (int k = 2; k >= 0; k--) {				// the streak's far end first
+			int z = 16384 - (int)(at & 16383) + k * 160, px = 40 + x * 1024 / z, py = half + y * 2600 / z;
+			int l = (15 - (z >> 10)) * (3 - k) / 3 + b - 2;
+			if ((unsigned)px < 80 && (unsigned)py < mu.rows && l > 0) {
+				dot(px, py, l > 15 ? 15 : l);
+				if (z < 5000 && py + 1 < mu.rows)		// (near: larger)
+					dot(px, py + 1, l > 15 ? 15 : l);
+			}
+		}
+	}
+}
+
+// 8: a rocket goes up with every beat and bursts on the next. A spark has its own colour: a dot in a pair's two lines, luminance and hue
+static void spark(int x, int y, int l, int hue)
+{
+	if ((unsigned)x >= 80 || (unsigned)y >= mu.rows / 2 || l <= 0)
+		return;
+	const vis_pal_t *q = pal(2 * y);
+	int f = v->e.n & 1;
+	dot(x, 2 * y + f, l > 15 ? 15 : l), dot(x, 2 * y + (f ^ 1), q->mono ? l > 15 ? 15 : l : q->row[hue]);
+}
+static void works(void)
+{
+	works_t *w = &v->u.works;
+	int half = mu.rows / 2, f = v->e.n & 1, ph = v->e.ph >> 8;
+	if (v->e.beats != w->beat) {
+		w->beat = v->e.beats;
+		if (w->s[w->at].x)
+			w->s[w->at].age = 1;			// it is up: the burst
+		w->at = (w->at + 1) % 5;
+		int r = rnd() >> 3, a = v->e.loud >> 3;
+		w->s[w->at].x = 12 + r % 57, w->s[w->at].y = half / 2 - a / 3 + (r >> 6 & 15), w->s[w->at].age = 0, w->s[w->at].hue = r >> 8 & 15, w->s[w->at].seed = r;
+	}
+	black();
+	for (int y = 0; y < mu.rows; y += 2) {
+		const vis_pal_t *q = pal(y);
+		mu_line[y + f] = MU_LUM(q->row[16]), mu_line[y + (f ^ 1)] = q->mono ? MU_LUM(q->row[16]) : MU_HUE(10);
+	}
+	for (int i = 0; i < 5; i++) {
+		int age = w->s[i].age, x = w->s[i].x, y = w->s[i].y;
+		if (!x || age > 90)
+			continue;
+		if (!age) {						// on its way, slower and slower
+			int up = SIN(ph >> 1), at = half - ((half - y) * up >> 15);
+			for (int k = 0; k < 4; k++)
+				spark(x, at + k * 2, 12 - 3 * k, 1);
+			continue;
+		}
+		for (int k = 0; k < 32; k++) {		// 32 sparks: slowed by the air, drawn down, each with two shadows of where it was
+			int s = 150 + (w->s[i].seed * (k + 3) >> 5 & 127), c = SIN(k * 16 + 128), n = SIN(k * 16);
+			for (int back = 2; back >= 0; back--) {
+				int t = age - back * 3, r = t > 0 ? s * t / (t + 14) : 0;
+				spark(x + (c * r >> 20), y + (n * r >> 19) + (t * t >> 9), t > 0 ? (17 - age / 6) * (3 - back) / 3 - (age > 50 && (k ^ v->e.n) & 2 ? 4 : 0) : 0, (w->s[i].hue + (k & 1) * 3) & 15);
+			}
+		}
+		w->s[i].age++;
+	}
+}
+
+// 9: five drops in a lamp: each is warm by its nearness (1 - d^2 / R^2)^2, R 45 lines, and swells with its bands; where the warmth of all together is enough
+// it glows, so they stretch and run into one another
+static void lava(void)
+{
+	lava_t *l = &v->u.lava;
+	int half = mu.rows / 2;
+	if (!l->inv[0])
+		for (int i = 0; i < 256; i++)
+			l->inv[i] = (255 - i) * (256 - i) >> 8;
+	l->t += 3;
+	const vis_pal_t *was = 0;
+	int bx[5], by[5];
+	for (int i = 0; i < 5; i++) {
+		int want = 130 + ((v->e.band[i * 3] + v->e.band[i * 3 + 1]) >> 2);
+		l->r[i] += want - (l->r[i] >> 6);			// (over 64 fields, 1/64: it breathes; quicker, it flashed)
+		bx[i] = 40 + (SIN((l->t * (3 + i) / 16 + i * 100) & 511) * 30 >> 15), by[i] = half + (SIN((l->t * (7 - i) / 16 + i * 190) & 511) * (half - 8) >> 15);
+	}
+	for (int y = 0; y < half; y++) {
+		const vis_pal_t *q = pal(2 * y);
+		if (q != was)
+			for (int i = 0; i < 256; i++) {			// warmth to colour: nothing, a quick bright edge, then deeper hues
+				int k = i - 88, m = k < 0 ? 0 : k < 12 ? 3 + k : 15 - (k >> 4);
+				l->map[i] = m > 0 ? (m > 15 ? 15 : m) << 4 | q->row[((k >> 3) + (l->t >> 8)) & 15] : 0;
+			}
+		was = q;
+		memset(l->sum, 0, sizeof l->sum);
+		for (int i = 0; i < 5; i++) {
+			int dy = y - by[i], d = dy * dy, r = l->r[i] >> 6;
+			if (d >= 2048)
+				continue;
+			for (int x = bx[i] < 22 ? 0 : bx[i] - 22, to = bx[i] > 57 ? 80 : bx[i] + 23; x < to; x++) {
+				int e = x - bx[i], k = (e * e * 4 + d) >> 3;
+				if (k < 256)
+					l->sum[x] += l->inv[k] * r >> 8;
+			}
+		}
+		for (int x = 0; x < 80; x++)
+			PX[x] = l->map[l->sum[x] > 255 ? 255 : l->sum[x]];
+		put2(2 * y, q);
+	}
+}
+
+// 10: deep space: stars of a pixel in three depths, the far ones dim and slow. Nearer than they are, one thing at a time, every 34 seconds, nothing in
+// some: its speed and its size are its nearness, and it may come closer. 16 of them, nine minutes, till one comes again. A thing is a function of
+// a, b, in lines both (a pixel is 24/7 wide), from its middle. A grey one has every line's 16 luminances, a coloured one's odd lines are hues
+enum { O_NONE, O_CLOUD, O_ROCK, O_COMET, O_RING, O_SPIRAL, O_MAN, O_LOST };
+static int root(int n)			// (near enough: a spiral's radius)
+{
+	int r = 1;
+	while (r * r < n)
+		r += 1 + r / 8;
+	return r;
+}
+static int thing(int what, int a, int b, int t, int *hue)		// its luminance there, below 1: none
+{
+	int d = a * a + b * b, l = 0;
+	switch (what) {
+	case O_CLOUD: {
+		int n = SIN((a * 9 + (SIN((b * 11 + t) & 511) >> 9)) & 511) + SIN((b * 13 + (SIN((a * 7 + t * 5) & 511) >> 9)) & 511) + SIN(((a - b) * 23) & 511) / 2;
+		*hue = (n >> 14) + (t >> 6);
+		return 6 - (a * a / 2 + b * b + a * b / 2) / 200 + (n * 5 >> 16);
+	}
+	case O_ROCK:
+		if (a > 22)							// (a small one goes with it)
+			a -= 38, b += 14, d = (a * a + b * b) * 5;
+		return d < 150 + (SIN((a * 21 + b * 9 + t) & 511) >> 9) ? 7 - (a + b) / 4 + (SIN((a * 31 + t + (SIN((b * 37 - t) & 511) >> 8)) & 511) >> 13) : 0;
+	case O_COMET: {							// the tail up and to the right, thinner and wider
+		int u = (a - b) * 3 >> 2, w = (a + b) * 3 >> 2;
+		w = w < 0 ? -w : w, *hue = 5;
+		return d < 10 ? 15 : u > 0 ? 13 - u / 4 - w * 8 / (u / 3 + 2) : 0;
+	}
+	case O_RING: {
+		int q = b * 4 + a, r = a * a + q * q;
+		*hue = 12 + (b >> 2 & 1);
+		if (d < 200)
+			l = 11 - (a + b) / 3;
+		if (r > 480 && r < 1000 && (r < 700 || r > 780) && (q > 0 || !l))		// (round it: before it below, behind it above)
+			l = r < 700 ? 9 : 6, *hue = 14;
+		return l;
+	}
+	case O_SPIRAL: {						// two arms: the double angle's cosine and sine without the angle
+		b = b * 2 + a / 2, d = a * a + b * b + 1;
+		int r = root(d), k = (r * 14 + t) & 511;
+		*hue = r / 5 + 4;
+		l = ((a * a - b * b) * 64 / d * (SIN(k + 128) >> 8) + a * b * 128 / d * (SIN(k) >> 8)) >> 11;		// -4 to 4
+		return r < 5 ? 14 - r : l + 9 - r / 4;
+	}
+	case O_MAN: {							// he turns over, once in half a minute
+		int s = SIN(t & 511) >> 5, c = SIN((t & 511) + 128) >> 5;
+		for (a--, d = 0; d < 2; d++, a += 2) {	// (two points: a pixel is wide)
+			int x = ((a * c + b * s) >> 10) + 24, y = ((b * c - a * s) >> 10) + 24;
+			l += (unsigned)x < 48 && (unsigned)y < 48 ? vis_man[y * 6 + (x >> 3)] >> (x & 7) * 4 & 15 : 0;
+		}
+		return (l + 1) >> 1;
+	}
+	case O_LOST: {
+		const vis_spr_t *s = vis_spr + (b < -8 && a < 4 ? SPR_WING : SPR_BODY);
+		int x = ((a * 7) >> 5) + s->x, y = b + s->y;
+		return x >= 0 && x < s->w * 8 && (unsigned)y < s->h ? s->px[y * s->w + (x >> 3)] >> (x & 7) * 4 & 15 : 0;
+	}
+	}
+	return 0;
+}
+static void space(void)
+{
+	static const struct { uint8_t what, r, speed, far, near; } plan[16] = {		// (r: its half height; speed: lines in 128 fields, 19 at least; far, near: 16 / its size when it comes, when it goes)
+		{O_NONE, 0, 0, 0, 0}, {O_CLOUD, 56, 19, 16, 14}, {O_COMET, 44, 40, 18, 12}, {O_NONE, 0, 0, 0, 0}, {O_ROCK, 16, 26, 20, 8}, {O_SPIRAL, 44, 19, 26, 24}, {O_NONE, 0, 0, 0, 0}, {O_MAN, 26, 20, 22, 3},
+		{O_NONE, 0, 0, 0, 0}, {O_RING, 34, 22, 26, 11}, {O_ROCK, 16, 60, 9, 5}, {O_NONE, 0, 0, 0, 0}, {O_CLOUD, 56, 19, 22, 20}, {O_LOST, 42, 24, 20, 14}, {O_SPIRAL, 44, 24, 18, 13}, {O_COMET, 44, 19, 40, 36}};
+	uint32_t t = v->u.way++, k = t >> 11, u = t & 2047, h = hash(k);
+	int what = plan[k & 15].what, n = mu.rows, m = plan[k & 15].far - ((plan[k & 15].far - plan[k & 15].near) * (int)u >> 11);
+	black();
+	if (what) {
+		int high = plan[k & 15].r * 16 / m, wide = high * 7 / 24, grey = what == O_ROCK || what >= O_MAN, turn = grey ? t >> 2 : what == O_SPIRAL ? t >> 1 : h >> 20 & 511;
+		int cy = n + high - (int)(u * plan[k & 15].speed >> 7), cx = 36 + (h >> 27) - (int)(u * plan[k & 15].speed >> 10);		// (all at one angle, up and left)
+		for (int b = -(high & ~1); b <= high; b += 2 - grey)
+			for (int x = cx < wide ? 0 : cx - wide, y = cy + b; x < 80 && x <= cx + wide && y > -2 && y < n; x++) {
+				int c = 0, l = thing(what, (x - cx) * 55 * m >> 8, b * m >> 4, turn, &c);
+				if (l > 0 && y >= 0)
+					dot(x, y, l > 15 ? 15 : l);
+				if (!grey && y + 1 < n) {
+					const vis_pal_t *q = pal(y + 1);
+					mu_line[y + 1] = q->mono ? MU_LUM(0) : MU_HUE(what == O_CLOUD ? 4 : 8);
+					if (l > 0)
+						dot(x, y + 1, q->mono ? l > 15 ? 15 : l : q->row[c & 15]);
+				}
+			}
+	}
+	for (int i = 0; i < 3; i++)				// behind it
+		for (int y = 0, top = t * (3 + 4 * i) >> 7; y < n - 1; y++) {
+			uint32_t w = hash(top + y + (i << 20));
+			int x = ((w >> 8) - (top >> 3)) & 127, at = y + (mu_line[y] >> 15 & 1);
+			if (w >> 28 < 2 && x < 80 && !(((uint8_t *)mu_row(at))[x >> 1] >> (x & 1 ? 0 : 4) & 15))
+				dot(x, at, 3 + i * 4 + (w >> 20 & 3) + (v->e.band[w >> 16 & 7] >> 6));
+		}
+}
+
+// 11: a crack intro: copper bars, and what is known of the tune in letters four lines a point, on a wave, and in small ones below, the other way
+static void letters(const char *s, int n, uint32_t at, int y, int tall, int amp)
+{
+	for (int x = 0; x < 80; x++) {
+		uint32_t i = (at + x) % (n * 8);
+		int k = (s[i >> 3] & 0x7F) - 32, up = y + (SIN((x * 5 + at * 4) & 511) * amp >> 15);
+		for (int r = 0; k > 0 && r < 8; r++)
+			for (int j = font8[k][r] & 0x80 >> (i & 7) ? tall : 0; j--; )
+				dot(x, up + r * tall + j, 15 - r / 2);
+	}
+}
+static char *say(char *p, const char *s)			// a space for one or more
+{
+	for (; *s; s++)
+		if ((*s & 0x7F) > 32 || p[-1] != ' ')
+			*p++ = (*s & 0x7F) > 32 ? *s : ' ';
+	return p;
+}
+static void demo(void)
+{
+	char s[400] = " ", *p = s + 1;
+	int n = mu.rows, half = n / 2;
+	uint32_t t = v->u.way++;
+	const char *all[] = {"--- A8PICOCART FU 9000 PRESENTS --- ", mu.name, " ... ", mu.title, " ... ", mu.author, " ... ", mu.kind, " ... NO TAPES WERE HARMED ... GREETINGS TO EVERYONE WHO STILL OWNS A SOLDERING IRON ... PRESS FIRE ... "};
+	for (unsigned i = 0; i < sizeof all / sizeof *all; i++)
+		p = say(p, all[i]);
+	black();
+	for (int i = 0; i < n >> 6; i++)		// a bar: 15 lines of one luminance each, its hue its own
+		for (int y = half - 8 + (SIN((t * 2 + i * 50) & 511) * (half - 10) >> 15), k = -7; k < 8; k++)
+			memset(mu_row(y + 8 + k), (9 - (k < 0 ? -k : k)) * 0x11, 40), mu_line[y + 8 + k] = MU_LUM(pal(y + 8 + k)->row[(i * 5 + (t >> 6)) & 15]);
+	for (int y = half - 40; y < half + 24; y++)		// the letters' own rainbow, but for a bar's lines
+		if (mu_line[y] == MU_LUM(0))
+			mu_line[y] = MU_LUM(pal(y)->row[((y + t) >> 2) & 15]);
+	letters(s, p - s, t, half - 24, n > 128 ? 4 : 2, 8 + (v->e.band[1] >> 5));		// (4 lines a point or, over the panel, 2: large ones passing are flashes)
+	letters(s, p - s, ~(t >> 1) % ((p - s) * 8), n - 20, 2, 3);
+}
+
+// 12: a dead channel: snow, a word of it eight instructions; the hum's band, half as dense, rolls down through it
+static void snow(void)
+{
+	uint32_t s = (v->e.n + 1) * 2654435761u, *d = mu_row(0);
+	for (int y = 0; y < mu.rows; y++) {
+		int hum = (uint8_t)(y - (v->e.n >> 1)) < 56 ? 9 : 0;
+		mu_line[y] = MU_TEXT;
+		for (int i = 0; i < 10; i++)
+			s ^= s << 13, s ^= s >> 17, s ^= s << 5, *d++ = s & s >> hum;
+	}
+}
+
 static void newpal(void)
 {
 	v->pal[1] = v->pal[0], v->pal[0] = vis_pal[v->col], v->wipe = 0;
@@ -399,33 +674,76 @@ static void newpal(void)
 		for (int i = 0; i < 17; i++)
 			v->pal[0].row[i] = vis_hue_pal[v->pal[0].row[i]];
 }
-void vis_colour(void)
+void vis_colour(int dir)
 {
-	v->col = (v->col + 1) % PAL_N, v->mark = v->e.beats >> 3;
+	v->col = (v->col + PAL_N + dir) % PAL_N, v->mark = v->e.beats >> 3;
 	newpal();
+}
+const char *vis_name(int colour)
+{
+	static const char s[VIS_N + PAL_N][11] = {"Equalizer", "Flow", "Toasters", "Scopes", "Diamonds", "Surprise", "Warp", "Fireworks", "Lava lamp", "Deep space", "Cracktro", "Snow", "Nothing", "Atari", "Rainbow", "Fire", "Ice", "C64", "Glow", "Grey"};
+	return s[colour ? VIS_N + v->col : v->pic];
 }
 void vis_open(void)
 {
 	memset(mu.vis, 0, sizeof mu.vis);
 	memset(v->e.ring, 30, sizeof v->e.ring);
 	v->e.ref = 260, v->e.per = 120, v->seed = 1, v->hue = 4;
-	newpal(), v->wipe = 40;
+	newpal(), v->wipe = WIPED;
 }
-void vis_next(void)
+void vis_next(int dir)
 {
-	v->pic = (v->pic + 1) % VIS_N;
+	v->pic = (v->pic + VIS_N + dir) % VIS_N;
 	memset(&v->u, 0, sizeof v->u);
 }
-void vis_frame(void)
+static void hear(void)			// a field's start: the bands, the beat, the palette's own changes
 {
 	ear_t *e = &v->e;
 	ear(e, (fft_t *)mu_row(0));
-	if (v->wipe < 40)
+	if (v->wipe < WIPED)
 		v->wipe += 2;
 	if ((uint8_t)((e->beats >> 3) - v->mark) == 8)			// 64 beats: the next palette
-		vis_colour();
-	else if (v->col == PAL_GLOW && !(e->beats & 7) && e->ph < 4000 && v->wipe == 40)
+		vis_colour(1);
+	else if (v->col == PAL_GLOW && !(e->beats & 7) && e->ph < 4000 && v->wipe == WIPED)
 		v->hue = v->hue % 15 + 1, newpal();
+}
+// The equalizer: 7 sliders, the one in hand the brightest, a black edge round each, over the 15 bands and their peaks, dimmed. 8 lines a step of 2 dB
+void vis_eq(void)
+{
+	hear();
+	for (int y = 0; y < 112; y++) {
+		CLEAR();
+		for (int b = 0; b < 15; b++) {
+			int h = 111 - y, t = v->e.top[b] * 7 >> 4;
+			memset(PX + 3 + 5 * b, h == t && t > 2 ? 7 : h < v->e.band[b] * 7 >> 4 ? 4 : 0, 4);
+		}
+		for (int i = 0; i < MU_BANDS; i++) {
+			int at = 48 - 8 * mus_set.eq[i], in = i == mu.band, k = y - at;
+			uint8_t *p = PX + 4 + 10 * i;
+			if (k >= -1 && k < 9) {
+				memset(p - 1, 0, 8);
+				if (k >= 0 && k < 8)
+					memset(p, k == 3 || k == 4 ? 2 : in ? 15 : 10, 6);
+			} else					// the slot, bright from 0 dB to the knob
+				p[1] = p[4] = 0, p[2] = p[3] = (y < 52) != (k < 0) ? in ? 13 : 8 : in ? 6 : 3;
+		}
+		put1(y, MU_LUM(pal(y)->row[(111 - y) * 9 >> 6]));
+	}
+	for (int y = 112; y < MU_ROWS - MU_PANEL; y++)
+		put0(y);
+}
+static void rev(uint32_t *a, uint32_t *b)
+{
+	for (uint32_t t; a < --b; *b = t)
+		t = *a, *a++ = *b;
+}
+static void turn(uint32_t *p, int k, int n)		// p's n words k down, the first k behind the rest
+{
+	rev(p, p + k), rev(p + k, p + n), rev(p, p + n);
+}
+void vis_frame(void)
+{
+	hear();
 	switch (v->pic) {
 	case VIS_EQ: eq(); break;
 	case VIS_FLOW: flow(); break;
@@ -433,5 +751,14 @@ void vis_frame(void)
 	case VIS_SCOPE: scope(); break;
 	case VIS_AVM: avm(); break;
 	case VIS_SIX: six(); break;
+	case VIS_WARP: warp(); break;
+	case VIS_WORKS: works(); break;
+	case VIS_LAVA: lava(); break;
+	case VIS_SPACE: space(); break;
+	case VIS_DEMO: demo(); break;
+	case VIS_SNOW: snow(); break;
+	case VIS_NONE: black(); break;
 	}
+	if (mu.roll)
+		turn(mu_row(0), 10 * mu.roll, 10 * MU_ROWS), turn(mu_line, mu.roll, MU_ROWS);
 }
