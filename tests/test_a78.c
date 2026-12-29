@@ -72,6 +72,21 @@ void core1(void)
 	if (n > 68 && f->str[0] == 0x4C && f->str[1] == (A5_GONE & 255) && f->str[2] == A5_GONE >> 8) vid_quit_req = 1;
 	if (++n > 74) { puts("FAIL: ESC doesn't end it"); exit(1); }
 }
+/* two lines for the planner alone */
+static void lines(void)
+{
+	static u32 ce[40]; static u8 out[40], pl[1024]; ev_t ev[64]; u8 *c = (u8 *)ce;
+	/* a small thing of a new colour at pixel 100, and all four players stand at pixel 20 from the line before: the first write there is time for comes later than
+	   that, and a player that leaves its place then would show its new shape at the old one too */
+	pic_init(); memset(col7, 0, 32); for (int i = 1; i < 6; i++) col7[i] = 0x12 * i + 6; pic_gen++;
+	for (int i = 0; i < 16; i++) preg[i] = i < 4 ? col7[i] : i < 8 ? 0x0E : i < 12 ? 48 + 20 : 0;
+	for (int i = 0; i < 160; i++) c[i] = i == 100 || i == 101 ? 5 : 1 + i % 3; int t = 0; while (2 * mpic.c[t] - 47 < 40) t++;
+	int n = pic_line(ce, 0, out, pl, ev, t); for (int i = 0; i < n; i++) CHECK(ev[i].r > 3);
+	n = pic_line(ce, 0, out, pl, ev, 0); int k = 0; for (int i = 0; i < n; i++) k += ev[i].r < 4 && ev[i].v == 48 + 100; CHECK(k == 1);		/* with the blank to do it in: it moves */
+	/* 320 pixels, nearly all of them the black background; the line before was light with black ink. Black as ink there is the ground's hue, dark blue: not for a whole line */
+	memset(col7, 0, 32); col7[2] = 0x8A; pic_gen++; preg[0] = 0; preg[2] = 0; preg[3] = 0x8A; memset(c, 0, 160); memset(c + 80, 2, 5);
+	n = pic_line(ce, 3, out, pl, ev, 0); k = 0; for (int i = 0; i < n; i++) k += ev[i].r == 24 && !ev[i].v; CHECK(k == 1); CHECK(preg[3] == 0);
+}
 static const char *open_(int size, int type) { made(size, type); return a78_open(list, (uintptr_t)file, size + 128); }
 int main(void)
 {
@@ -85,5 +100,6 @@ int main(void)
 	made(0x8000, 0); memmove(file, file + 128, 0x8000); memset(&S7, 0, sizeof S7);	/* (the cart clears its arena itself) */
 	CHECK(!a78_open(list, (uintptr_t)file, 0x8000)); CHECK(!S7.hdr && S7.pc == 0xFF00);		/* no header */
 	CHECK(!open_(0x8000, 0)); a78_main(); CHECK(vid_quit_req && n > 68);
+	lines();
 	printf("test_a78: %s\n", bad ? "FAIL" : "PASS"); return bad != 0;
 }

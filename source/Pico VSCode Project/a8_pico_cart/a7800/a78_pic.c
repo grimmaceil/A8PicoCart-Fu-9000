@@ -35,19 +35,22 @@ static void put(int x, int r, int v) { preg[r] = v; x -= 8; int i = pn++; while 
    w: 1 or 4 pixels a bit */
 static u8 pu[4];
 static int at(int p, int x, int w) { int d = x - (preg[8 + p] - 48); return d >= 0 && d < 8 * w && !(d & (w - 1)) && (preg[12 + p] ? 4 : 1) == w; }
+/* the write of its new place: before the old one, if that lies to the left on the screen, or this line's shape shows there too */
+static int move(int p, int x, int k) { int o = preg[8 + p] - 48; return slot(0, hx[o >= x || o <= (preg[12 + p] ? -32 : -8) ? x : o < 0 ? 0 : o], k); }
 static int player(int c, int x, int w, int *n)
 {
 	int bp = -1; *n = 99;
 	for (int p = 0; p < 4; p++) { if (pu[p]) continue;
-		int k = (preg[4 + p] != c) + (at(p, x, w) ? 0 : 1 + ((preg[12 + p] ? 4 : 1) != w)), s = -6, i;
-		if (k >= *n) continue; for (i = 0; i < k; i++) { s = slot(s + 6, hx[x], 0); if (s < 0) break; }
+		int go = !at(p, x, w), k = (preg[4 + p] != c) + (go ? 1 + ((preg[12 + p] ? 4 : 1) != w) : 0), s = -6, i;
+		if (k >= *n) continue; for (i = 0; i < k; i++) { s = go && !i ? move(p, x, 0) : slot(s + 6, hx[x], 0); if (s < 0) break; }
 		if (i == k) *n = k, bp = p; }
 	return bp;
 }
 static void take(int p, int c, int x, int w)
 {
-	int z = w == 4 ? 3 : 0, b = hx[x]; pu[p] = 1; if (preg[4 + p] != c) put(slot(0, b, 1), 4 + p, c);
-	if (!at(p, x, w)) { if (preg[12 + p] != z) put(slot(0, b, 1), 12 + p, z); put(slot(0, b, 1), 8 + p, x + 48); }
+	int z = w == 4 ? 3 : 0, b = hx[x]; pu[p] = 1;
+	if (!at(p, x, w)) { put(move(p, x, 1), 8 + p, x + 48); if (preg[12 + p] != z) put(slot(0, b, 1), 12 + p, z); }
+	if (preg[4 + p] != c) put(slot(0, b, 1), 4 + p, c);
 }
 static int next(int c, int i) { u32 m = 1u << c; for (; i < 40; i++) if (ws[i] & m) return i; return 99; }
 static int dist(int a, int b)		/* two colours: the luminances' difference counts most */
@@ -112,15 +115,15 @@ static int NOINL lores(const u8 *col)
    ground: it has the ink's hue and luminance 0, a bit of it for each byte of the line. Both registers are written again in the line's gaps. */
 static u8 l[32], r[32], two[32], lrg, lrm;	/* the colours of a cell's two halves, whether they differ; made for pic_gen and the mode */
 static u8 hb[32], hbg, hbm; static u16 hbk;	/* a cell: its two bits, 0x40: a player's hue on it, 0x80: not there, 0xFF: not looked for; for pic_gen, the mode, COLPF1 and 2 */
-static u8 nb[33];				/* in how many of the bytes a colour is */
+static u8 nb[33]; static int keep;		/* in how many of the bytes a colour is; up to which byte the registers are best left as they are */
 static int lum(int c, int k, int g, int n)	/* colour c as ink k on ground g. In another hue: tinted black; what players can mend (four lie on 32 bytes); what they can't */
 {
 	int d = (c & 14) - (k & 14); d *= d; if ((c ^ g) < 16) return d;
 	return d + (!(c & 14) ? 2 : !(g & 14) && n <= 32 ? 1 : (c & 14) > 4 ? 4 : 1 + (c & 14) / 2);
 }
-static int half(int c)			/* how a colour is shown: 1 ink, 0x40 with a hue, 0x80 not well */
+static int half(int c)			/* how a colour is shown: 1 ink, 0x40 with a hue, 0x80 not well: the background in the ground's hue neither, it may be the whole line */
 {
-	int g = preg[3], d = 2 * dist(g, c), f = lum(c, preg[2], g, 0), b = f < d; return b | (d && f > 4 ? 0x80 : 0) | (b && !(g & 14) && c & 14 && (c ^ g) > 15 ? 0x40 : 0);
+	int g = preg[3], d = 2 * dist(g, c), f = lum(c, preg[2], g, 0), b = f < d; return b | (d && f > (c == l[0] ? 0 : 4) ? 0x80 : 0) | (b && !(g & 14) && c & 14 && (c ^ g) > 15 ? 0x40 : 0);
 }
 static int look(int v) { int a = half(l[v]), b = half(r[v]); return hb[v] = (a | b) & 0xC0 | (a & 1) << 1 | (b & 1); }
 static void NOINL change(int i)		/* other colours from byte i on */
@@ -138,7 +141,7 @@ static void NOINL change(int i)		/* other colours from byte i on */
 	for (int q = 0; q < 5; q++) { e[q] = 2 * (cg[q] != g) + ((ck[q] & 14) != k); for (int c = 0; c < nc; c++) if (n[c]) { int d = 2 * dist(cg[q], cv[c]), f = lum(cv[c], ck[q], cg[q], nb[c]); e[q] += n[c] * (d < f ? d : f); } }
 	for (int m = 0; m < 5; m++) {		/* the best of them that there is time for: both registers or none */
 		int q = 0; for (int c = 1; c < 5; c++) if (e[c] < e[q]) q = c;
-		int G = cg[q], K = ck[q] & 14, wn = nf, s1 = 0, s2 = 0; if (G == g && K == k) break;
+		int G = cg[q], K = ck[q] & 14, wn = nf, s1 = 0, s2 = 0; if (G == g && K == k) { if (!m) keep = j; break; }
 		typeof(fr[0]) was[8]; memcpy(was, fr, sizeof fr);
 		if (G != g) {		/* the ground: from the last pixel that isn't of its colour to the first that isn't */
 			int w = G == cv[a] ? a : b, y = x0, d = x0; while (y && l[p[y - 1]] == cv[w] && r[p[y - 1]] == cv[w]) y--;
@@ -162,13 +165,13 @@ static void NOINL hue(int i)		/* byte i has ink of another hue: a player for it 
 }
 static int NOINL hires(int mode)
 {
-	u32 pw = ~cel[0]; int o = 0, h = 0; u8 *out = pix;
+	u32 pw = ~cel[0]; int o = 0, h = 0; u8 *out = pix; keep = 0;
 	if (preg[0] != l[0]) put(slot(0, 99, 1), 0, l[0]);
 	if (*(u16 *)(preg + 2) != hbk || pic_gen != hbg || mode != hbm) memset(hb, 255, 32);
 	for (int i = 0; i < 40; i++) { u32 w = cel[i];
 		if (w != pw) { const u8 *v = (const u8 *)(cel + i); u32 a = hb[v[0]], b = hb[v[1]], c = hb[v[2]], d = hb[v[3]]; pw = w; h = a | b | c | d;
 			if (h & 0x80) { h = 0; for (int q = 0; q < 4; q++) h |= hb[v[q]] == 255 ? look(v[q]) : hb[v[q]];
-				if (h & 0x80) { change(i); h = 0; for (int q = 0; q < 4; q++) h |= hb[v[q]] == 255 ? look(v[q]) : hb[v[q]]; pw = ~cel[i + 1]; }
+				if (h & 0x80 && i >= keep) { change(i); h = 0; for (int q = 0; q < 4; q++) h |= hb[v[q]] == 255 ? look(v[q]) : hb[v[q]]; pw = ~cel[i + 1]; }
 				a = hb[v[0]], b = hb[v[1]], c = hb[v[2]], d = hb[v[3]]; }
 			o = (a & 3) << 6 | (b & 3) << 4 | (c & 3) << 2 | (d & 3); }
 		out[i] = o; if (h & 0x40) hue(i); }
