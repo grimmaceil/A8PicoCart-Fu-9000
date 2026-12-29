@@ -24,7 +24,7 @@ day (`69424bd`), and no row from v0.3.36 on names it. One line of the log's sect
 both were done in v0.4.1 (no logs, no `Press RETURN` prompt), and the hand-off's section it links to is about the
 release after v0.4.2 now. The line:
 
-For the next release: `Press RETURN` before the disk, the logs ([HANDOFF.md](../HANDOFF.md#the-next-release)).
+For the next release: `Press RETURN` before the disk, the logs ([HANDOFF.md](../HANDOFF.md#next)).
 
 ## v0.3.35: a disk doesn't start with ESC still in KBCODE
 

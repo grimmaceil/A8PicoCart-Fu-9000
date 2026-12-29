@@ -6,6 +6,7 @@ What was true when it was written, newest first. Nothing here is current: that i
 
 | Hand-off | Builds | What |
 |---|---|---|
+| [2026-12-29](HANDOFF-to-2026-12-29.md) | v0.4.2 to v0.4.2.12 | the hand-off from the 5200's games to the 7800's: the review's nine faults and how each was decided, the two studies (sound, picture), the memory test of the `\ISSUE` games, what is known about Coleco and 5200 controllers |
 | [2026-12-26](SESSION-2026-12-26.md) | v0.4.1 | the music player with pictures, 44 file types; the logs and the RETURN prompt out; the release |
 | [2026-12-25](SESSION-2026-12-25.md) | v0.3.29-v0.4 | the hand-off of the crashes' cure, the drive's map, tapes in two parts, Mr. Robot, and the release |
 | [2026-12-24, the crashes](CRASHES-2026-12-24.md) | v0.3.25-v0.3.29, v0.3 | the cartridges' bad sums and crashes on the 800: every run, the measurements, what is ruled out |

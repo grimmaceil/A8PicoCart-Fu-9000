@@ -73,11 +73,11 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **The whole cart with the real firmware, in step with a simulated Atari** (debianai): on the 800 Ms. Pac-Man, Xevious, Commando, Desert Falcon, One-on-One and Fatal Run, on the 800XL Ms. Pac-Man, Xevious and One-on-One, each to its first 25 to 65 fields: 262 lines a field, what ANTIC and the 6502 read the PC's own fields. The two heavy games leave pictures out: with the same ones left out on the PC, every byte is the same (One-on-One 20 of 20 pictures, Fatal Run 22 of 22), and Xevious on the XL, 10 of 10, with the registers all written once more when the player is ready. An XL takes 1.2 s from RETURN to the first picture, as with a 5200 game.
 - **`ESC`** in Ms. Pac-Man, the whole cart simulated on the 800: the menu starts again 0.6 s later, with the same commands as at power-on.
 - **The suites,** on the network's machines (2026-12-28): the unit suites and the other consoles' sessions, 0 failures, 0 underruns; the bus simulation, 534 runs, 0 unexpected; the video simulation, 105 runs, 0 unexpected; Altirra, 0 failures in 6 parts.
-- **Only the machines can show:** the colours on a TV, the sound, how the games with fewer pictures feel.
+
 
 ## v0.4.2.7: battery saves, a softer Game Boy white, a short log
 
-**A test build, on no cart yet.** Commit `247561a`, md5 `3f1277cc59dedccfdd968e97c6a691b4`. It holds v0.4.2.4 to v0.4.2.6, which went on no cart: one round of the gates for all four.
+**A test build, on no cart by itself: v0.4.2.8 holds it.** Commit `247561a`, md5 `3f1277cc59dedccfdd968e97c6a691b4`. It holds v0.4.2.4 to v0.4.2.6, which went on no cart: one round of the gates for all four.
 
 | Build | md5 | What is new |
 |---|---|---|
@@ -91,7 +91,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **A reviewer on the whole diff** found five faults, each mended with a test that failed first: a game whose name has a character outside code page 437 could overwrite another game's save (its short name); a read-only `.SAV` said `Drive full`; the log counted a console's fields twice, gave a 5200 game the session's before, and mostly lost the menu's own fault. Clean: the flash writes' moments, the battery table, the brightness, the sound.
 - **Unit suites and the consoles' sessions on v0.4.2.5 and v0.4.2.6** (debianai): all seven suites rc 0, 40 of 40 sessions as expected, 0 underruns, in both.
 - **On v0.4.2.7** (2026-12-28), on the network's machines: the unit suites and the consoles' sessions, 0 failures (one test, `test_power_cut`, still read `save_close`'s old answer: mended, then the whole `run_tests.sh` again, rc 0); the bus simulation, 534 runs, 10 unexpected, all ten the simulator's own limit of 4,000 polls for `OPEN_ITEM`'s answer, which now comes after the log's line (a real Atari waits without one): mended in `bus_sim.mjs`, the ten pass and their six controls still fail as they should; the video simulation, 105 runs, 0 unexpected; Altirra, 0 failures in 6 parts.
-- **Only the machines can show:** how dark each step of `-` looks on a TV; how long the screen stays black at `ESC` after a save; the wait at RETURN on a file (the log's write, about 0.1 s, INFERRED).
+- **On the user's Atari, in the builds after it:** the Game Boy's white "looks good!", saves work both ways. Not reported: how long the screen stays black at `ESC` after a save; the wait at RETURN on a file (the log's write, about 0.1 s, INFERRED).
 
 ## v0.4.2.3: the NES's halted triangle
 
@@ -99,14 +99,14 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 | Build | md5 | What the user saw |
 |---|---|---|
-| v0.4.2.3, `121f9cb` | `1c9600dd` | on cart 2 since 2026-12-28; no report yet |
+| v0.4.2.3, `121f9cb` | `1c9600dd` | on cart 2 since 2026-12-28; its sound judged on v0.4.2.8: "NES sounds good" |
 
 - **The change was proven before, on a build that differs from this one in one byte of the UF2, the version's digit** (compared): no line of 1,556,018 off the chip's; Super Mario Bros 3 9.33 -> 9.31 ms a frame; five games' pictures byte for byte as before.
 - **Static**, against v0.4.2.2's ELF: 35 `same` and 1 `literals` (`emulate_video`) of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room`, `check_private` pass. The six generated headers match: no Altirra.
 - **Unit suites** (debianai, the user's games deleted there after): every suite rc 0; the SKIP lines are v0.4.2.2's.
 - **The NES on the UF2** (24 runs of the suite's new list: six NES programs, a video, a Master System, a Game Boy game, a tune): all as expected, 0 underruns, each NES run's sound the PC core's line for line (11,004 lines, 13,104 on PAL) but in the run that crashes core 1 on purpose; the seven controls fail as they must, the new `nessnd` among them.
 - **Bench:** `sim` 534 runs, `video` 117 runs, 0 unexpected in both.
-- **Only the machines can show:** whether a bass line's thump at each note's end is gone.
+
 
 ## v0.4.2.2: clearer sound, a sharper NES picture on a key
 

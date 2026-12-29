@@ -34,7 +34,7 @@ sharing one build directory overwrite each other's builds.
 **The menu ROM is not built by `build.sh`.** The Atari side (the menu, the
 disk trap, the players of videos and of the consoles' games) is 6502 assembly in
 `source/Atari Boot ROM/`; the firmware includes it as `rom.h`, `vplayer.h`,
-`nplayer.h`, `cplayer.h` and `a5player.h`. After any change to
+`nplayer.h`, `cplayer.h` and `a5player.h` (the 5200's and the 7800's). After any change to
 the assembly, and after every merge (never merge `rom.h` by hand):
 
     MADS=/path/to/mads python tools/mkrom.py          # writes build/rom/A8PicoCart.rom and the five headers
@@ -56,10 +56,9 @@ to the art, the tool or `banner.asm`:
 The firmware embeds the build date, so two builds of the same commit on
 different days differ by one byte.
 
-**The version** is set in one place, `source/Atari Boot ROM/version.inc`
-(seven characters at most, e.g. `v0.3.26`). The cart draws it into the menu's
-banner (top left: `banner.c`), and
-`build.sh` also writes the UF2 as `build/a8_pico_cart-v0.3.26.uf2`; a release
+**The version** is set in one place, `source/Atari Boot ROM/version.inc`. The cart draws it into the menu's
+banner (top left: `banner.c`; seven characters fit its box, so of a test build's `v0.4.2.12` the end isn't seen), and
+`build.sh` also writes the UF2 as `build/a8_pico_cart-VERSION.uf2`; a release
 in `firmware/` takes that name. A test build is one up in the last number; a
 release is a plain version of the user's choosing (v0.2.2, v0.3, v0.4, v0.4.1, v0.4.2), pushed
 only on the user's explicit OK after a test. Every build that was flashed is kept outside
@@ -70,23 +69,24 @@ git with its ELF and map, named by version and md5.
 Run all of these before a build goes on hardware. None of them can prove
 bus timing on a real machine (Altirra has no bus timing, and rp2040js isn't
 cycle-exact): changes to the bus loops or the reset path are tested on real
-hardware, one change at a time. A test must check the behaviour, not just
+hardware. A test must check the behaviour, not just
 that the commands ran, and each suite has controls that must fail.
 
 | Suite | Runs on | What it checks |
 |---|---|---|
-| `tests/run_tests.sh` | Linux/WSL: gcc, Python 3, `arm-none-eabi-gcc` and `node` (on `PATH`, or in `~/opt/arm-gnu/bin`, `~/.local/bin`) | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`, and through power cuts `test_power_cut`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), and more, the Game Boy's and the 2600's two rows below among it; cartridges and the type list (`test_bigcart`), bank 3, the print files and the reader, ATX and tapes, the drive list with its controls, NES. `SLED_TESTS=1` adds the reset sled's 8000-case test. A game of the user's it isn't given is a `SKIP` line |
+| `tests/run_tests.sh` | Linux/WSL: gcc, Python 3, `arm-none-eabi-gcc` and `node` (on `PATH`, or in `~/opt/arm-gnu/bin`, `~/.local/bin`) | host unit tests of the firmware's portable parts: bus timing maths, the USB drive's flash layer (`test_flash_fs`, and through power cuts `test_power_cut`), the ATR/SIO commands and drive list, the disk templates, BASIC image, menu names, Remember's record, the flash verdict, the video decoder and player (with a 6502 simulation), cartridges and the type list (`test_bigcart`), bank 3, the print files and the reader, ATX and tapes, the drive list with its controls, the music player's session, the saves and the log, the consoles' cores and sessions (with the Game Boy's and the 2600's two rows below). `SLED_TESTS=1` adds the reset sled's 8000-case test. A game of the user's it isn't given is a `SKIP` line |
 | `tests/check_private.py` | Python | no personal paths (home folders, network shares) or e-mail addresses in the tracked files; run by `run_tests.sh`, which skips it where git can't list the checkout's files (a Windows worktree under WSL): run `python tests/check_private.py .` with the Windows git then |
 | `tests/engine_identity.py` | Linux/WSL | 36 functions with timing (every bus loop, the engine, the video's and the 5200's; the list is in the script) are the same instructions as in the previous build |
 | `tests/critical_path.py` | Linux/WSL | the 19 bus loops among them: the worst count of cycles from the bus sample to the byte on D0-D7, none more than in the previous build |
 | `tests/stack_room.sh` | Linux/WSL | core 0's deepest call path stays above core 1's stack, core 1's in its own |
 | `tests/ram_only.sh` | Linux/WSL | code that runs with the flash off calls and reads no flash |
 | `tests/sim/run_all.sh` | Node 18+ | the real UF2 in rp2040js against simulated XL/XE and 400/800 buses, and on USB; controls that must fail |
-| `tests/sim/video_run.sh` | Linux/WSL, Node | the real UF2 playing videos and NES, Game Boy and 2600 games on a simulated Atari, every line, colour and sound compared with the core on the PC; `CONTROLS=1` for the controls |
+| `tests/sim/video_run.sh` | Linux/WSL, Node | the real UF2 playing videos, tunes and the consoles' games on a simulated Atari, every line, colour and sound compared with the core on the PC; `CONTROLS=1` for the controls |
 | `tests/bench.py` | Python, ssh | the suites on other machines ([below](#the-bench)) |
 | `tests/test_cvideo.c`, `tests/test_cplayer.py` | Linux/WSL, gcc; Python | what the Game Boy and the 2600 share: the display lists and the scan lines' records, every byte; the 6502 player, every write by value and cycle, on NTSC and PAL |
 | `tests/gb/run_gb.sh`, `tests/vcs/run_vcs.sh` | Linux/WSL, gcc, the Arm tools, Node | the Game Boy's and the 2600's cores on the PC and as Cortex-M0+ code: made-up games pixel by pixel, the files to refuse, and the speed gate |
 | `tests/sms/run_zex.sh`, `tests/sms/run_sms.sh` | the same | the Master System's Z80 by zexdoc and zexall, and its core: the NES's hooks held to their contract, made-up games by their hashes, the speed gate |
+| `tests/music/run_{trk,mos,gbs,ay,spc,mp3}.sh` | Linux/WSL, gcc, the Arm tools, Node | the music player's cores against each format's reference player, and their time on the simulated Pico |
 | `tests/altirra/run_all.py` | Windows, Altirra 4.40 | the menu and the disk trap's 6502 code with the real OS ROMs and a model of the cart |
 | `tests/margin/` | the user's Pico on USB, nothing plugged in; Windows, PowerShell | how far the Pico is from failing at the cart's clock, voltage and flash speed: a program for its RAM only (nothing written to flash), a step at a time from `run.ps1`; how to read it: [measurements/2026-12-24-margin.txt](measurements/2026-12-24-margin.txt) |
 | `tests/margin/build.sh`, `games.py`, `run.ps1` | the same Pico | **the Master System, Game Boy and 2600 players themselves on the real Pico**, from its RAM: the user's games where they are in the cart's flash, D0-D7 switching, 600 frames of made-up presses, pictures and sound against the PC's checksums, a frame's time. Before a build with a changed player goes out |
@@ -107,8 +107,10 @@ git):
 above), `tools/mkbanner.py` (the menu's banner and `banner.h`, above), `tools/a8video`
 (the video converter; `convert.ps1`,
 `convert.sh` and `convert.bat` set up a Python environment on first
-use; `mksample.py` makes an optional demo clip), `tools/mkmanual.py` (the manual's PDF from `docs/manual/`;
-Edge or Chrome prints it).
+use; `mksample.py` makes an optional demo clip), `tools/sndh2vgz` (Atari ST tunes to `.vgz`, on a PC). The firmware's generated tables:
+`tools/mka52tab.py` (the 5200's), `tools/mkfmtab.py` (the Mega Drive's sound chip), `tools/mkplayers.py` (the Atari trackers' 6502 players),
+`tools/mkart.py` (the music's pictures); each has `--check` or says how to compare. The manual's: `tools/mkmanual.py` (the PDF from `docs/manual/`;
+Edge or Chrome prints it), `tools/mkmenupics.py` (a release's version into the menu pictures), `tools/mkmusicshot.py` (the music player's picture).
 
 The Altirra tests need your own OS ROM dumps in `tests/altirra/roms/` (see
 its README for the CRCs) and environment variables:
@@ -152,11 +154,10 @@ folder of its own. For a change of documents only: `check_private.py`.
    `CONTROLS=1 LIST=runs.txt tests/sim/video_run.sh 30 NEW.uf2`. It needs the two OS ROMs in
    `tests/altirra/roms/`: a new tree hasn't got them (only its README). Run it by `bash -lc`: node is on the login shell's PATH.
 6. The UF2's md5 and the results in [TEST-LOG.md](TEST-LOG.md), then the user's yes, then the flash.
-7. On the Atari: what changed, and what failed before. For a console's game: 0 underruns in its
-   time file after two minutes.
+7. On the Atari: what changed, and what failed before. For a console's game: no `underruns` in its line of
+   `/CART.LOG` after two minutes.
 
-v0.3.26's counts, all as expected: `video` 94 runs (57, and 37 controls) in 344 s, `sim` 516 in 270 s,
-`altirra` 200 cases in 594 s.
+v0.4.2.12's counts, all as expected: `video` 105 runs, `sim` 534, `altirra` 212 cases.
 
 ### The bench
 
@@ -205,8 +206,7 @@ How to play them: [manual/Console-Games.md](manual/Console-Games.md).
   user's own folder, never the repository (`check_private.py` fails on a
   tracked `.nes`).
 - **The gate:** [as for every build](#the-gates-before-a-build-goes-on-the-cart).
-- **The flash stays at the menu's 62.5 MHz in every session** (from
-  v0.0.26): at 125 it stopped answering in the middle of a game on the
+- **The flash stays at the menu's 62.5 MHz in every session**: at 125 it stopped answering in the middle of a game on the
   user's 800.
 - **The plans and the record:** `superpowers/plans/2026-12-19-nes-grey-first-build.md`,
   `superpowers/plans/2026-12-21-ram-then-nes-cartridges.md` (a done note on
@@ -220,7 +220,7 @@ How to play them: [manual/Console-Games.md](manual/Console-Games.md).
 How to play them: [manual/Console-Games.md](manual/Console-Games.md). Why each thing is as it is, with
 the measurements: [the design](superpowers/specs/2026-12-23-gb-2600-design.md);
 the tasks: [the plan](superpowers/plans/2026-12-23-gb-2600.md). On the user's 800
-since v0.3.23 and 800XL (v0.3.34): 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600), of 16.6.
+and 800XL: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600), of 16.6.
 
 - **The way a frame goes:** core 0 runs the console and draws into
   ANTIC mode E rows, 40 bytes each, four colours a line; `cvideo.c` makes the
@@ -231,18 +231,16 @@ since v0.3.23 and 800XL (v0.3.34): 0 underruns, a frame 3.2 ms on average (Game 
   flash, sector by sector through a list.
 - **Saves:** `FW/save.c`/`.h`, `NAME.SAV` ([the design](superpowers/specs/2026-12-28-game-saves-design.md)); **the log:** `FW/runlog.c`/`.h`, `/CART.LOG` ([the design](superpowers/specs/2026-12-28-short-log-design.md)).
 - **Where:** `FW/session.c`/`.h` (the session of all the consoles: open,
-  the field loop, pause, `ESC`, the time file), `FW/cvideo.c`/`.h` (what the
+  the field loop, pause, `ESC`), `FW/cvideo.c`/`.h` (what the
   two share, and what a core gives and gets: `cv_row`, `cv_frame`, `cv.key`),
   `FW/gb/` (`peanut_gb.h`, `gb_apu.c`, and `gb_core.c`, the glue with the
   made-up lines), `FW/vcs/` (`vcs_core.cpp`), `source/Atari Boot ROM/cplayer.asm`
   (assembled twice by `tools/mkrom.py` into `FW/cplayer.h`: `GP_` the Game
   Boy's, `AP_` the 2600's), `FW/vpad.c` (`vpad_gb`), `FW/arena.h` (the
   `AR_CV_` rows).
-- **RAM:** a core's code, constants and all, runs from RAM. The NES's, the
-  Game Boy's, the 2600's and the Master System's lie at one address (`memmap_custom.ld`: `.ov_nes`,
-  `.ov_gb`, `.ov_vcs`, `.ov_sms`), and `game_open` copies in the one it starts
-  (`ov_load`). Both new cores are built at `-O2`, as the speed gates build and
-  measure them; `-O3` fits too.
+- **RAM:** a core's code runs from RAM, with its constants if they fit. All the consoles' and the music's cores
+  lie at one address (`memmap_custom.ld`: `.ov_nes`, `.ov_gb`, `.ov_vcs`, `.ov_sms`, `.ov_a52`, `.ov_a78`, `.ov_trk` and on), and `game_open` copies in the one it starts
+  (`ov_load`). The biggest is the 7800's, 36,416 bytes: 40 are left.
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md), "The Game
   Boy's and the 2600's cores"):
 
@@ -255,10 +253,10 @@ since v0.3.23 and 800XL (v0.3.34): 0 underruns, a frame 3.2 ms on average (Game 
   Game Boy tests are looked for in `.superpowers/roms/gb` (git-ignored);
   without either the scripts say `SKIP`.
 - **Which file is which** (`load_file`, `atari_cart.c`): a known header wins over the name (CAR:
-  `bigcart_header`; NES, Game Boy: `game_magic`). Without one, a `.bin` or `.rom` of a 2600
+  `bigcart_header`; the consoles': `game_magic`). Without one, a `.bin` or `.rom` of a 2600
   cartridge's size has `Atari 2600` in its type list, on top if no Atari type's start block is in the
   file (`bigcart_first`). RETURN on it plays, as on an `.a26`: the core finds the board by itself, no
-  second list (v0.3.25).
+  second list.
 - **The speed gate:** the core's own code in rp2040js at 250 MHz with the
   flash cache as measured on the board, each frame's time and 10% more:
   no late field, 15.0 ms or less on average. Every game of a folder on the
@@ -282,7 +280,7 @@ Since v0.3.29. How to play them: [manual/Console-Games.md](manual/Console-Games.
   it refuses only a size that is no multiple of 8K.
 - **RAM:** the core and its tables are the set `.ov_sms` (30,576 bytes), in the games' slot with `.ov_nes`, `.ov_gb` and
   `.ov_vcs`. Sets of one slot may not call each other, so what the NES's core and this one both call, `nes_line`,
-  `nes_pack`, `nes_sound` and `nes_level`, is a set in front of it, `.ov_hip` (828 bytes, `nes_line2` and `nes_pack2` for the aspect view with them), loaded for either. The
+  `nes_pack`, `nes_sound` and `nes_level`, is a set in front of it, `.ov_hip` (872 bytes), loaded for either. The
   state lies in the NES's heap, the cartridge's 16K of RAM behind the sector list (`FW/arena.h`).
 - **Tests** (Linux/WSL; [tests/README.md](../tests/README.md#the-master-systems-core-smsrun_smssh)):
 
@@ -305,7 +303,7 @@ the measurements: [the design](superpowers/specs/2026-12-26-atari5200-design.md)
   stream, 6502 code at `$BE00`, `$BF00`: `source/Atari Boot ROM/a5player.asm` runs it, so the Atari's 6502 does each write at the game's cycle; ANTIC
   fetches from the window at `$8000-$BBFF` what it fetched in the game. Core 1 serves both in `emulate_a52` (`FW/cart_engines.h`). No picture is converted.
 - **Where:** `a5200/` has the core, the opening (`a52_open.c`: sizes, CAR types, `/5200-ROM`), the controllers and the BIOS (`a52_bios.h`); the set
-  `.a52_ram` (110,672 bytes) in the arena; its branch in `FW/session.c`. `tools/mka52tab.py` makes the tables.
+  `.f52_ram` and `.a52_ram` (110,604 bytes) in the arena; its branch in `FW/session.c`. `tools/mka52tab.py` makes the tables.
 - **Which file is which:** `.a52`, or a CAR header of type 4, 6, 7, 16, 19 or 20 under any name (`game_magic`).
 - **Tests:** `tests/test_a52.c`, a made-up game, in `run_tests.sh`. The 71 games against atari800, the whole cart in the simulator and Altirra with the
   recorded stream are the study's, outside git: [the hand-off](HANDOFF.md) says where.
@@ -348,13 +346,12 @@ Since v0.4.1. How to use it: [manual/Music.md](manual/Music.md). Why each thing 
   a 250 ms alarm after the last write (`msc_disk.c`), so a cart pulled out
   right after a copy can lose what was copied.
 - **USB serial** (any terminal, any baud rate): `?` prints the boot
-  diagnostics and the flash chip's ID; `F` runs a flash read test; `T` runs
+  diagnostics and the flash chip's ID; `F` runs a flash read test at the menu's clock and at the cartridges'; `T` runs
   the flash byte test (below); `B` reboots into the bootloader (eject the
-  drive first). (`M` and `S`, the flash read measurement for big carts,
-  were removed at the merge of `bank3` and `bigcart1`, for RAM.)
-- **`T`, the flash byte test** (`flash_test.c`, from v0.2.2; about 10
-  seconds). It measures how one byte is read from flash at the cart's
-  menu clock (250 MHz) with the flash divider 2 (a cartridge's from v0.3.30 on: at 214.3 MHz; an XEX's from v0.3.31 on is the menu's 4), at RX sample
+  drive first).
+- **`T`, the flash byte test** (`flash_test.c`; 10 to 15
+  seconds). It measures how one byte is read from flash at the
+  menu's clock (250 MHz) with the flash divider 2, so at 125 MHz, faster than anything the cart does (a cartridge's flash runs at 107.1, the rest at 62.5), at RX sample
   delays 1 and 2: 4096 places in the drive's first 4 MB, each compared with
   its word read first at the USB setup, 256 rounds of 4096 reads a line
   (one round if the way reads wrong), each round with interrupts off. A
@@ -373,8 +370,7 @@ Since v0.4.1. How to use it: [manual/Music.md](manual/Music.md). Why each thing 
   first, as for `B`. In the USB simulation: `usb_sim.mjs cmd=T`
   ([../tests/README.md](../tests/README.md)).
 - **On the Atari:** `?` in the menu (not shown on screen) shows the bus
-  timing line and the bus scan's map (the counters of carts over 128K
-  went with v0.2.19's engine); `?` twice the RAM probe's line, and K the
+  timing line and the bus scan's map; `?` twice the RAM probe's line, and K the
   bank 3 switch. How to read them: the manual's "The Menu", "Diagnostics"
   ([manual/The-Menu.md](manual/The-Menu.md)), and
   [400-800-PORT.md](400-800-PORT.md#reading-the-diagnostics).
@@ -389,7 +385,7 @@ Since v0.4.1. How to use it: [manual/Music.md](manual/Music.md). Why each thing 
 
 ## Compatibility patches (what the cart changes in an image, and why)
 
-The firmware serves images as they are, with three exceptions so far (the second changes no image: a byte of the cart's RAM):
+The firmware serves the Atari's images as they are, with three exceptions (the second changes no image: a byte of the cart's RAM):
 
 - **$9FFC on a 400/800** (v0.2.15; from v0.2.16 `bc8_build` in
   `bigcart.h`). A 400/800's OS (rev A/B, $F19B) takes $9FFC = 0 for a

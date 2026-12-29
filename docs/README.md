@@ -1,8 +1,8 @@
 # A8PicoCart Fu 9000: the docs
 
 The fork began by making the cart run on an Atari 400/800. **That was just the beginning:** it is a
-cartridge, drive, printer and video player for every Atari 8-bit computer now, and plays games of five
-other consoles besides.
+cartridge, drive, tape, printer, video and music player for every Atari 8-bit computer now, and plays games of six
+consoles besides.
 
 **Start a session with [HANDOFF.md](HANDOFF.md):** the scope, where things stand, what is open, the
 user's decisions. A fact has one home below; when an old design disagrees with the record, the record
@@ -35,7 +35,7 @@ wins.
 | Doc | For |
 |---|---|
 | [../README.md](../README.md) | what the cart does, what was tested, the known issues, how to use it, the changelog, credits; Robin Edwards' original README |
-| [manual/](manual/README.md) | the manual, a page a chapter, the five consoles on one: [Console-Games.md](manual/Console-Games.md), the music player: [Music.md](manual/Music.md); [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) is made from it |
+| [manual/](manual/README.md) | the manual, a page a chapter, the six consoles on one: [Console-Games.md](manual/Console-Games.md), the music player: [Music.md](manual/Music.md); [../A8PicoCart Manual.pdf](../A8PicoCart%20Manual.pdf) is made from it |
 | [../firmware/README.md](../firmware/README.md) | the releases: UF2s, md5s, how to flash and upgrade |
 
 ## Designs and plans
@@ -63,6 +63,16 @@ As they were written, by date; each says what was built and what changed since.
 | NES cartridges: cycles, boards | [cycles](superpowers/specs/2026-12-21-nes-cycle-budget-notes.md), [board notes](superpowers/specs/2026-12-21-nes-mapper-engine-notes.md), [design](superpowers/specs/2026-12-21-nes-mapper-engine-design.md) | [2026-12-21](superpowers/plans/2026-12-21-ram-then-nes-cartridges.md) |
 | Game Boy and Atari 2600 games | [2026-12-23](superpowers/specs/2026-12-23-gb-2600-design.md) | [2026-12-23](superpowers/plans/2026-12-23-gb-2600.md) |
 | Master System games | [2026-12-23](superpowers/specs/2026-12-23-sms-design.md) | [2026-12-23](superpowers/plans/2026-12-23-sms.md) |
+| The drive through a power cut | [2026-12-24](superpowers/specs/2026-12-24-drive-power-cut-design.md) | |
+| One clock for the whole cart; the low-voltage test (neither done) | [2026-12-24](superpowers/specs/2026-12-24-one-clock-design.md); [2026-12-24](superpowers/specs/2026-12-24-power-design.md) | |
+| The music player | [2026-12-25](superpowers/specs/2026-12-25-music-player-design.md) | |
+| Atari 5200 games | [2026-12-26](superpowers/specs/2026-12-26-atari5200-design.md) | |
+| A program that needs more RAM than there is (looked into, not built) | [2026-12-26](superpowers/specs/2026-12-26-ram-check-research.md) | |
+| The review of v0.4.2 and its mends | [the brief](superpowers/specs/2026-12-27-review-brief.md), [the findings](superpowers/specs/2026-12-27-review-findings.md), [the mends](superpowers/specs/2026-12-27-review-mends-design.md) | [2026-12-27](superpowers/plans/2026-12-27-review-mends.md) |
+| The NES's sound and its sharper picture | [2026-12-28](superpowers/specs/2026-12-28-nes-sound-picture-design.md) | |
+| Saved games | [2026-12-28](superpowers/specs/2026-12-28-game-saves-design.md) | |
+| The short log | [2026-12-28](superpowers/specs/2026-12-28-short-log-design.md) | |
+| Atari 7800 games | [2026-12-28](superpowers/specs/2026-12-28-atari7800-design.md) | |
 
 ## Measurements
 
@@ -75,5 +85,5 @@ and flash](measurements/2026-12-24-margin.txt) (`tests/margin`), the bus timing 
 
 ## History
 
-[history/](history/README.md): the hand-offs of 2026-12-05 to 2026-12-25, the record's old status, the test log to v0.3.35
+[history/](history/README.md): the hand-offs of 2026-12-05 to 2026-12-29, the record's old status, the test log to v0.3.35
 and what left the tests' README and the record, as they were written.

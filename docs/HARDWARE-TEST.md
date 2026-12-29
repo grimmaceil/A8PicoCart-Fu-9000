@@ -25,16 +25,19 @@ On the 800, then on the 800XL (not the lines marked 800).
 | XEX | a small one, one over 128K | both play |
 | Tape | a CAS in one part, one in two | load |
 | | a CAS in two parts, on the 800 and the 800XL; then the button, 10 s after it loaded | part 1 starts with no key pressed, part 2 follows; the menu |
-| Video | the sample, RESET in it, the button | picture and sound steady; the clip starts again; the menu |
-| Consoles | a `.nes`, a `.gb`, an `.a26`, a `.sms`, two minutes each; START, SELECT, P, ESC | plays, the keys right, ESC brings the menu |
+| Video | the sample, RESET in it, the button | picture and sound steady; the clip goes on; the menu |
+| Music | a tune of each of the Atari's, a `.mod`, a `.sid`, a `.nsf`; cursor keys, 1 to 6, ESC | plays, the pictures change, ESC brings the menu |
+| Consoles | an `.a78`, an `.a52`, an `.a26`, a `.nes`, a `.gb`, a `.sms`, two minutes each; START, SELECT, P, ESC; RESET in the `.a52` | plays, the keys right, ESC brings the menu; after RESET the game or the menu, never a black screen |
+| Saves | a game with a battery: save in it, ESC, start it again | the save is there |
 | The rest | a print to file, the text reader, Remember over a power cycle | as the manual says |
+| On USB, after it | `/CART.LOG` | a line for each thing started, no `underruns` |
 
 "Memo pad" means the OS found no cartridge at the start: note it apart from a crash in a run.
 
 ## Master System games
 
-Two minutes each, ended with ESC. A game is named by its CRC-32, which a zip's listing shows
-(`unzip -v`, 7-Zip).
+The hard ones, for a build that changes that core. Two minutes each, ended with ESC. A game is named by its CRC-32,
+which a zip's listing shows (`unzip -v`, 7-Zip).
 
 | On | What | Look for |
 |---|---|---|
@@ -44,4 +47,4 @@ Two minutes each, ended with ESC. A game is named by its CRC-32, which a zip's l
 | 800 | 29822980 | 224 lines: nothing cut at the top or the bottom |
 | 800 | any, then a NES game | as loud as each other |
 | 800XL | one of them | the same picture |
-| 800 | Super Mario Bros 3, briefly | the NES still plays: its line code has moved |
+
