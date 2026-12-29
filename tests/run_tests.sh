@@ -304,7 +304,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" 
 # cycle), then the cores (FW/gb, FW/vcs) on the host and as Cortex-M0+ code in rp2040js, the speed gate too: made-up games against
 # models; the free test ROMs, the user's games (GB_DIR, A26_DIR): SKIP without them. The arm compiler and node: tests/cores/run.sh.
 # The Master System's (FW/sms) the same way: its Z80 (ZEX: zexdoc and zexall), its core on the NES's hooks (SMS_ROM, SMS_DIR)
-gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_cvideo"
+gcc -std=c11 -O2 -ffunction-sections -Wl,--gc-sections -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_cvideo"
 "$OUT/test_cvideo"
 # the Atari 5200's session with a made-up game: the sizes, the field's stream, the buttons, ESC (the core's dense style: two warnings off)
 gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a5200" -I"$FW" "$HERE/test_a52.c" \
@@ -569,11 +569,11 @@ control session.h 's/cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny)/cv_dlist(cv.top 
 # ... four for a video: the two lines of a row never changed over, a line's colour from the other one, a pause that keeps the level, the
 # clock never read
 cp "$OUT"/clip.A8V "$OUT"/clip.expect "$OUT/cv"
-v="clip.A8V 200 pause=100 period=16855"
+v="clip.A8V 300 pause=100 period=16855"		# (a run that passes unbroken)
 control video.c 's/swap ^= apac/swap = 0/' "isn't the picture's line" "$v"
 control video.c 's/VID_SCREEN_BYTES + j\]/VID_SCREEN_BYTES + (j ^ 1)]/' "isn't the picture's line" "$v"
 control video.c 's/if (!live)/if (0)/' "sound isn't the file's" "$v"
-control video.c 's/if (cv.t)$/if (0)/' "sound isn't the file's" "$v"
+control video.c 's/if (cv.t)/if (0)/' "sound isn't the file's" "$v"
 # ... and three for the NES's and the Master System's key X: no X, X with a say while zoomed, a second game in the last one's blend
 x="split.sms 600 key=esc set=zxzx@100 source=sms"
 control session.h '/nes_narrow ^=/d' "the picture's views 1, the keys' 4" "$x"
