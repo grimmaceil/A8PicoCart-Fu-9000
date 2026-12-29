@@ -21,8 +21,9 @@ down pick one, left and right change it:** the stick, or the cursor keys with or
 |---|---|
 | Track, the file's name | The previous and next file of the folder or the playlist |
 | Time | 10 seconds back and on; held, on and on. Back plays the tune from its start, unheard, so late in a long tune it takes a while |
-| Tune | The file's previous and next tune, where it has more than one |
 | Loop | On: this tune again and again |
+| Tune | The file's previous and next tune, where it has more than one |
+| Phosphor saver | On: the [screen saver](#the-screen-saver)'s picture rolls after ten minutes. Off: it stands still. The cart keeps this one |
 | EQ | Off, on. Fire on it opens the sliders |
 | High pass | Takes away the low tones, from 40 to 500 Hz |
 | Low pass | Takes away the high tones, from 6 kHz down to 1 |
@@ -39,9 +40,14 @@ down pick one, left and right change it:** the stick, or the cursor keys with or
 raise or lower it by up to 12 dB; fire or `Esc` goes back. It and the filters stay for every tune until the Atari is
 switched off or the cart's button is pressed.
 
-**The screen saver** comes 10 seconds after the last key: the picture alone, on the whole screen. Fire goes on to the next
+### The screen saver
+
+It comes 10 seconds after the last key: the picture alone, on the whole screen. Fire goes on to the next
 picture. Any other key or stick wakes the controls and does nothing else, `Esc` too. After ten more minutes the picture
-rolls slowly upwards, so that nothing burns in. The border is always black.
+rolls slowly upwards, so that nothing burns in (the menu's screen saver too). The border is always black.
+
+**Phosphor saver** switches the roll off and on. It is kept with the power off, in `PLAYER.SAV` in the drive's first folder, written
+when you leave the player with `Esc`: switched off at the Atari or with the cart's button before that, the change is lost.
 
 ## The list
 

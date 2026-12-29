@@ -169,9 +169,10 @@ cvruns() {
 	# music: INPUTS tests/music/run.sh's SCRIPT; a key's pad (p) is up again in frame K + 5 (keys=) or K + 6 (key=). A change of tune: frame K + 3 fades, K + 4 is
 	# silent, however long the next one takes to open (video_sim counts the fields shown)
 	$1 tune1.mod 42 "8:p=1 10:p=0 13:k=21 18:k=12 23:p=10 25:p=0" machine=ntsc key=esc fields=36 keys=5:fire,10:space,15:c,20:right		# (right: over tune1b.mod, refused, to tune2.mod)
-	$1 tune1.mod 38 "8:p=80 10:p=0 12:p=80 14:p=0 16:p=10 18:p=0 25:p=20 27:p=0 33:p=1 36:p=0" machine=pal key=fire fields=30 keys=5:down,9:down,13:right,22:left		# (over the time to Tune: the file's second song and back)
+	$1 tune1.mod 42 "8:p=80 10:p=0 12:p=80 14:p=0 16:p=80 18:p=0 20:p=10 22:p=0 29:p=20 31:p=0 37:p=1 40:p=0" machine=pal key=fire fields=34 keys=5:down,9:down,13:down,17:right,26:left		# (over the time and the loop to Tune: the file's second song and back)
 	$1 tune1.mod 64 "8:p=40 10:p=0 12:p=40 14:p=0 16:p=40 18:p=0 20:p=10 22:p=0 24:p=40 26:p=0 28:p=10 30:p=0 32:p=40 34:p=0 36:k=21 40:p=40 42:p=0 44:p=10 46:p=0 48:p=80 50:p=0 52:p=1 55:p=0" machine=ntsc key=fire fields=49 keys=5:up,9:up,13:up,17:right,21:up,25:right,29:up,33:space,37:up,41:right,45:down		# (the low and the high pass, the equalizer: two bands, and back)
 	$1 tune1.mod 34 "8:p=80 10:p=0 12:p=10 14:p=0" machine=ntsc key=esc fields=24 keys=5:down,9:right		# (the time: 10 seconds on)
+	$1 tuneS.mod 42 "8:p=80 10:p=0 12:p=80 14:p=0 16:p=80 18:p=0 20:p=80 22:p=0 24:p=10 26:p=0" machine=ntsc key=esc fields=32 keys=5:down,9:down,13:down,17:down,21:right saved=1:0		# (the phosphor saver: off by /PLAYER.SAV, switched on, kept)
 	$1 tune1.mod 36 "8:p=40 10:p=0 12:p=40 14:p=0 16:p=20 18:p=0 20:p=20 22:p=0 24:p=20 26:p=0" machine=ntsc key=esc fields=26 keys=5:up,9:up,13:left,17:left,21:left		# (from the first picture back: nothing, the fine scopes in mode E, the dance floor)
 	$1 tune1.mod 82 "8:k=1C 21:p=10 23:p=0 27:p=1 29:p=0 35:p=10 37:p=0 41:k=1C 55:p=40 57:p=0 61:p=1 63:p=0" machine=ntsc key=esc fields=76 keys=5:esc,18:right,24:fire,32:right,38:esc,52:up,58:fire		# (the list with the tune going on: its last entry, a text, read and left; the tune over it, of the other overlay)
 	$1 tuneE.mp3 34 "8:p=80 10:p=0 12:p=10 14:p=0" machine=pal xl key=esc fields=24 keys=5:down,9:right
@@ -219,7 +220,7 @@ cvmk() {
 	cvname "$@"
 	[ -n "$MK" ] || { [ ! -f "$H/host.txt" ] && [ ! -f "$H" ]; } || return 0
 	case "$NB" in tune*)		# (tune1.mod's folder: a refused file and a text too; H the harness's records, a file)
-		F=("$R"); case $NB in tune1.mod) F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tune4.psid,tunes.txt});; tune4*) F=("$IMGS"/cv/{tune4.psid,tune5.sap,tune6.nsf});; tune5*) F=("$IMGS"/cv/{tune5.sap,tune6.nsf});; tune8*) F=("$IMGS"/cv/{tune8.gbs,tune9.sid});; tuneA*) F=("$IMGS"/cv/{tuneA.vgz,tuneB.ym,tuneC.pt3,tuneD.ay});; tuneE*) F=("$IMGS"/cv/{tuneE.mp3,tuneF.mp3,tuneG.mp3});; tuneH*) F=("$IMGS"/cv/{tuneH.spc,tuneI.spc});; tuneJ*) F=("$IMGS"/cv/{tuneJ.vgm,tuneK.vgz,tuneL.vgm});; esac
+		F=("$R"); case $NB in tune1.mod) F=("$IMGS"/cv/{tune1.mod,tune1b.mod,tune2.mod,tune3.ahx,tune4.psid,tunes.txt});; tune4*) F=("$IMGS"/cv/{tune4.psid,tune5.sap,tune6.nsf});; tune5*) F=("$IMGS"/cv/{tune5.sap,tune6.nsf});; tuneS*) F+=("$IMGS/cv/p/PLAYER.SAV");; tune8*) F=("$IMGS"/cv/{tune8.gbs,tune9.sid});; tuneA*) F=("$IMGS"/cv/{tuneA.vgz,tuneB.ym,tuneC.pt3,tuneD.ay});; tuneE*) F=("$IMGS"/cv/{tuneE.mp3,tuneF.mp3,tuneG.mp3});; tuneH*) F=("$IMGS"/cv/{tuneH.spc,tuneI.spc});; tuneJ*) F=("$IMGS"/cv/{tuneJ.vgm,tuneK.vgz,tuneL.vgm});; esac
 		"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
 		K="$(echo " $*" | sed -n 's/.* fields=\([0-9]*\).*/\1/p')"; case " $* " in *" key=esc "*) K=$((K + 3));; *) K=$((K + 6));; esac		# (ESC, the player's own key: the list, and 9 fields on the end)
 		SCRIPT="$3 $K:k=1C $((K + 9)):k=1C" MACH=$M BIN="$IMGS/cv/mus.host" bash "$HERE/../music/run.sh" "$IMGS/fs-$NB.img" "/$NB" $(($2 + 9)) "$H" > /dev/null; return;; esac
@@ -235,6 +236,7 @@ if [ -n "$MK" ]; then
 	python3 "$HERE/../vcs/mka26.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../sms/mksms.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../music/mkmod.py" "$IMGS/cv" > /dev/null
+	mkdir -p "$IMGS/cv/p"; cp "$IMGS/cv/tune1.mod" "$IMGS/cv/tuneS.mod"; printf '\001' > "$IMGS/cv/p/PLAYER.SAV"
 	mkdir -p "$IMGS/mos"; python3 "$HERE/../music/mkmos.py" "$IMGS/mos"; cp "$IMGS/mos/three.sid" "$IMGS/cv/tune4.psid"; cp "$IMGS/mos/b.sap" "$IMGS/cv/tune5.sap"; cp "$IMGS/mos/bank.nsf" "$IMGS/cv/tune6.nsf"
 	python3 "$HERE/../music/mkgbs.py" "$IMGS/mos"; cp "$IMGS/mos/four.gbs" "$IMGS/cv/tune7.gbs"; cp "$IMGS/mos/worst.gbs" "$IMGS/cv/tune8.gbs"; cp "$IMGS/mos/three.sid" "$IMGS/cv/tune9.sid"
 	mkdir -p "$IMGS"/ay/{vgm,ay}; python3 "$HERE/../music/mkay.py" "$IMGS/ay"; cp "$IMGS/ay/vgm/chord.vgz" "$IMGS/cv/tuneA.vgz"; cp "$IMGS/ay/ay/sid.ym" "$IMGS/cv/tuneB.ym"; cp "$IMGS/ay/ay/one.pt3" "$IMGS/cv/tuneC.pt3"; cp "$IMGS/ay/ay/three.ay" "$IMGS/cv/tuneD.ay"

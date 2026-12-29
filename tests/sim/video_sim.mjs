@@ -139,9 +139,9 @@
  *   loops=N            the file must have gone round N times (default 0)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
  *   saved=B:F[:L]      (a made-up game that fills its battery RAM: mkgb.py's save.gb) after the session the drive's root has the game's
- *                      name with .SAV: B bytes, byte i F + i + (i >> 8), L in all (default B) with $EE behind B; and the menu's
- *                      READ_CUR_DIR answers as ever. saved=none: nothing was written to flash. saved=full: its answer is "Drive full: game
- *                      not saved", the next one the folder, and no .SAV. In all three /CART.LOG has the file and the session's end. The flash's erases and programs are done at the SDK's calls
+ *                      name with .SAV (a tune: PLAYER.SAV): B bytes, byte i F + i + (i >> 8), L in all (default B) with $EE behind B; and the menu's
+ *                      READ_CUR_DIR answers as ever. saved=none: nothing was written to flash. saved=full: its answer is "Drive full: not
+ *                      saved", the next one the folder, and no .SAV. In all three /CART.LOG has the file and the session's end. The flash's erases and programs are done at the SDK's calls
  *   button=F[:L[:C]]   the cart's button at frame F (from the player's start),
  *   hold=MS            line L, cycle C: the Pico held in reset MS ms (default
  *                      150), every cart read meanwhile a random byte (the bus
@@ -1066,7 +1066,7 @@ function* play(pc, reset) {		// the player (from the OS, after RESET), then the 
 		const bad = yield 0xd501;
 		let s = '';
 		for (let a = 0xd502, c; bad && (c = yield a); a++) s += String.fromCharCode(c);
-		if (s !== (SAVED === 'full' && !n ? 'Drive full: game not saved' : '')) err(`READ_CUR_DIR ${n + 1} after the session: $D501 ${bad}, "${s}"`);
+		if (s !== (SAVED === 'full' && !n ? 'Drive full: not saved' : '')) err(`READ_CUR_DIR ${n + 1} after the session: $D501 ${bad}, "${s}"`);
 	}
 	flashed = saves;
 }
@@ -1346,7 +1346,7 @@ function driveFile(name) {
 	return null;
 }
 if (SAVED) {
-	const name = clipPath.split(/[\\/]/).pop().replace(/\..*/, '').toUpperCase().padEnd(8) + 'SAV', f = driveFile(name), [B, F, L = B] = SAVED.split(':').map(Number);
+	const name = (MUS ? 'PLAYER' : clipPath.split(/[\\/]/).pop().replace(/\..*/, '').toUpperCase()).padEnd(8) + 'SAV', f = driveFile(name), [B, F, L = B] = SAVED.split(':').map(Number);
 	const bad = f ? f.findIndex((v, i) => v !== (i < B ? F + i + (i >> 8) & 255 : 0xee)) : -1;
 	if (SAVED === 'none' ? f || flashed : SAVED === 'full' ? f : !f || f.length !== L || bad >= 0 || !flashed)
 		notes.push(`saved=${SAVED}: ${f ? `${f.length} bytes, the first ${f[0]}${bad >= 0 ? `, byte ${bad} is ${f[bad]}` : ''}` : 'no file'}, ${flashed} flash calls`);

@@ -10,6 +10,7 @@
 #include "atari_cart.h"
 #include "flash_fs.h"
 #include "list.h"
+#include "save.h"
 #include "font8.h"
 
 mu_t __attribute__((section(".mu_state"))) mu;						// (memmap_custom.ld: AR_NES_HEAP)
@@ -387,11 +388,11 @@ char *mus_time(char *p, unsigned s)		// 1:05, its last digit at p; the place bef
 
 // The panel: seven rows of 9 lines under the picture, the control in hand inverse. The file's name, its title, its author; the kind and the time; the
 // rest. The equalizer has its own last three rows, and its bands' names under the sliders
-enum { K_TRACK, K_TIME, K_TUNE, K_LOOP, K_EQ, K_HIGH, K_LOW, K_PIC, K_COL, K_N };	// up and down's order
+enum { K_TRACK, K_TIME, K_LOOP, K_TUNE, K_STILL, K_EQ, K_HIGH, K_LOW, K_PIC, K_COL, K_N };	// up and down's order: the screen's
 static void mus_panel(void)
 {
-	static const struct { uint8_t row, col, w; char s[11]; } it[K_N] = {{0, 0, 36, ""}, {3, 25, 11, ""}, {4, 0, 12, "Tune "}, {4, 22, 8, "Loop "}, {5, 0, 6, "EQ "}, {5, 7, 15, "High pass "}, {5, 23, 13, "Low pass "},
-		{6, 0, 17, "Picture "}, {6, 22, 14, "Colors "}};
+	static const struct { uint8_t row, col, w; char s[16]; } it[K_N] = {{0, 0, 36, ""}, {3, 16, 11, ""}, {3, 28, 8, "Loop "}, {4, 0, 12, "Tune "}, {4, 18, 18, "Phosphor saver "}, {5, 0, 6, "EQ "},
+		{5, 7, 15, "High pass "}, {5, 23, 13, "Low pass "}, {6, 0, 17, "Picture "}, {6, 22, 14, "Colors "}};
 	static const char hz[MU_BANDS][4] = {"62", "125", "250", "500", "1k", "2k", "4k"};
 	int y = MU_ROWS - MU_PANEL;
 	memset(mu_row(y), 0, MU_PANEL * 40);
@@ -416,7 +417,7 @@ static void mus_panel(void)
 				mus_num(p + (mu.song > 98 ? 2 : mu.song > 8), mu.song + 1), p += strlen(p), *p = '/';
 				mus_num(p + (mu.songs > 99 ? 3 : mu.songs > 9 ? 2 : 1), mu.songs);
 			} else
-				strcpy(p, i == K_HIGH ? high_name[mus_set.high] : i == K_LOW ? low_name[mus_set.low] : i >= K_PIC ? vis_name(i == K_COL) : (i == K_EQ ? mus_set.on : mus_set.loop) ? "On" : "Off");
+				strcpy(p, i == K_HIGH ? high_name[mus_set.high] : i == K_LOW ? low_name[mus_set.low] : i >= K_PIC ? vis_name(i == K_COL) : (i == K_EQ ? mus_set.on : i == K_LOOP ? mus_set.loop : !mus_set.still) ? "On" : "Off");
 		}
 		mu_put(y + 9 * it[i].row, it[i].col, it[i].w, s, i == mu.sel && !mu.page);
 	}
@@ -479,6 +480,7 @@ void mus_main(void)
 	bool pal = cv.mach & VID_M_PAL_ANTIC;
 	mu.lines = pal ? VID_LINES_PAL : VID_LINES_NTSC, mu.rate = pal ? 15557 : 15700, mu.fps = pal ? 50 : 60;
 	cv.y0 = 24, cv.ny = 192, cv.own = 1, mu.on = 1;
+	save_open(strcpy(mu.save, "/"), "PLAYER", &mus_set.still, 1);		// (game_run's save_close writes it, if the switch was turned)
 	vis_open(0), mus_filters();
 	for (core_song(); ; ) {
 		int wait = mu.page > 2 ? 0 : mu.page > 1 ? 60 : 10;		// (seconds to the screen saver: a list is read)
@@ -519,8 +521,8 @@ void mus_main(void)
 					out = 1;
 				else if (mu.page > 1)
 					lst_open();
-			} else if (++mu.idle == (wait + 600) * mu.fps)		// ten minutes on: a line up every half second
-				mu.idle -= mu.fps / 2, mu.roll = (mu.roll + 1) % MU_ROWS;
+			} else if (++mu.idle == (wait + 600) * mu.fps)		// ten minutes on: a line up every half second, the phosphor saver
+				mu.idle -= mu.fps / 2, mu.roll = mus_set.still ? 0 : (mu.roll + 1) % MU_ROWS;
 			down = 0, k = 0xFF;
 		} else
 			mu.idle = now || k != 0xFF ? 0 : mu.idle + 1;
@@ -562,6 +564,7 @@ void mus_main(void)
 					break;
 				}
 				case K_LOOP: mus_set.loop ^= 1; break;
+				case K_STILL: mus_set.still ^= 1; break;
 				case K_EQ: mus_set.on ^= 1, mus_filters(); break;
 				case K_HIGH: mus_turn(&mus_set.high, lr, 9); break;
 				case K_LOW: mus_turn(&mus_set.low, lr, 8); break;

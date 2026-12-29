@@ -33,7 +33,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -Wno-int-to-pointer-cast -I"$FW" -I"$FW/f
 # "A8PC" lines and the XEX 300 bytes of "XEX" lines: the simulation's Remember
 # tests look for them on the bus. flashfs-r.img has a folder, for those tests.
 # a music session's part on core 0 (music.c), with a made-up core, over FatFs on a volume in memory
-gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" -o "$OUT/test_music" "$HERE/test_music.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" "$FW/vpad.c" "$FW/menu_names.c" "$OUT/ff.o" "$OUT/ffunicode.o" -lm
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" -o "$OUT/test_music" "$HERE/test_music.c" "$FW/save.c" "$FW/remember.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" "$FW/vpad.c" "$FW/menu_names.c" "$OUT/ff.o" "$OUT/ffunicode.o" -lm
 "$OUT/test_music"
 # its pictures (vis.c): every row written, no flashing, both standards, all palettes
 gcc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -D_DEFAULT_SOURCE -I"$FW" "$HERE/test_vis.c" -lm -o "$OUT/test_vis"

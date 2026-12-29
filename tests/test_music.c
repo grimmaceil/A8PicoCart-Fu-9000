@@ -344,7 +344,7 @@ static void changes(void)
 	run("/D/a.mod", 600, 0, "");		// over in the first field: 3 seconds each all the same (10 seconds: 4 tunes)
 	CHECK(opens == 4, "short tunes: %d opens", opens);
 	f_mkdir("/E"), file("/E/a.mod", "2");
-	run("/E/a.mod", 30, 0, "3:p=80 4:p=0 6:p=80 7:p=0 10:p=10");		// down to the time, down to the file's tune, right
+	run("/E/a.mod", 30, 0, "3:p=80 4:p=0 5:p=80 6:p=0 7:p=80 8:p=0 10:p=10");		// down to the time, to the loop, to the file's tune, right
 	CHECK(opens == 1 && starts == 2 && songs == 1 && mu.song == 1 && mu.sel == K_TUNE, "the file's next song: %d %d", starts, songs);
 }
 static void pal_first_field(void) { run("/A/a.mod", 5, 1, ""), CHECK(mu.sec == 0 && mu.at == 5 * 312, "time %u", (unsigned)mu.at); }		// (the rest: cv_frame's checks)
@@ -362,16 +362,17 @@ static void marks(int f)
 }
 static void panel(void)
 {
-	static const char *want[] = {"a.mod", "0:00", "Loop Off", "EQ Off", "High pass Off", "Low pass Off", "Picture Equalizer", "Colors Rainbow", "a.mod"};
+	static const char *want[] = {"a.mod", "0:00", "Loop Off", "Phosphor saver On", "EQ Off", "High pass Off", "Low pass Off", "Picture Equalizer", "Colors Rainbow", "a.mod"};
 	look = marks;
-	run("/A/a.mod", 48, 0, "4:p=80 5:p=0 8:p=80 9:p=0 12:h=F 13:h=FF 16:p=80 17:p=0 20:p=80 21:p=0 24:p=80 25:p=0 28:p=80 29:p=0 32:p=80 33:p=0 36:p=40 37:p=0 40:h=8E 41:h=FF");	// (h=8E: the up key with CTRL)
-	for (int i = 0; i < 9; i++)
+	run("/A/a.mod", 48, 0, "4:p=80 5:p=0 8:p=80 9:p=0 12:h=F 13:h=FF 16:p=80 17:p=0 20:p=80 21:p=0 24:p=80 25:p=0 28:p=80 29:p=0 32:p=80 33:p=0 36:p=80 37:p=0 40:p=40 41:p=0 44:h=8E 45:h=FF");	// (h=8E: the up key with CTRL)
+	for (int i = 0; i < 10; i++)
 		CHECK(!strcmp(seen[i], want[i]), "control %d: \"%s\"", i, seen[i]);
-	CHECK(!strcmp(seen[9], "Colors Rainbow") && !strcmp(seen[10], "Picture Equalizer"), "up: \"%s\", \"%s\"", seen[9], seen[10]);
+	CHECK(!strcmp(seen[10], "Colors Rainbow") && !strcmp(seen[11], "Picture Equalizer"), "up: \"%s\", \"%s\"", seen[10], seen[11]);
 	CHECK(opens == 1 && !nexts && !colours, "a control picked is not a change");
-	run("/E/a.mod", 60, 0, "4:p=40 5:p=0 8:p=20 9:p=0 12:p=40 13:p=0 16:p=10 17:p=0 20:p=40 21:p=0 24:p=10 25:p=0 28:p=10 29:p=0 32:p=40 33:p=0 36:p=20 37:p=0 40:p=40 41:p=0 44:p=10 45:p=0 48:p=40 49:p=0 52:p=10 53:p=0");
-	CHECK(colours == -1 && nexts == 1 && mus_set.low == 2 && !mus_set.high && mus_set.on && mus_set.loop, "from below: %d %d %d %d %d %d", colours, nexts, mus_set.low, mus_set.high, mus_set.on, mus_set.loop);
-	CHECK(!strcmp(whole[4], "Tune 1/2              Loop On") && !strcmp(whole[5], "EQ On  High pass Off   Low pass 5kHz") && !strcmp(whole[6], "Picture Equalizer     Colors Rainbow"), "\"%s\" \"%s\" \"%s\"", whole[4], whole[5], whole[6]);
+	run("/E/a.mod", 72, 0, "4:p=40 5:p=0 8:p=20 9:p=0 12:p=40 13:p=0 16:p=10 17:p=0 20:p=40 21:p=0 24:p=10 25:p=0 28:p=10 29:p=0 32:p=40 33:p=0 36:p=20 37:p=0 40:p=40 41:p=0 44:p=10 45:p=0 48:p=40 49:p=0 52:p=10 53:p=0 56:p=40 57:p=0 60:p=40 61:p=0 64:p=10 65:p=0");
+	CHECK(colours == -1 && nexts == 1 && mus_set.low == 2 && !mus_set.high && mus_set.on && mus_set.still && mus_set.loop, "from below: %d %d %d %d %d %d %d", colours, nexts, mus_set.low, mus_set.high, mus_set.on, mus_set.still, mus_set.loop);
+	CHECK(strstr(whole[3], "       0:01 Loop On"), "the time's row: \"%s\"", whole[3]);
+	CHECK(!strcmp(whole[4], "Tune 1/2          Phosphor saver Off") && !strcmp(whole[5], "EQ On  High pass Off   Low pass 5kHz") && !strcmp(whole[6], "Picture Equalizer     Colors Rainbow"), "\"%s\" \"%s\" \"%s\"", whole[4], whole[5], whole[6]);
 	memset(&mus_set, 0, sizeof mus_set);
 	f_mkdir("/L"), file("/L/A name of a good many more characters than a line has.mod", "A");
 	strcpy(mu.path, "/L/x"), mu.path[3] = 0;
@@ -406,7 +407,20 @@ static void saver(void)
 	CHECK(mu.roll == 4, "ten minutes on: %d lines up", mu.roll);
 	run("/A/a.mod", 610 * 60 + 91, 0, "36650:k=12");
 	CHECK(!mu.roll && !colours && mu.rows < MU_ROWS, "awake again: %d lines up, %d colours", mu.roll, colours);
+	mus_set.still = 1;			// the phosphor saver off: 20 minutes on nothing has moved and all sleeps on
+	run("/A/a.mod", 1200 * 60, 0, "");
+	CHECK(!mu.roll && mu.rows == MU_ROWS, "switched off: %d lines up, %d rows", mu.roll, mu.rows);
 	look = NULL, mus_set.loop = 0;
+	// kept in /PLAYER.SAV: written once the session is over, read as one begins, the menu's screen saver's too
+	FIL f;
+	UINT n;
+	uint8_t b[2] = {9, 9};
+	mus_set.still = 0, run("/A/a.mod", 30, 0, "4:p=80 5:p=0 7:p=80 8:p=0 10:p=80 11:p=0 14:p=10 15:p=0");
+	CHECK(f_stat("/PLAYER.SAV", 0) == FR_NO_FILE && !save_close(), "a file too early, or none made");
+	CHECK(f_open(&f, "/PLAYER.SAV", FA_READ) == FR_OK && f_read(&f, b, 2, &n) == FR_OK && n == 1 && b[0] == 1, "/PLAYER.SAV: %u bytes, %d", n, b[0]);
+	f_close(&f), mus_set.still = 0, run("/A/a.mod", 5, 0, "");
+	CHECK(mus_set.still == 1, "not read again");
+	f_unlink("/PLAYER.SAV"), mus_set.still = 0;
 }
 // the time: right and left 10 seconds each, held ever more, nothing before both are let go; on the way nothing is heard and most of it is only skipped
 static int heard;
@@ -447,11 +461,11 @@ static void pause_and_esc(void)
 }
 static void sliders(void)
 {
-	look = marks;		// up to the EQ from below, fire: the sliders; right twice, up three times, left, down (held: 1 + 1 + 1), ESC back, ESC the end
-	run("/A/a.mod", 200, 0, "3:p=80 4:p=0 6:p=80 7:p=0 9:p=80 10:p=0 12:p=1 13:p=0 15:p=10 16:p=0 18:p=10 19:p=0 21:p=40 22:p=0 24:p=40 25:p=0 27:p=40 28:p=0 30:p=20 31:p=0 33:p=80 76:p=0 80:k=1C 97:k=1C 99:k=1C");
+	look = marks;		// down to the EQ, fire: the sliders; right twice, up three times, left, down (held: 1 + 1 + 1), ESC back, ESC the end
+	run("/A/a.mod", 200, 0, "3:p=80 4:p=0 5:p=80 6:p=0 7:p=80 8:p=0 9:p=80 10:p=0 12:p=1 13:p=0 15:p=10 16:p=0 18:p=10 19:p=0 21:p=40 22:p=0 24:p=40 25:p=0 27:p=40 28:p=0 30:p=20 31:p=0 33:p=80 76:p=0 80:k=1C 97:k=1C 99:k=1C");
 	CHECK(mus_set.on && mus_set.eq[2] == 3 && mus_set.eq[1] == -3 && !mus_set.eq[0] && mu.band == 1, "on %d: %d %d %d", mus_set.on, mus_set.eq[0], mus_set.eq[1], mus_set.eq[2]);
 	CHECK(fr == 100 && eqs == 68 && !nexts && mu.sel == K_EQ, "%d fields, %d of them the sliders, %d pictures", fr, eqs, nexts);
-	run("/A/a.mod", 40, 0, "3:p=80 4:p=0 6:p=80 7:p=0 9:p=80 10:p=0 12:p=1 13:p=0");
+	run("/A/a.mod", 40, 0, "3:p=80 4:p=0 5:p=80 6:p=0 7:p=80 8:p=0 9:p=80 10:p=0 12:p=1 13:p=0");
 	CHECK(!strcmp(whole[4], "62  Hz   0   dB") && strstr(whole[6], "Fire"), "\"%s\" \"%s\"", whole[4], whole[6]);
 	memset(&mus_set, 0, sizeof mus_set), look = NULL;
 }
