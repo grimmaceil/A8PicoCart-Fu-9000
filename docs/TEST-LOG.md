@@ -19,14 +19,26 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.11: the Atari 7800's picture
+
+**A test build, on no cart yet.** Commit `83066f7`, md5 `63942e43ed09eadcc39ce782dbed5d38`: v0.4.2.10 with a better choice of colours in a 7800's line. The user on v0.4.2.10: "One on One looks bad and the grey didn't fix it like I had hoped", "Commando title screen after copyright screen".
+
+- **320 pixels** (One-on-One, Tower Toppler): a small figure of whole cells is a player's and the floor's two colours stay as they are; no hue under thin ink (the dark boxes are gone); thick letters of two colours on black are shown in 160 pixels, with both.
+- **160 pixels** (Commando's logo): a register is given away for what it gains against what its colour loses until there is time to give it back, no longer to the farthest next use alone.
+- **59 games, 400 pictures each, against the 7800's:** colour error 0.708 to 0.505, wrong pixels 1.55 to 1.16 %. One-on-One 4.80 to 3.48, in grey 1.88 to 0.37. Slightly worse: Crossbow (0.11 to 0.19), Xevious (0.00 to 0.02). What is left in One-on-One: the scoreboard's red digits are grey, a few single red lines on the floor; in Commando's logo some streaks.
+- **Time** (a simulated Pico, fields 590-593): 12.2 ms a picture on average (11.0), 11 games over a field instead of 5: the heaviest, Impossible Mission and One-on-One, 30 ms (23): a picture every second field, as before.
+- **Checks:** four new lines in `test_a78` (each failed on the old planner), 2.4 million random lines under the sanitizers, one fault found by them and mended; fields of One-on-One and Commando in Altirra: every pixel its window shows as the model's.
+- **Static**, against v0.4.2.10: 35 `same`, 1 `literals`, no DIFF of 36; the rest as before. What runs once at a game's start is in flash now (`.at_start`): the 7800's overlay has 40 bytes left. **The suites on the network's machines** wait for another project's run.
+- **To see on the Atari:** One-on-One in colour and with `G`, Commando's title, Tower Toppler; Xevious and Impossible Mission: is the movement as smooth as before?
+
 ## v0.4.2.10: the Atari 7800's sound without gaps
 
 **A test build, on cart 3 since 2026-12-28 23:55** (the user: "flash v0.4.2.10"), 402 files the same after it. Commit `34eabdd`, md5 `b8748338c0f510f348c55442e14e3535`: v0.4.2.9 with the 7800's sound going on in every line of a field (three of 262 stood still, a false tone as loud as the true one).
 
 - **Held tones** on the model of POKEY: false tones 45 to 56 dB under the true one, buzzes 27 to 44 (before: up to 40 dB over it).
 - **Robotron, the whole cart with the real firmware on a simulated 800:** started by START and by the fire button, the first wave comes in and plays. On the PC 14 games of 10,000 fields with random presses: none stops. The Pico's code after START, 240 fields: every byte as the PC's; a field of play in Altirra: every write and pixel as the model.
-- **Static**, against v0.4.2.9: 35 `same`, 1 `literals`, no DIFF of 36; `critical_path`, `ram_only`, `stack_room` as before. **The suites on the network's machines** were running when it was flashed.
-- **To see on the Atari:** Robotron and Xenophobe after START, the 7800's sound, `G`.
+- **Static**, against v0.4.2.9: 35 `same`, 1 `literals`, no DIFF of 36; `critical_path`, `ram_only`, `stack_room` as before. **The suites on the network's machines**: the unit tests pass, `sim` 534 runs and `video` 105, 0 unexpected; Altirra's was not run (v0.4.2.11 took its place).
+- **On the user's Atari:** "robotron works" (2026-12-29): settled. One-on-One "looks bad and the grey didn't fix it like I had hoped", Commando's title screen: v0.4.2.11.
 
 ## v0.4.2.9: `G` for grey, the Game Boy one step darker
 
