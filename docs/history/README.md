@@ -34,3 +34,6 @@ version's v0.0.x among them.
 
 [The tests' README to 2026-12-27](TESTS-README-to-2026-12-27.md): what changed in the tests from 2026-12-01 to v0.3.25,
 version by version, and the runs, options and results of then that left [../../tests/README.md](../../tests/README.md).
+
+What left the record, the two surveys, [../atr-400-800.md](../atr-400-800.md) and the tests' README on 2026-12-29 (finished test lists, plans that were
+carried out, causes that proved wrong) is in git: `git show 19ed2dd:docs/400-800-PORT.md`, and so on.

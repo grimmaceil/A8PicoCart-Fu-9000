@@ -58,7 +58,7 @@ Saved up while they are away; ask them together when they are at the PC.
 - Disks: Bruce Lee's ATX (a duplicate sector; CHKSUM one too low after the trap); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)). **Ali Baba is shelved by the user: no work on it.**
 - SIC!'s register can't be read back at `$D5xx`. XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70).
 - NES: one wrong line in Klax; no 5B sound. Master System: two games stay black, 2D48C1D3 and 78BBB2EC. Game Boy and 2600: only the last key of a pause counts.
-- A console game's start runs the cartridge's flash check for nothing, 1.3 s a MB. RESET inside an XEX: 2 bytes.
+- A console game's start runs the cartridge's flash check for nothing, 1.3 s a MB. RESET inside an XEX: 2 bytes. `flash_verdict.h` and its test serve nothing since USB `M` went.
 - **The bench:** on hal9000 Altirra hangs at its start now and then ("0 commands", a wall-clock timeout, other cases each time): void, not a failure. Rerun those.
 
 **Seen once, not again:** `NO DRIVE` for D2: in the ten-disk test with bank 3 (2026-12-01).

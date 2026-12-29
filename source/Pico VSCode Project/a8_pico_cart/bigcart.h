@@ -406,8 +406,8 @@ static inline void bigcart_sum_add(bigcart_sum_t *sum, const uint8_t *p, uint32_
 #define BC8_PIECES		18u		// Bounty Bob: 16, and the patched one
 #define BC8_END			(BC8_PIECE_AT + BC8_PIECES * 512u)
 #define BC8_SEC_AT		0u
-// The bus timing is the engine's parameter (bigcart.c, bigcart_park): on a 400/800 the scan's sample point and
-// the measured cycle. On an XL/XE, where pin S is PHI2 and nothing is scanned: the sample point this many core
+// The bus timing at the menu's 250 MHz, an XEX's too (a cartridge at 214.3: BC_AT_RAS, BC_AT_XL): on a 400/800 the scan's
+// sample point and the measured cycle. On an XL/XE, where pin S is PHI2 and nothing is scanned: the sample point this many core
 // cycles (4 ns) after core 1 has PHI2's fall, the same place in the cycle as the user's 800's 53: the address
 // and the MMU's S4/S5 are in (6502 address 140 ns after the fall at the latest, the sample 220 ns or later),
 // PHI2 is still low (it rises 279 ns after its fall), and what core 1 does from there fits the cycle as on the

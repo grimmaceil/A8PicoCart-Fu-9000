@@ -6,6 +6,10 @@ disk reads that go through the OS's own SIO routine, by trapping it
 from the cartridge port on any Atari. This survey sorts the user's ATRs by
 what actually happens, so failures can be fixed or explained.
 
+**Today: 21 of the 29 play on the 800**, BASIC on for Alice in Wonderland. The 800XL column below is from
+before the cart turned BASIC off and was never redone as a whole; Mr. Robot, Zaxxon, Airwolf, Alice in Wonderland and
+Amazing Maze play there with BASIC as they need it.
+
 ## The disks
 
 On the cartridge in the folder `TEST`, numbered. The originals, under
@@ -47,22 +51,15 @@ the firmware sizes disks from the file, so that's harmless).
 
 ## How the hardware was tested
 
-Firmware `f81d94d` or later. For each disk, on the 800 and on the 800XL.
-On the 800XL with `f81d94d` hold OPTION while the menu restarts into the
-ATR; from `4ae6988` don't (the cart turns BASIC off itself), **except for
-#02 and #24, which need Atari BASIC**: with `4ae6988` hold OPTION for those
-to keep BASIC on (with `f81d94d`, don't hold it) (#02 Alice in Wonderland's `AUTORUN.SYS`
+Firmware `f81d94d`, 2026-11-28, each disk on the 800 and on the 800XL. That build had no BASIC switch: BASIC was on
+on the 800XL unless OPTION was held through the restart (it wasn't: "What it says", below), and the 800 had none.
+**#02 with #03, and #24 need Atari BASIC** (#02 Alice in Wonderland's `AUTORUN.SYS`
 runs `MAIN.`, a BASIC program; #03 is its second disk, swapped in when the
-game asks; #24 is `WACE.BAS`). On the 800, BASIC is a cartridge and this
-cart has the slot, so #02, #03 and #24 couldn't run there with `f81d94d`:
-skip them, or note what happens. **That was before the cart could show
-BASIC with a disk** (`cc5403c`, the same day): on a 400/800 the cart
-shows the 8K BASIC image in `/BASIC-ROM` at $A000 with the disk, and
-these disks run there; [2026-12-13](#2026-12-13-basic-on-the-800-and-the-altirra-column-again)
-has the results. (Later builds: OPTION is no longer held. A tap of OPTION in
-the menu switches BASIC on or off, "BASIC" shows in inverse (at the top;
-from branch `printer-keys` on the switch line, row 22), and the disk
-chosen next starts that way, on the 800 with the image in `/BASIC-ROM`.)
+game asks; #24 is `WACE.BAS`). Since `cc5403c`, the same day, a 400/800 gets the 8K BASIC image in `/BASIC-ROM` at $A000 with
+the disk: [2026-12-13](#2026-12-13-basic-on-the-800-and-the-altirra-column-again)
+has the results. Today BASIC is a switch: a tap of OPTION in
+the menu, "BASIC" in inverse on the switch line (row 23), and the disk
+chosen next starts that way. For each disk was noted:
 
 - **Where it stops:** before the title, at the title, after START, at a later
   load (new level, second part), or "plays fine for N minutes".
@@ -132,8 +129,8 @@ Every failure but two has a reason that isn't the cartridge:
 - #04 shows "#033", exactly what the plain drive shows in Altirra; #07
   stays black both ways in Altirra. Probably the images (their other
   versions, #05 and #06, work).
-- **Still the cart's:** #01 Ali Baba (it replaces VIMIRQ: next step, hook
-  VSEROR too) and #16 Lemmings (locks part way, on a green screen; Altirra
+- **Still the cart's:** #01 Ali Baba (it replaces VIMIRQ; the user shelved it
+  2026-12-25) and #16 Lemmings (locks part way, on a green screen; Altirra
   never got that far without input).
 
 **The 800XL does far worse, and the pattern points at BASIC being on.**
@@ -143,14 +140,10 @@ $A0 and games take that for a cartridge) are what a boot disk does when
 BASIC occupies $A000-$BFFF. Holding OPTION is what turns BASIC off.
 **Confirmed** (the user, 2026-11-28): OPTION hadn't been held, and #26
 Amazing Maze plays on the 800XL only with OPTION held, as does one other
-disk. From `4ae6988` the cart turns BASIC off itself for ATRs on an XL/XE
-(hold OPTION to keep it); the 800XL column is to be redone with that.
-(Superseded since: BASIC is a menu switch, a tap of OPTION in the menu,
-off unless switched on; OPTION held through the restart is no longer
-used. The 800XL column still waits to be redone with it.)
+disk. Since `4ae6988` the cart turns BASIC off itself for ATRs on an XL/XE, unless the menu's switch is on.
 
-**#21 Mr. Robot on the 800XL: two causes, neither the XL's trap** (branch
-`xl-robot`, not merged; Altirra with the XL OS rev. 2, 64K):
+**#21 Mr. Robot on the 800XL: two causes, neither the XL's trap; it plays on both machines since v0.3.36**
+(found in Altirra with the XL OS rev. 2, 64K):
 - "BOOT ERROR" repeating was BASIC too. The game's boot code ($04A4 in its
   boot sectors) refuses to go on when $BFFC is 0 and RAMSIZ is under $B0 (a
   cartridge, or BASIC, at $A000), and returns to the OS with the carry
@@ -165,21 +158,16 @@ used. The 800XL column still waits to be redone with it.)
   the load is over in about 25 frames, with only the gaps between the reads
   for a VBI to land in. Whether one does is the reads' phase against the
   frame: in Altirra 2 of 24 timings fail with the XL OS and 5 of 24 with
-  OS rev. B, each one the same way every time. The trap's exit now waits
-  for the next VBI when one came during a command
-  ([atr-400-800.md](atr-400-800.md), "The wait for a VBI"): 48 of 48
-  timings load and start the game. The user's 800XL had loaded it once
-  without the wait, as luck of the phase allows. **On hardware with the
-  wait (`ef32447`, `8ac787fc…`, the user, 2026-11-30): Mr. Robot, Zaxxon,
-  Airwolf and Alice in Wonderland are fine, but Summer Games broke on the
-  800 and the 800XL**, so that branch was never merged. Another wait takes
-  its place (branch `diskvbi`, 2026-12-25, Altirra only: [finding
-  22](400-800-PORT.md#hardware-findings)).
-- **The missing player** (the user, 2026-12-23 and 2026-12-25) looks
-  like neither, but the game's own pause, entered when ESC was the last key
-  before the disk was started ([finding 25](400-800-PORT.md#hardware-findings);
-  in Altirra, not confirmed on hardware). A plain drive shows both that and
-  the black screen.
+  OS rev. B, each one the same way every time. **A first wait** (branch `xl-robot`, never merged: the trap's exit waited
+  for the next VBI when one came during a command) loaded all 48
+  timings, and on hardware (`ef32447`, the user, 2026-11-30) Mr. Robot, Zaxxon,
+  Airwolf and Alice in Wonderland were fine, **but Summer Games broke on the
+  800 and the 800XL.** Another wait is in since v0.3.36 ([atr-400-800.md](atr-400-800.md#the-design), "The wait for a VBI"; [finding
+  22](400-800-PORT.md#hardware-findings)): Mr. Robot starts 3 of 3 times on the 800XL (1 in 5 before), and Summer Games works.
+- **The missing player** (the user, 2026-12-23 and 2026-12-25) was
+  neither, but the game's own pause, entered when ESC was the last key
+  before the disk was started ([finding 25](400-800-PORT.md#hardware-findings)). A plain drive shows both that and
+  the black screen. Since v0.4.1 the cart corrects the game's read.
 - Other disks whose later part failed on the 800XL (#09, #14, #17) were
   seen with BASIC on; they may be this too, or BASIC.
 
@@ -196,35 +184,26 @@ games crash later.
 | Cause | How it shows | What can be done |
 |---|---|---|
 | **Its loader skips the OS** (its own SIO code, fast or turbo loaders, many copy protections) | No disk command reaches the trap ("past the trap" stays 0, but the program waits for a drive) | Nothing from the cartridge port, on any Atari. Use an SIO device (SIO2PC, FujiNet, SDrive) |
-| **It replaces VIMIRQ** with its own IRQ handler that doesn't chain to the trap (#01 Ali Baba, VIMIRQ = $6F80) | Later D1: commands go "past the trap" to the real SIO bus | Hook VSEROR as well: the OS's dispatcher still runs it. Needs a few more bytes in the trap's 256-byte window (11 free); see below |
-| **It writes to $D500-$D5FF** to switch off any cartridge (common in cracks and loaders) | Loads, then crashes: a write to $D5FA shows the cart's ROM over the RAM at $A000; $D5F0-$D5F3 hold the saved IRQ and DOSINI vectors; $D5F4-$D5F7 and $D5F9 can start a bogus disk command, even a sector write | Firmware: lock the trap's registers once the boot has started, accept AW_GO only with a D1: device byte and a known command. Less likely than first thought: a static scan of the 29 images found no direct store to $D5F0-$D5FF (indirect or packed code wouldn't show). To settle it: an Altirra write breakpoint on $D5F0-$D5FB |
+| **It replaces VIMIRQ** with its own IRQ handler that doesn't chain to the trap (#01 Ali Baba, VIMIRQ = $6F80) | Later D1: commands go "past the trap" to the real SIO bus | Hook VSEROR as well: the OS's dispatcher still runs it. Needs a few more bytes in the trap's 256-byte window; see below. Shelved by the user, 2026-12-25 |
+| **It writes to $D500-$D5FF** to switch off any cartridge (common in cracks and loaders) | Loads, then crashes: a write to $D5FA shows the cart's ROM over the RAM at $A000; $D5E8-$D5EB hold the saved IRQ and DOSINI vectors; the DCB from $D5EC on and $D5F9 can start a bogus disk command, even a sector write | Firmware: lock the trap's registers once the boot has started, accept AW_GO only with a D1: device byte and a known command. Less likely than first thought: a static scan of the 29 images found no direct store to $D5F0-$D5FF (indirect or packed code wouldn't show). To settle it: an Altirra write breakpoint on $D5E8-$D5FB |
 | **It relies on what SIO leaves behind** (POKEY's AUDCTL, AUDF3/4 and SKCTL in serial mode; BUFRLO, CHKSUM) | Wrong sound, or crashes if it uses those values | Make the trap's exit leave them as SIO's does |
-| **Timing or copy protection** (sector timing, bad or duplicate sectors) | Fails at the check | Not possible with ATR images |
+| **Timing or copy protection** (sector timing, bad or duplicate sectors) | Fails at the check | Not possible with an ATR; use the disk's ATX, if there is one ([ATX](atr-400-800.md#atx-a-disk-with-its-timing)) |
 | **It needs BASIC** (#02 with #03, #24) | Error, READY, or a crash (#02 jumps into zero page without BASIC) | Switch BASIC on in the menu (tap OPTION): on an XL/XE the built-in BASIC, on a 400/800 the cart shows the 8K image in `/BASIC-ROM` with the disk. Alice in Wonderland works on the 800 that way |
 | **It needs 64K / an XL** (e.g. Prince of Persia) | Crashes on a 400/800 | Run it on the XL/XE |
 
 ### Room in the trap's window
 
-The window code (`AtrWin` in `A8PicoCart.asm`, at $D500) is 229 bytes plus
-the registers at $D5F0-$D5FF; a VSEROR hook needs ~12 bytes of code and 2
-for the saved vector, and 11 are free. The plan
-(the record's "Disk images: the SIO trap and the drives" as it stood, "The Pico writes each command's routine":
-[history/400-800-PORT-to-2026-12-27.md](history/400-800-PORT-to-2026-12-27.md#disk-images-the-sio-trap-and-the-drives-lines-780-829);
-the window as it is: [atr-400-800.md](atr-400-800.md#the-window-d500-d5ff)): the Pico writes the routine for each command into the window
-while the 6502 waits, so only a small fixed part stays resident, and the
-copy loop (with a sector checksum) moves out of it. That makes room for the
-VSEROR hook. (Done in `0126e20`; since then the window has 1 byte free,
-$E7, and the hook still needs savings first: item 10 of the record's old "Open work",
-[history/400-800-PORT-to-2026-12-19.md](history/400-800-PORT-to-2026-12-19.md#open-work). Ali Baba, the disk it
-is for, is shelved since 2026-12-25: [HANDOFF.md](HANDOFF.md#open).)
+A VSEROR hook needs ~12 bytes of code and 2
+for the saved vector. The window (`AtrWin` in `A8PicoCart.asm`, at $D500) has 2 bytes free, $E6-$E7, so
+the hook needs savings first ([the window](atr-400-800.md#the-window-d500-d5ff); the idea is item 10 of the record's old "Open work",
+[history/400-800-PORT-to-2026-12-19.md](history/400-800-PORT-to-2026-12-19.md#open-work)). Ali Baba, the disk it
+is for, is shelved since 2026-12-25: [HANDOFF.md](HANDOFF.md#open).
 
 ## 2026-12-13: BASIC on the 800, and the Altirra column again
 
-**The 800 column above was recorded with `f81d94d`, before the cart could
-show BASIC with a disk.** Since `cc5403c` (the same day) a 400/800 gets the
-8K BASIC image in `/BASIC-ROM` at $A000 with the disk; now it's the menu's
-BASIC switch (a tap of OPTION; [the manual](manual/Disks-and-Tapes.md#basic)).
-So the disks that need BASIC run on the 800:
+The 800 column above was recorded before the cart could
+show BASIC with a disk. With the menu's
+BASIC switch on ([the manual](manual/Disks-and-Tapes.md#basic)) the disks that need BASIC run on the 800:
 
 - **#02 and #03 Alice in Wonderland: work on the 800 with BASIC on**,
   heavily tested on the user's hardware (both disks, auto-flip to disk 2
@@ -240,8 +219,7 @@ So the disks that need BASIC run on the 800:
 **#01 Ali Baba still fails, on the 800 and the 800XL** (the user, v0.3,
 2026-12-13). In Altirra (BASIC off): "PLEASE WAIT" through the cart, 47 D1:
 commands past the trap, where a plain drive reaches the title. It replaces
-VIMIRQ with its own IRQ handler, so its later reads go to the real SIO bus;
-the fix (hooking VSEROR as well) is open work.
+VIMIRQ with its own IRQ handler, so its later reads go to the real SIO bus.
 
 **The rest of the Altirra column's failures, again** (v0.3's menu ROM,
 `tests/altirra/survey.py`, 45 s on an emulated 800, OS rev. B, 48K, no
@@ -272,8 +250,7 @@ serial clock, drives the COMMAND line through PBCTL ($D303), sends the
 command frame through SEROUT and reads SKSTAT/SERIN itself. None of that
 passes the trap, and the cart isn't on the SIO bus. Nothing from the
 cartridge port can serve it, on any Atari: it needs an SIO device
-(SIO2PC with RespeQt, FujiNet, SDrive). The user is checking which
-`GAMES` images work on the MiSTer; this one is the first.
+(SIO2PC with RespeQt, FujiNet, SDrive).
 
 ## 2026-12-06: Prince of Persia
 
@@ -286,5 +263,5 @@ disk. The MiSTer runs it with its RAM set to 128K or more. Sources:
 MobyGames, atariprojects.org, the AtariAge thread.
 
 Boulder Dash: the user's bank 3 test (it "requires the ram to work") was
-probably the ATR version: a disk gets bank 3 RAM on a 32K 800, a cartridge
-image never does (`BANK3_CARTS` 0).
+probably the ATR version: at that time only a disk got bank 3 RAM on a 32K 800. Since v0.2.16 a cartridge does too, wherever it
+leaves room ([Bank 3 RAM](400-800-PORT.md#bank-3-ram)).
