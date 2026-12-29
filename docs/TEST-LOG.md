@@ -34,7 +34,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **A save through a power cut** (`test_power_cut`): 562 places to cut on a used drive, 1,074 in a journal record, 272 in the repair: the drive whole at each, 24 other files untouched, the save's every sector the old or the new.
 - **A reviewer on the whole diff** found five faults, each mended with a test that failed first: a game whose name has a character outside code page 437 could overwrite another game's save (its short name); a read-only `.SAV` said `Drive full`; the log counted a console's fields twice, gave a 5200 game the session's before, and mostly lost the menu's own fault. Clean: the flash writes' moments, the battery table, the brightness, the sound.
 - **Unit suites and the consoles' sessions on v0.4.2.5 and v0.4.2.6** (debianai): all seven suites rc 0, 40 of 40 sessions as expected, 0 underruns, in both.
-- **On v0.4.2.7:** @@GATES@@
+- **On v0.4.2.7** (2026-12-28), on the network's machines: the unit suites and the consoles' sessions, 0 failures (one test, `test_power_cut`, still read `save_close`'s old answer: mended, then the whole `run_tests.sh` again, rc 0); the bus simulation, 534 runs, 10 unexpected, all ten the simulator's own limit of 4,000 polls for `OPEN_ITEM`'s answer, which now comes after the log's line (a real Atari waits without one): mended in `bus_sim.mjs`, the ten pass and their six controls still fail as they should; the video simulation, 105 runs, 0 unexpected; Altirra, 0 failures in 6 parts.
 - **Only the machines can show:** how dark each step of `-` looks on a TV; how long the screen stays black at `ESC` after a save; the wait at RETURN on a file (the log's write, about 0.1 s, INFERRED).
 
 ## v0.4.2.3: the NES's halted triangle

@@ -17,8 +17,9 @@
 
 **Where the next session starts.**
 
+0. **Atari 7800 games, being built since 2026-12-28, before the next flash** (the user: "Before you flash I have a new emulator for you to research for open source and implement on the Atari screen as the 5200 ... the pico should be fine using open source emulator especially arm a0 more and the 5200 graphics \"driver\"", then "Lol a 7800"): [the design](superpowers/specs/2026-12-28-atari7800-design.md); study, reference and tools in `.superpowers/a7800/`. The flash below waits for it and takes both.
 1. **Ask for the flash of v0.4.2.7** (`Documents\A8PicoCart-builds\a8_pico_cart-v0.4.2.7-3f1277cc.uf2`; `.superpowers/tools-2026-12-24/flash3.ps1`, the cart by its volume serial, its files copied first). What the user looks for:
-   - **A Game Boy game, `-` four times, then `=`:** the white comes down in steps, black stays black (their words of 2026-12-28: "tone down the screen or the white maybe leave black as black and compress the shades from the white end"). Which step do they like? It could be the start's.
+   - **A Game Boy game, `-` four times, then `=`:** the white comes down in steps, black stays black (their words of 2026-12-28: "tone down the screen or the white maybe leave black as black and compress the shades from the white end"). The steps stay as they are (asked for finer ones, then told the Atari has only even brightnesses: "Just leave it as is", 2026-12-28).
    - **A game with a battery** (Zelda, Kirby's Adventure, Pokemon): save in the game, `ESC`, start it again: the save is there. How long is the screen black at `ESC`? The game's folder has `NAME.SAV` on USB.
    - **RETURN on a file:** is the wait longer than before? (`/CART.LOG`'s write.)
 2. **The bass of v0.4.2.3** (cart 2 since 2026-12-28 16:00): no thump at a note's end in Super Mario Bros 3 or Contra? No report yet; v0.4.2.7 has it too.
