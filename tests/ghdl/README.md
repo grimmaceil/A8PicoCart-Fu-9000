@@ -1,6 +1,6 @@
 # The video player on the MiSTer fault core (GHDL)
 
-The real 6502 player (v0.3.8, the player in RAM: `vplayer.asm`, from `vplayer.h`) runs on the Atari800_Faults
+The real 6502 player (the one music and videos share: `cplayer.asm`, `MUS=1`, from `cplayer.h`) runs on the Atari800_Faults
 core's logic in GHDL, NTSC and PAL, against a small model of the cart's `$D5xx`; `check_video.py` reads the cycle
 trace the core's dump writes. What it tests is the player's timing on real FPGA logic: `start`'s jump to the
 loader and the loader's two pages through `$D5xx`, its measure of ANTIC by VCOUNT and its read of GTIA's `$D014`,
@@ -16,7 +16,7 @@ nor core 1: the model is a table.
 |---|---|
 | `tb_vplayer.vhd`, `vid_probe_pkg.vhd` | the testbench (the diag project's `tools/ghdl/tb_cycledump.vhd` and `cyc_probe_pkg.vhd`, copied and extended: Mark Watson's terms, in the headers) and the cart model |
 | `run_vplayer.py` | build and run (the diag's `cycledump.py`, adapted) |
-| `mkvid.py` | the test's `.car` (the picture and the player's window bytes) and the model's `$D5xx` bytes (the player's RAM image, a field's records), from `vplayer.h`, `video.h` and `video.c` |
+| `mkvid.py` | the test's `.car` (the picture and the player's window bytes) and the model's `$D5xx` bytes (the player's RAM image, a field's records), from `cplayer.h`, `video.h` and `video.c` |
 | `check_video.py` | the trace's checker; `test_check_video.py` its tests |
 
 ## The cart model and the start
@@ -26,7 +26,7 @@ nor core 1: the model is a table.
   (one display list, the picture at line 32 on both; nothing is patched).
 - `$D5xx` is the model (the core's cartridge types have no such registers): a sim-only hunk (`PATCHES` in
   `run_vplayer.py`) makes the core's CCTL read of the 400/800 answer `vid_d`, which `tb_vplayer.vhd` drives as
-  core 1 serves `lp[addr & 0xFF]`: a byte of `cart.txt` (`mkvid.py`: the image's two pages, `vplayer_img`, then a
+  core 1 serves `lp[addr & 0xFF]`: a byte of `cart.txt` (`mkvid.py`: the image's two pages, then a
   field's records for an NTSC ANTIC, 263, and for a PAL one, 313). Page 0 of the image (the sign-in page: WAIT at
   +7, `A8PC` at `$D5FC`) until a write says otherwise. Writes: `$D5F0` (VID_IMG) the image's page in its data's
   bit 0; `$D5F2` (VID_START) this field's record 0, its data's bit 0 (a PAL ANTIC, `VID_M_PAL_ANTIC`) picking
@@ -35,7 +35,7 @@ nor core 1: the model is a table.
   write to WSYNC (A0-A12 `$140A`, as core 1 matches it) moves to the next record, never past the field's last
   (262 or 312), and on a page of the image nowhere. The first VID_START is taken (the firmware takes it once core
   0 has a field; before that the player reads WAIT and writes VID_START again a field later: not modelled).
-- The records are `video.c`'s `vid_build_field`'s (record k: PRIOR, COLBK and AUDC1 of line k, AUDC2-4 of line
+- The records are `cvideo.c`'s (record k: PRIOR, COLBK and AUDC1 of line k, AUDC2-4 of line
   k-1, the marker `$A8` at +7; record L: line L-1's AUDC2-4 and the marker) for a made-up field: APAC (PRIOR `$41`,
   `$C1` on the picture's odd lines), not swapped, not the fade's (the marker on every record), silent (AUDC `$10`).
   COLBK is the record's number mod 256 on every line, so the checker knows which record a write is.
@@ -48,15 +48,15 @@ nor core 1: the model is a table.
   machine (those run in `vsim.c` and `video_sim.mjs`), so VID_START's data is `$04` on NTSC and `$01` on PAL.
 - A 6502 register (A, X, Y, flags) and NMIST start at 0, as on the FPGA (`ZERO_PATCHES` of the diag's build, always
   on here).
-- The fault vector is 320 bits, as the core's own `tb_core.vhd` has it since the core's 7b55949 (2026-12-19; all 0
-  here: no fault).
+- The fault vector is as wide as the core copy's `rtl/fault_file.vhd` says (224 bits, 320 since the core's 7b55949; all 0 here: no
+  fault).
 
 ## How it runs
 
 On a scratch copy of the core's tree (`files800.qip`, `rtl`, `sim`, `sys` of `mister-atari800-faults`; the core's
 repo is not changed), with the core bench's own `run_core`: GHDL's mcode backend on Windows (`MCODE`, GHDL from the
-copy's `sim/ghdl.path`), its LLVM backend on Linux (`NativeLlvm`, the bench servers' through `tests/bench.py ghdl`:
-not run for v0.3.8). `--simlib` is Quartus 17.0's `eda/sim_lib` (the core bench's `altera_mf` patches are made on
+copy's `sim/ghdl.path`), its LLVM backend on Linux (`NativeLlvm`, the bench servers' through `tests/bench.py ghdl`,
+which says `GHDL_BACKEND=llvm`: Debian's `ghdl` takes mcode where both are installed). `--simlib` is Quartus 17.0's `eda/sim_lib` (the core bench's `altera_mf` patches are made on
 it). From `tests/ghdl`:
 
     python run_vplayer.py build --core CORE --simlib C:/intelFPGA_lite/17.0/quartus/eda/sim_lib
@@ -71,7 +71,14 @@ clock ~8,400), the player's measure of ANTIC (VCOUNT 130 in line 259-260, then t
 so VID_START comes in the second frame on NTSC and in the first on PAL; then 3 whole fields and a part:
 155,000 NTSC (87 ms of Atari time), 150,000 PAL (85 ms).
 
-## The runs of 2026-12-19 (v0.3.8)
+## The runs of 2026-12-29 (v0.4.2.20, the shared player)
+
+On the bench (benchvm, GHDL 5.0.1 LLVM), 12 minutes a run: **NTSC PASS**.
+VID_START at clock 59,616, data `$04`; the fields 29,868 apart. The WSYNC writes' latest cycle and slack: picture lines 99 (4), the LMS
+lines 32 and 134 101 (2), as `vplayer`'s; the other blank lines 85 (18), the last four 89 (14), line 0 94 (9). PRIOR lands on 107-112 and
+COLBK on 111-117 of the line before.
+
+## The runs of 2026-12-19 (v0.3.8, `vplayer.asm`)
 
 On this PC (GHDL 6.0.0 mcode, Windows), the core at its 5ae02ce, the two runs at once: **both traces PASS**.
 

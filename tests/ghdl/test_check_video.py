@@ -27,7 +27,7 @@ from mkvid import vplayer  # noqa: E402
 T0 = 114 * 3 + 7        # line 0 starts here (the lines' phase is 7)
 LAB, _, IMG = vplayer()
 RAM, MARKER, MARK = 0x0610, 0xD507, 0xA8                            # (an opcode's address in RAM: any)
-W = {'picture': 99, 'lms': 101, 'blank': 61, 'last': 96, 'line 0': 86}   # a WSYNC write's cycle by its line's kind: the core's latest
+W = {'picture': 99, 'lms': 101, 'blank': 85, 'last': 89, 'line 0': 94}   # a WSYNC write's cycle by its line's kind: the core's latest
 
 
 def kind(ln, L):        # a line's kind: 0, the field's last 4, the LMS lines (32, 134), the picture's (32-223), blank
@@ -165,8 +165,8 @@ class T(unittest.TestCase):
     def test_notes(self):                   # the latest WSYNC write per kind of line, as the trace has them
         for std, L in ((0, 262), (1, 312)):
             notes = cv.check(*cv.parse(trace(std)))[1]
-            self.assertIn(f'WSYNC written by cycle (slack): picture 99 (4), LMS 32, 134 101 (2), blank 61 (42), '
-                          f'{L - 4}-{L - 1} 96 (7), line 0 86 (17)', notes, std)
+            self.assertIn(f'WSYNC written by cycle (slack): picture 99 (4), LMS 32, 134 101 (2), blank 85 (18), '
+                          f'{L - 4}-{L - 1} 89 (14), line 0 94 (9)', notes, std)
 
     def broken(self, data, kind):
         bad = run(data)
