@@ -312,7 +312,7 @@ gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indent
 "$OUT/test_a52"
 # the 7800's the same way: boards and headers, a sprite in the window, two buttons, the pause, a late core 0
 gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a7800" -I"$FW/a5200" -I"$FW" "$HERE/test_a78.c" "$FW/a7800/a78.c" "$FW/a7800/a78_pic.c" \
-	"$FW/a7800/a78_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" -o "$OUT/test_a78"
+	"$FW/a7800/a78_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" -Wl,--wrap=pic_line -o "$OUT/test_a78"
 "$OUT/test_a78"
 python3 "$HERE/test_cplayer.py"
 core() {

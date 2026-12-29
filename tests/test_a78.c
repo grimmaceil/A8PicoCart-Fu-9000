@@ -72,6 +72,34 @@ void core1(void)
 	if (n > 68 && f->str[0] == 0x4C && f->str[1] == (A5_GONE & 255) && f->str[2] == A5_GONE >> 8) vid_quit_req = 1;
 	if (++n > 74) { puts("FAIL: ESC doesn't end it"); exit(1); }
 }
+static const char *open_(int size, int type) { made(size, type); return a78_open(list, (uintptr_t)file, size + 128); }
+/* the lines from the end of a blank to the next one, counted by a program: 242, PAL 292 (MSTAT's bit is up from scan line 258 on in MAME and ProSystem). Robotron looks at it in line 242, once a
+   frame, by a chain of interrupts: a line later it waits for ever, on an empty screen */
+static void blank(void)
+{
+	static const u8 count[] = { 0x78, 0xD8, 0xA2,0xFF, 0x9A, /* $FF05 */ 0x24,0x28, 0x10,0xFC, 0x24,0x28, 0x30,0xFC, 0xA2,0x00, /* $FF0F */ 0x85,0x24, 0xE8, 0x24,0x28, 0x10,0xF9, 0x8E,0x00,0x19, 0x4C,0x05,0xFF };
+	for (int pal = 0; pal < 2; pal++) { made(0x4000, 0); memcpy(file + 128 + 0x3F00, count, sizeof count); file[57] = pal; CHECK(!a78_open(list, (uintptr_t)file, 0x4080)); for (int i = 0; i < 4; i++) a78_field(&fl[i & 1]);
+		CHECK(RAM(0x1900) == (pal ? 292 & 255 : 242)); }
+}
+/* the colour of the sprite's pixel, a picture line each: what a78.c hands the planner (the linker's --wrap=pic_line) */
+int __real_pic_line(const u32 *, int, u8 *, u8 *, ev_t *, int); static u8 seen[400]; static int row;
+int __wrap_pic_line(const u32 *c, int m, u8 *o, u8 *p, ev_t *e, int t) { if (row < 400) seen[row++] = col7[((const u8 *)c)[40]]; return __real_pic_line(c, m, o, p, e, t); }
+/* the zones' interrupts. A line that MARIA builds is on the TV in the next line, in the colours of then; and the 6502 has 7 cycles of a line before its DMA and its interrupt (MAME, ProSystem) */
+static void zones(void)
+{
+	/* the sprite's zone, MARIA's lines 48-63, and the one after it: each interrupt waits for the line's end, then writes palette 1's colour 2: $46, the background's, then $3A. So lines 47-62 are in
+	   the first one's. NMI $FF30: PHA; TXA; PHA; LDX $7E; LDA $FF50,X; STA WSYNC; STA $26; TXA; EOR #1; STA $7E; PLA; TAX; PLA; RTI */
+	static const u8 nmi[] = { 0x48, 0x8A, 0x48, 0xA6,0x7E, 0xBD,0x50,0xFF, 0x85,0x24, 0x85,0x26, 0x8A, 0x49,0x01, 0x85,0x7E, 0x68, 0xAA, 0x68, 0x40 }, main_[] = { 0x78, 0xD8, 0xA2,0xFF, 0x9A,
+		0xA9,0x46, 0x85,0x20, 0xA9,0x3A, 0x85,0x26, 0xA9,0x00, 0x85,0x7E, 0xA9,0xFE, 0x85,0x2C, 0xA9,0x00, 0x85,0x30, 0xA9,0x40, 0x85,0x3C, /* $FF1D */ 0x4C,0x1D,0xFF };
+	made(0x4000, 0); u8 *e = file + 128 + 0x4000; memcpy(e - 0x100, main_, sizeof main_); memcpy(e - 0xD0, nmi, sizeof nmi); e[-0xB0] = 0x46; e[-0xAF] = 0x3A; e[-6] = 0x30; e[-5] = 0xFF; e[-0x200 + 9] |= 0x80; e[-0x200 + 12] |= 0x80;
+	CHECK(!a78_open(list, (uintptr_t)file, 0x4080)); for (int i = 0; i < 4; i++) row = 0, a78_field(&fl[i & 1]);
+	int k = 1; CHECK(row == 240); for (int y = 40; y < 47; y++) CHECK(seen[y - k] == 0x46); for (int y = 48; y < 63; y++) CHECK(seen[y - k] == 0x46); CHECK(seen[63 - k] == 0x3A);
+	/* Xenophobe's way of waiting: two interrupts a picture, the first in its first line, count $7E; a full round counts $7C; the main loop makes $7E 0 while it sees the blank. The interrupt must never come
+	   between its look and its 0. $FF05: LDA #0; BIT $28; BPL +2; STA $7E; LDA $7C; CMP $7D; BEQ $FF05; STA $7D; INC $1900; LDX #n; DEX; BNE; JMP $FF05. NMI: PHA; LDA $7E; EOR #1; STA $7E; BNE +2; INC $7C; PLA; RTI */
+	static const u8 wait[] = { 0xA9,0x00, 0x24,0x28, 0x10,0x02, 0x85,0x7E, 0xA5,0x7C, 0xC5,0x7D, 0xF0,0xF2, 0x85,0x7D, 0xEE,0x00,0x19, 0xA2,0x01, 0xCA, 0xD0,0xFD, 0x4C,0x20,0xFF }, two[] = { 0x48, 0xA5,0x7E, 0x49,0x01, 0x85,0x7E, 0xD0,0x02, 0xE6,0x7C, 0x68, 0x40 };
+	for (int d = 1; d < 40; d++) { made(0x4000, 0); memcpy(e - 0x100, main_, 0x1D); memcpy(e - 0xE0, wait, sizeof wait); e[-0xE0 + 20] = d; memset(e - 0xE3, 0xEA, 3); memcpy(e - 0xB0, two, sizeof two); e[-6] = 0x50; e[-5] = 0xFF; e[-0x200] |= 0x80; e[-0x200 + 9] |= 0x80;
+		CHECK(!a78_open(list, (uintptr_t)file, 0x4080)); memset(ram7, 0, sizeof ram7); for (int i = 0; i < 30; i++) row = 0, a78_field(&fl[i & 1]); if (RAM(0x1900) < 28) { CHECK(!"an interrupt lost"); printf("     (delay %d: %d pictures of 30)\n", d, RAM(0x1900)); break; } }
+}
 /* two lines for the planner alone */
 static void lines(void)
 {
@@ -93,7 +121,6 @@ static void lines(void)
 	memset(col7, 0, 32); col7[2] = 0x8A; pic_gen++; preg[0] = 0; preg[2] = 0; preg[3] = 0x8A; memset(c, 0, 160); memset(c + 80, 2, 5);
 	n = pic_line(ce, 3, out, pl, ev, 0); k = 0; for (int i = 0; i < n; i++) k += ev[i].r == 24 && !ev[i].v; CHECK(k == 1); CHECK(preg[3] == 0);
 }
-static const char *open_(int size, int type) { made(size, type); return a78_open(list, (uintptr_t)file, size + 128); }
 int main(void)
 {
 	for (int i = 0; i < 1200; i++) list[i] = i;
@@ -106,6 +133,6 @@ int main(void)
 	made(0x8000, 0); memmove(file, file + 128, 0x8000); memset(&S7, 0, sizeof S7);	/* (the cart clears its arena itself) */
 	CHECK(!a78_open(list, (uintptr_t)file, 0x8000)); CHECK(!S7.hdr && S7.pc == 0xFF00);		/* no header */
 	CHECK(!open_(0x8000, 0)); a78_main(); CHECK(vid_quit_req && n > 68);
-	lines();
+	blank(); zones(); lines();
 	printf("test_a78: %s\n", bad ? "FAIL" : "PASS"); return bad != 0;
 }

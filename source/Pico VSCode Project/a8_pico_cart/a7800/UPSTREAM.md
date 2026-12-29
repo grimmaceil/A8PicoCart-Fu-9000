@@ -29,6 +29,8 @@ GTIA has MARIA's colour bytes, POKEY plays the voices), the game is in the cart'
 | The game read in place from the flash, 512 views of 128 bytes | 16K banks copied to RAM |
 | The picture as ANTIC's bytes, players, and colours written again inside the line (`a78_pic.c`); mode F for the 320-pixel lines | RGB565 for a TFT |
 | The fields, the stream of 6502 code and core 1's loop are the 5200's (`../a5200/`) | none |
+| The blank from scan line 258 on, and 7 cycles of a line for the 6502 before MARIA takes the bus, as MAME and ProSystem have it: without them Robotron waits for ever in its first wave and Xenophobe after START | a line later; none |
 | Two TIA voices on two POKEY voices, a level a line; a cartridge's POKEY is the Atari's own | samples, a POKEY emulated |
 
-The core is compared with Pi7800 picture by picture: 58 games, 3,000 frames each, all the same.
+The core was compared with Pi7800 picture by picture: 58 games, 3,000 frames each, all the same, before those two changes (v0.4.2.8). Since then with the
+same two made in a copy of Pi7800: the cores start some cycles apart, 31 games are the same over 1,000 frames, the others by all but a few pixels.

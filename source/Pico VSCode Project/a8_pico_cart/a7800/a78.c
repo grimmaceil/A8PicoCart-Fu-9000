@@ -7,6 +7,7 @@
  *   - the 6502 is the cart's own (a5200/cpu52.h); the ROM stays in flash, read in place through 512 views of 128 bytes
  *   - MARIA's cells are written a byte's four or two at once, by words; objects off the screen only cost their time
  *   - the picture goes to ANTIC mode E's bytes, players and register writes inside the line (a78_pic.c), the sound to POKEY, a level a line and voice
+ *   - the blank begins at scan line 258, a line earlier, and the 6502 has 7 cycles of a line before MARIA's DMA, a line's colours being those of then (MAME, ProSystem)
  *   - a sprite's position is 8 bits, as the chip has it; the RIOT's interrupt isn't wired; a timer is read at the instruction's end
  * This program is free software under the GNU General Public License v3.0 (LICENSE, beside this file), without any warranty. */
 #include "a78.h"
@@ -143,8 +144,8 @@ static int NOINL list(int draw)
 	return cost;
 }
 #pragma GCC pop_options
-/* a line of the display; more: another one comes after it. The clocks its DMA takes from the 6502 */
-static int maria(int draw, int more)
+/* a line of the display. The clocks its DMA takes from the 6502 */
+static int maria(int draw)
 {
 	S.dli = 0;
 	if (draw) memset(cells, 0, 160);
@@ -152,9 +153,9 @@ static int maria(int draw, int more)
 	int cost = 16;
 	if (S.pend) S.pend = 0, S.dll = S.reg[0x0C] << 8 | S.reg[0x10], entry();
 	if (S.first) S.first = 0, cost += 8;
-	if (S.left == 1 && more) cost += 8;
+	if (S.left == 1) cost += 8;
 	cost += list(draw);
-	if (more) { if (--S.left == 0) S.dll += 3, entry(); else S.off--; }
+	if (--S.left == 0) S.dll += 3, entry(); else S.off--;
 	return cost;
 }
 
@@ -179,16 +180,20 @@ static void NOINL tick(int i)
 	default: c->b ^= 1; }
 }
 
-/* ---- a line of the machine ---- */
+/* ---- a line of the machine: MARIA's DMA for it, the 6502 to its end, then the 7 cycles that has of the next one before that one's DMA. A colour written in those is the one of the line built
+   here: the TV shows it one line later. And between the end of the blank and the first line's interrupt a program gets a few instructions done: Xenophobe counts on it (as MAME and ProSystem) ---- */
 static void NOINL mline(int draw)
 {
-	int r = S.sl - 16, dma = 0, end = S.nl - 19; S.vb = 0x80;
-	if (r >= 0 && r < end) { S.vb = 0; if (!r) S.first = S.pend = 1; dma = maria(draw, r < end - 1); if (S.dli) S.nmi = 1; }
+	int r = S.sl - 16, end = S.nl - 20, dma = 0;		/* scan lines 16-257: from 258 on it is the blank (as they have it too; Robotron looks for it there) */
+	if (r >= 0 && r < end) { if (!r) S.first = S.pend = 1; dma = maria(draw); if (S.dli) S.nmi = 1; }
 	else if (draw) memset(cells, 0, 160);
-	int lim = 454 - (dma > 414 ? 414 : dma) - S.carry; S.x = 0; S.ws = 0;
-	if (lim > 0) { if (S.nmi) S.nmi = 0, nmi(); int n = (lim + 3) >> 2; run(n, n); S.carry = S.ws ? 0 : S.x * 4 - lim; } else S.carry = -lim;
-	S.lt += 454; S.t0 = S.lt + S.carry;
+	int lim = 454 - (dma > 414 ? 414 : dma) - S.carry, n = (lim + 3) >> 2;
+	if (!S.ws && lim > S.x * 4) { if (S.nmi) S.nmi = 0, nmi(); run(n, n); }
+	S.carry = S.ws ? 0 : S.x * 4 - lim; S.x = S.ws = 0; S.lt += 454; S.t0 = S.lt + S.carry;
 	if (++S.sl == S.nl) S.sl = 0;
+	r = S.sl - 16; S.vb = r >= 0 && r < end ? 0 : 0x80;
+	if (S.nmi) S.nmi = 0, nmi();		/* (one that came while WSYNC held the 6502) */
+	n = (31 - S.carry) >> 2; if (n > 0) run(n, n);
 }
 
 /* ---- a field ---- */
@@ -224,9 +229,10 @@ static void line(int y)
 {
 	N.en = 0;
 	if (y >= 8 && y < 248) {
-		int k = y - 8, o = SCREEN + k * 40 + (k >= 51 ? 8 : 0) + (k >= 153 ? 16 : 0), lms = k == 0 || k == 51 || k == 153, md = S.reg[0x1C] & 3; N.m = &mpic; N.x0p = lms ? 8 : 6;
+		int k = y - 8, o = SCREEN + k * 40 + (k >= 51 ? 8 : 0) + (k >= 153 ? 16 : 0), lms = k == 0 || k == 51 || k == 153; N.m = &mpic; N.x0p = lms ? 8 : 6;
+		mline(1); int md = S.reg[0x1C] & 3;
 		if (S.newcol) { S.newcol = 0; u8 d = 0; for (int i = 0; i < 32; i++) { u8 c = S.reg[i & 3 ? i : 0] & 254; d |= c ^ col7[i]; col7[i] = c; } if (d) pic_gen++; }
-		mline(1); sound(N.x0p - 10);
+		sound(N.x0p - 10);
 		int t = N.en ? N.ev[N.en - 1].x + 7 : N.x0p - 3; if (S.oc > NPIECE - 6) t = 200;		/* (the stream is nearly full: no more writes, the colours as they are) */
 		N.en += pic_line(cells, md, S.f->win + o, S.f->win + 0x400 + y, N.ev + N.en, t);
 		u8 *l = S.lp; *l++ = pic_ir | (lms ? 0x40 : 0); if (lms) *l++ = o, *l++ = 0x80 + (o >> 8); S.lp = l;
