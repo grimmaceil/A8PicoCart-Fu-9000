@@ -8,29 +8,23 @@
 Copy them to the cart's drive with your games; the menu lists them and RETURN
 plays one (any key, START, SELECT, OPTION or fire goes back to the menu).
 Credit below. Both are made for NTSC; on a PAL machine they play with close
-colours, mapped by the cart. **They need firmware v0.4** (version 2
-files with packed sound; its test builds from v0.3.3). v0.3 plays only version 1: its sample
+colours, mapped by the cart. **They need firmware v0.4 or later** (version 2
+files with packed sound). v0.3 plays only version 1: its sample
 is under the tag `v0.3`.
 
-Since 2026-12-25 both are what today's converter makes of the clip: `--smooth
-3` for the colour one, `--grey` for the other (before, `SAMPLE.A8V` was v0.3's
-version 1 file, md5 `bb28d3b79bb0bcf68152585007c5f1d0`, its sound's ends mended).
-
-The separate generated demo clip is no longer bundled; the two above are the repository's samples.
+Both are what the converter makes of the clip: `--smooth 3` for the colour one, `--grey` for the other.
 To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
 
 ## The file
 
 Every `.A8V` file starts with 64 bytes (numbers little-endian), then its
-records. There are two versions, and the cart (`video.c`, firmware v0.3.1)
+records. There are two versions, and the cart (`video.c`, firmware v0.4 and later)
 plays both, NTSC or PAL: version 1 in mode 1, version 2 in modes 1 and 2,
 its sound packed or not (release v0.3:
 version 1 NTSC files on NTSC machines only). It has played on an NTSC 800 and 800XL,
 on PAL in simulation only. Any other file gets a message in the menu
 (`A8V: a newer version` for a version, a mode or a flag bit the firmware
-doesn't know; `A8V: bad header or record`), never a misread picture. (v0.3.1
-and v0.3.2 don't look at the flags and call mode 2 a bad header; neither was
-released: v0.3.3 is the first that reads them.)
+doesn't know; `A8V: bad header or record`), never a misread picture.
 
 | Bytes | Field | Version 2 | Version 1 (release v0.3) |
 |---|---|---|---|
@@ -126,7 +120,7 @@ nearest the file's on its own (a lookup, `colortab.h`, 32,896 bytes a
 direction, made by `tools/a8video/mkcolortab.py` from a measured NTSC and
 PAL palette). One file serves both standards. How close: measured on
 `SAMPLE.A8V` (NTSC) shown on PAL, the mean Lab distance a pixel is 5.1
-(12.9 not converted; 9.6 with v0.3.1's first tables, a hue map), and 4.4
+(12.9 not converted), and 4.4
 for PAL pictures on NTSC: the same colours a shade off, greys still grey;
 exact colours are on the file's own standard. A mode 2 picture is converted
 too: the two standards' greys aren't the same (measured palettes: NTSC's

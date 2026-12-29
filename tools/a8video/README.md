@@ -7,11 +7,9 @@ tinted) and a hue line (mode 11, with its own brightness); or, with
 `--grey`, 16 greys at 75 x 192. The sound is a level of 0 to 60 a scan line
 (15.7 kHz NTSC, 15.56 kHz PAL), what POKEY's four voices' volumes add up
 to, written four levels in three bytes. The files it writes (format
-version 2, the sound packed; `--grey`: mode 2) need v0.4 (its test builds:
-v0.3.3 or later; v0.3.1 and v0.3.2, never released, play packed sound as
-noise and refuse mode 2); v0.3 plays only its own
-(version 1, NTSC) and refuses these with `A8V: a newer
-version`.
+version 2, the sound packed; `--grey`: mode 2) need firmware v0.4 or later;
+v0.3 plays only its own (version 1, NTSC) and refuses these with
+`A8V: a newer version`.
 
 **Frames.** The file has the clip's own frames, each once, with the sound
 that plays while it shows; the converter never adds or repeats a frame.
@@ -55,10 +53,7 @@ the firmware's tables, `colortab.h`, from an NTSC and a PAL palette:
 (768 bytes each: 256 colours, entry hue x 16 + luminance, R G B): `ntsc.act`
 (CRC32 EDE5DCFA) and `pal_vbxe126.act` (CRC32 6006E6E6), from a release of
 the MiSTer Atari800 core this project tests against. The cart's hue tables
-(`colortab.h`) are made from the same two. Before, the converter used
-made-up palettes; PAL's had the hues running the wrong way round (its hue 4
-was the real hue D), so earlier PAL files have wrong colours: convert them
-again. `--palette FILE` uses another palette of the same layout instead
+(`colortab.h`) are made from the same two. `--palette FILE` uses another palette of the same layout instead
 (Altirra's export from its colour settings, an `.act`).
 
 **Old files.** The cart still plays the first format's files (release
@@ -117,10 +112,8 @@ Or run the converter itself (needs Python 3 with numpy and opencv-python):
   clip's full light; each pixel is the grey nearest the clip's luma (in
   Lab, of the palette's 16). About 1 ms a picture to convert, no table.
   Sharper than colour and the cleanest picture; best for dark or low-colour
-  clips. (Until 2026-12-18 `--grey` made an APAC file with every hue line
-  black: 96 rows at half the clip's light with a black line between the
-  rows. That is gone. Measured on the sample video's 210 pictures in grey:
-  12.6 mean Lab distance from the source then, 4.6 now, most of that NTSC's
+  clips. (Measured on the sample video's 210 pictures in grey: 4.6 mean Lab
+  distance from the source, most of that NTSC's
   greys being a little blue. No dithering: error diffusion measured 3%
   better seen blurred, 8% worse a pixel, 57% more picture bytes, and a
   quarter of the still pixels changing from picture to picture.) A grey file

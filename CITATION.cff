@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: >-
   A8PicoCart Fu 9000 is a fork of Robin Edwards' A8PicoCart. It began with
   Atari 400/800 support and went on to one cartridge engine for every Atari
-  8-bit computer, disks, a printer, videos and music, and games of four
+  8-bit computer, disks, a printer, videos and music, and games of six
   consoles. If you refer to it, please cite this fork and the original
   A8PicoCart below.
 title: "A8PicoCart Fu 9000: a multi-cart for the Atari 400, 800, XL and XE"
@@ -28,7 +28,7 @@ notes: >-
   Halliday (flashjazzcat). Upstream A8PicoCart has no licence file;
   its rights remain with its author. Third-party components and sources are
   listed in README.md (Credits) and NOTICE. It also plays
-  games of six consoles. Atari 7800 (from v0.4.2.8): this fork's code in the shape
+  games of six consoles. Atari 7800 (test builds from v0.4.2.8, in no release yet): this fork's code in the shape
   of Ivan Vettori's Pi7800, under its GPL version 3. Atari 5200 (from v0.4.2): this fork's code, with
   Altirra's 5200 BIOS replacement by Avery Lee. NES (from v0.3.22): the InfoNES emulator by Jay
   Kumogata (Jay's Factory), through Shuichi Takano's pico-infones and Frank

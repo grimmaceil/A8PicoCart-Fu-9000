@@ -34,23 +34,27 @@ docs/
 firmware/README.md  firmware/flash.bat  firmware/flash.ps1
 
 source/Atari Boot ROM/
-    banner.asm  banner.inc  cplayer.asm  nplayer.asm  version.inc
-    vplayer.asm
+    a5player.asm  banner.asm  banner.inc  cplayer.asm  nplayer.asm
+    player.inc  version.inc  vplayer.asm
 
 source/Pico VSCode Project/a8_pico_cart/
+    a5200/ but a52_bios.h (Altirra's BIOS: NOTICE, section 6)
+    a5player.h
     arena.h  atr_dev.c  atr_dev.h  atr_sio.c  atr_sio.h  atr_tpl.c
     atr_tpl.h  atx.c  atx.h  bank3.h  banner.c  banner.h  basic_rom.c
     basic_rom.h  bc800.S  bigcart.c  bigcart.h  bus_timing.h  cas.c  cas.h
-    cplayer.h  cvideo.c  cvideo.h  flash_test.c  flash_test.h
-    flash_verdict.h  menu_names.c  menu_names.h  nes_video.c  nes_video.h
-    nplayer.h  prn_files.c  prn_files.h  reader.c  reader.h  remember.c
-    remember.h  reset_sled.c  reset_sled.h  session.c  session.h
-    video.c  video.h  vpad.c  vpad.h  vplayer.h
+    cplayer.h  cvideo.c  cvideo.h  ear.h  flash_test.c  flash_test.h
+    flash_verdict.h  menu_names.c  menu_names.h  music.c  music.h
+    nes_video.c  nes_video.h  nplayer.h  prn_files.c  prn_files.h
+    reader.c  reader.h  remember.c  remember.h  reset_sled.c  reset_sled.h
+    runlog.c  runlog.h  save.c  save.h  session.c  session.h  video.c
+    video.h  vis.c  visart.h  vpad.c  vpad.h  vplayer.h
 
 tests/
     but tests/sim/vendor/, tests/ghdl/tb_vplayer.vhd and tests/ghdl/vid_probe_pkg.vhd
 
 tools/
-    but tools/mkfmtab.py (GPL version 3: NOTICE, section 11), tools/a8video/ntsc.act and tools/a8video/pal_vbxe126.act
+    but tools/mkfmtab.py (GPL version 3: NOTICE, section 11), tools/a8video/ntsc.act and tools/a8video/pal_vbxe126.act,
+    tools/sndh2vgz/atariaudio/ and tools/sndh2vgz/zlib/ (NOTICE, section 12)
 
 video/README.md
