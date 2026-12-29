@@ -41,14 +41,27 @@ typedef struct {
 	uint8_t raw[RAW_REGS];		// the inputs as read (vpad.h)
 	uint8_t key;				// KBCODE & 0x3F of a key newly down since the last frame, else 0xFF
 	uint16_t k;					// sound lines written this frame (the core counts; at most VID_LINES)
-	uint8_t snd[2][VID_LINES] __attribute__((aligned(4)));	// a level a scan line. NES, Game Boy: [0], 0-60. 2600: [0], [1], 0-15 each.
-								// (By words: the Game Boy's sound clears four at a time)
+	union {
+		uint8_t snd[2][VID_LINES] __attribute__((aligned(4)));	// a level a scan line, as the field takes them. NES, Game Boy: [0], 0-60. 2600: [0], [1], 0-15 each.
+									// (By words: the Game Boy's sound clears four at a time)
+		int16_t smp[VID_LINES];		// NES, Master System, Game Boy, till the frame's end (tone_frame): a sample a scan line, less its mean, in 1/128 of a level
+	};
 	uint32_t t;					// when a field began, the Pico's us: the one before the last made; 0: none yet (a video's clock)
 	uint8_t sw;					// the 2600's switches, SWCHB's bits (its core sets them; key and menu turn them)
 	uint8_t own;				// music, a video: 1: ESC and P are the core's, as cv.key, and no pause is cv_frame's; 2: this field is the last, its sound gone down to 0
 } cv_t;
 extern cv_t cv;
 static inline uint8_t *cv_row(int y) { return (y < 192 ? cv.top : cv.bot) + NES_AT(y); }
+
+// The sound's filters, by the settings (save.h's set.mus): the high pass, the equalizer's seven bands, the low pass
+#define TONES	9
+typedef struct { int32_t a1, a2, g, m0, m1, m2, s1, s2; } svf_t;	// a filter's factors, 1/16384 (a1 0: not run), and its state
+typedef struct { svf_t f[TONES]; int32_t peak, x[VID_LINES]; } tone_t;	// a console's: all 0, then tone_set
+extern const char tone_high[], tone_low[];		// the corners' names, each after the one before's 0
+const char *cv_word(const char *w, int n);		// such a list's name n
+void tone_set(svf_t *f);			// the factors from the settings
+void tone_out(svf_t *f, int32_t *x, int n, int32_t *peak, int least, int sink);
+void tone_frame(tone_t *t);			// a console's frame: cv.smp, cv.k of them, to cv.snd[0]
 
 // Before a core's first line (a core draws a whole frame before its first cv_frame): cv cleared (it is .bss, so a second
 // session has the last one's), the first picture's views, key 0xFF, raw every input up (active low: 0 is RESET, SELECT

@@ -107,7 +107,7 @@ void nes_pack3(const uint16_t px[256], uint8_t a[40], uint8_t b[40]);	// ... as 
 // frames lost over 40% of their swing, World 1-1 on the host; now 3%, Super Mario Bros / Duck Hunt 4 -> 0, Contra
 // 6 -> 0, the others 0). Full scale NES_RAW_FULL (6,144 = 60 levels: x 5 >> 9), louder capped (SMB3 1.2% of samples)
 #define NES_RAW_FULL	6144
-uint8_t nes_level(int32_t *m, int raw);
+int16_t nes_level(int32_t *m, int raw);
 const char *nes_check(const uint8_t hdr[16], unsigned len);	// the file's first 16 bytes and its size: NULL ok, else the menu's
 									// message (<= 30 characters); the types and their sizes: nes_video.c's nes_types
 

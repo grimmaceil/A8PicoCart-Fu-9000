@@ -12,7 +12,7 @@
 // luminance x 17), fNNN-b (field B, GTIA 10: code x 34), fNNN-hip (160 colour clocks: the two mixed as the eye sees
 // HIP). And all of it, to compare two builds byte for byte (Task B3: a change meant to keep the picture and sound):
 // pic.raw, every picture's A then B (nes_ny x 40 bytes each, in order), and snd.raw, every sample (int16, the host's
-// byte order).
+// byte order), and lev.raw, the levels of them (0-60, session.h's: nes_level, tone_frame; SETTINGS=a cart's /SETTINGS.SAV: its filters).
 // aspect: the aspect view (nes_aspect, the session's key Z) from the first picture on: 256 columns to 128 (nes_line2, nes_pack2).
 // Usage: nes_host game.nes N OUTDIR [pal] [aspect]
 #include <stdio.h>
@@ -20,12 +20,15 @@
 #include <string.h>
 #include <sys/mman.h>
 #include "nes_video.h"
-set_t set;				// (cvideo.c's)
+#include "cvideo.h"
+#include "save.h"
 
 static uint8_t A[240][40], B[240][40];	// the latest picture's two fields by NES line, as nes_pack makes them for the Atari
 static int N, frames, pictures, next, badline, snd, badsnd, peak;
 static const char *dir;
-static FILE *pics, *snds;				// pic.raw, snd.raw
+static FILE *pics, *snds, *levs;			// pic.raw, snd.raw, lev.raw
+static int32_t mean;					// (nes_level's)
+static tone_t tone;
 
 void *nes_alloc(unsigned n) { return calloc(1, n); }
 
@@ -41,6 +44,8 @@ void nes_sound(int raw)
 		peak = raw;
 	int16_t s = raw;					// (at most 9,375: nes_video.h)
 	fwrite(&s, 2, 1, snds);
+	if (cv.k < VID_LINES)
+		cv.smp[cv.k++] = nes_level(&mean, raw);
 }
 
 // pixel i of a field's row: two a byte, high nibble left
@@ -64,6 +69,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 	next = nes_y0;
 	badsnd += frames && abs(snd - 262) > 1;	// the first frame comes 242 lines in
 	snd = 0;
+	tone_frame(&tone), fwrite(cv.snd[0], 1, cv.k, levs), cv.k = 0;
 	pictures += drawn;
 	if (drawn)
 		fwrite(A[nes_y0], 40, nes_ny, pics), fwrite(B[nes_y0], 40, nes_ny, pics);
@@ -98,6 +104,14 @@ int main(int argc, char **argv)
 	pics = fopen(name, "wb");
 	snprintf(name, sizeof name, "%s/snd.raw", dir);
 	snds = fopen(name, "wb");
+	snprintf(name, sizeof name, "%s/lev.raw", dir);
+	levs = fopen(name, "wb");
+	if (const char *s = getenv("SETTINGS")) {
+		FILE *g = fopen(s, "rb");
+		if (!g || fread(&set, sizeof set, 1, g) != 1)
+			return perror(s), 2;
+		fclose(g), tone_set(tone.f);
+	}
 	if (const char *m = nes_check(file, len))
 		return printf("nes_host: %s\n", m), 1;
 	uint8_t d[NES_DL_MAX];

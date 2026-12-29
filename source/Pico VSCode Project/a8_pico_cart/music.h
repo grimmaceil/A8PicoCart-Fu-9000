@@ -38,7 +38,6 @@
 #define MU_BEAT		1				// mu.beat's bits
 #define MU_BEATS	0x80
 
-typedef struct { int32_t a1, a2, g, m0, m1, m2, s1, s2; } mus_svf_t;	// a filter's factors, 1/16384 (a1 0: not run), and its state
 
 typedef struct {
 	// the session's, before x_open
@@ -67,7 +66,7 @@ typedef struct {
 									// change of picture
 	// the session's
 	int32_t mean, peak;				// mus_level's
-	mus_svf_t f[MU_BANDS + 2];		// the high pass, the bands, the low pass
+	svf_t f[TONES];				// the high pass, the bands, the low pass
 	uint32_t at;					// outputs made of this second
 	uint16_t sec, to, idle, tick;	// the tune's seconds; those it is on its way to (seek); fields since a control was used; fields (a long name's walk)
 	uint8_t core, quiet, held, whole;	// the core loaded; silent fields in a row; the pad's bits last field; 1: wave[0] is the whole mix

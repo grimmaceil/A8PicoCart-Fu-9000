@@ -469,6 +469,7 @@ static void atari_line(void);
 #define __dmb()		((void)0)
 #define timer_hw	(&(struct { uint32_t timerawl; }){ timer_now() })	// TIMERAWL: the modelled timer
 static uint8_t vid_in[RAW_REGS];
+static tone_t ns_tone[1];
 #include "session.h"
 #include "font8.h"					// (osd.c's; music.c has it in the cart)
 static uint8_t lv[VID_LINES];		// this frame's levels so far
@@ -539,8 +540,10 @@ static void made(bool in)		// in: within ns_frame, whose cv is still the menu's
 	bool now = in_pause;
 	for (uint32_t n = xmade; n < ns_n; n++)		// (past the frame's own field: a pause's, all but the fade's without a pause before it)
 		now |= NS_TOP(n)[1].code[(LN - NES_SPLIT - 1) * VID_STRIDE + 7] != 0,
-		menu[n & 7] = now && (cvm || NS_TOP(n)->win == cv.top), pz_all += now, pz_menu += menu[n & 7];		// (the NES's last two: the picture again, the menu's pair free)
+		menu[n & 7] = now && (cvm || NS_TOP(n)->win == cv.top), pz_all += now, pz_menu += menu[n & 7];
+			// (the NES's last two: the picture again, the menu's pair free)
 	if (now && in) {
+		ns_tone->f[0].a1 = 1, ns_tone->f[0].m0 = 8192;		// (a filter from before, turned off in this menu: the game must go on without it, or its levels aren't the model's)
 		int q = (npic + 4) & 7;
 		osd_t o;
 		osd_open(&o, cvm);
@@ -609,8 +612,10 @@ void nes_sound(int raw)
 {
 	if (!nframes)		// frame 0 full scale, to the checks and the session alike: a game's first frame is silent, vid_fade_in's ramp would never show
 		raw = NES_RAW_FULL;
-	if (nlv < VID_LINES)
-		lv[nlv++] = nes_level(&lvm, raw);
+	if (nlv < VID_LINES) {			// (the model's own: nes_level, then tone_frame without a filter)
+		int d = raw - (lvm >> 6), v = 30 + (d * 5 >> 9);
+		lvm += d, lv[nlv++] = v < 0 ? 0 : v > 60 ? 60 : v;
+	}
 	ns_sound(raw);
 }
 static int frame(uint8_t pad[2], int drawn)		// every machine's
@@ -618,10 +623,15 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	for (uint32_t t = timer_now(); timer_now() - t < (uint32_t)slow; )	// slow=: the producer's frame that much longer
 		atari_line();
 	uint32_t n = ns_n;			// the field this frame makes (a stop's fade or a pause's after it: made())
-	int s = 0, nk = cvm ? cv.k : nlv;
+	if (cvm == CV_GB)			// (its samples as levels, before the session makes them so: the model's)
+		for (nlv = 0; nlv < cv.k; nlv++) {
+			int v = 30 + (cv.smp[nlv] >> 7);
+			lv[nlv] = v < 0 ? 0 : v > 60 ? 60 : v;
+		}
+	int s = 0, nk = cvm && cvm != CV_GB ? cv.k : nlv;
 	for (int c = 0; c <= (cvm == CV_VCS); c++)
 		for (long k = 0; k < LN; k++) {
-			const uint8_t *a = cvm ? cv.snd[c] : lv;
+			const uint8_t *a = cvm && cvm != CV_GB ? cv.snd[c] : lv;
 			int v = k < nk ? a[k] : nk ? a[nk - 1] : 0;
 			xs[c][n & 7][k] = (uint8_t)(rise ? v * k / (LN - 1) : v);
 			s |= v;
@@ -822,7 +832,8 @@ int cv_frame(void)
 	for (int y = cv.y0; y < cv.y0 + cv.ny; y++)
 		memcpy(xp[p] + y * VID_LINE_BYTES, row(y), VID_LINE_BYTES), xc[p].col[y] = cv.col[y];
 	if (!nframes && cvm != CV_VID)
-		memset(cv.snd, cvm == CV_GB ? 60 : 15, sizeof cv.snd);
+		for (int k = 0; k < VID_LINES; k++)
+			cvm == CV_GB ? (void)(cv.smp[k] = 30 * 128) : (void)(cv.snd[0][k] = cv.snd[1][k] = 15);
 	if (frame(pad, 1))
 		return 1;
 	int i = (int)((cv.top - cart_ram) / VID_WIN_SIZE);

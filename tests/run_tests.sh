@@ -577,13 +577,14 @@ control video.c 's/swap ^= apac/swap = 0/' "isn't the picture's line" "$v"
 control video.c 's/VID_SCREEN_BYTES + j\]/VID_SCREEN_BYTES + (j ^ 1)]/' "isn't the picture's line" "$v"
 control video.c 's/if (!live)/if (0)/' "sound isn't the file's" "$v"
 control video.c 's/if (cv.t)/if (0)/' "sound isn't the file's" "$v"
-# ... two for the NES's and the Master System's key X: no X, X with a say while zoomed; two for the pause's menu: its buffers taken back while they show, ESC forgotten
+# ... two for the NES's and the Master System's key X: no X, X with a say while zoomed; three for the pause's menu: its buffers taken back while they show, ESC forgotten, a filter it turned off still on
 x="split.sms 600 key=esc set=zxzx@100 source=sms"
 control session.h '/nes_narrow ^=/d' "the picture's views 1, the keys' 4" "$x"
 control session.h 's/ && !nes_aspect;/;/' "the picture's views 4, the keys' 2" "$x"
 x="split.sms 600 key=esc pause=400"
 control session.h 's/if (!shut++)/if (shut++)/' "showed the menu in" "$x source=sms"
 control session.h 's/end |= k == 2/end = k == 2/' "didn't go back to the menu" "$x.esc source=sms"
+control session.h 's/tone_set(ns_tone->f), //' "D20[1357] gets" "worst.gb 600 key=esc pause=400 source=gb"
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in mbc1.gb mbc3.gb mbc5.gb worst.gb tia.a26 pal.a26 pots.a26 dpc.a26; do

@@ -54,10 +54,11 @@ char *get_filename_ext(char *filename);
 extern uint8_t *SRAM;		// InfoNES's: the NES cartridge's RAM, 8K at $6000
 static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
 
+#define ns_tone	((tone_t *)(void *)&cart_ram[AR_TONE])
 #include "session.h"
 
-_Static_assert(AR_NES_HEAP + CV_HEAP <= AR_NES_BOT && SMS_RAM == 16384,
-	"a core's state below the bottoms, a Master System cartridge's RAM below the menu's work area (arena.h has only copies of the numbers)");
+_Static_assert(AR_NES_HEAP + CV_HEAP <= AR_NES_BOT && SMS_RAM == 16384 && AR_TONE % 4 == 0 && AR_TONE + sizeof(tone_t) <= AR_WORK,
+	"a core's state below the bottoms, a Master System cartridge's RAM and the filters below the menu's work area (arena.h has only copies of the numbers)");
 
 // The machines, in CV_*'s order: their files' extension (a seventh: the Game Boy's other); the biggest game, and what the menu says of a bigger one (the other refusals: nes_check, gb_open, vcs_open, sms_open)
 static const char ext[7][4] = {"NES", "GB", "A26", "SMS", "A52", "A78", "GBC"};
@@ -236,6 +237,8 @@ int game_open(char *path, char *msg)
 		strcpy(msg, m);
 		return -1;
 	}
+	if (mach == CV_NES || mach == CV_GB || mach == CV_SMS)		// (the rest of the arena is another's in a 5200, 7800 game)
+		memset(ns_tone, 0, sizeof *ns_tone), tone_set(ns_tone->f);
 	// (a Master System game's header tells no battery: every one that writes its cartridge's RAM is saved)
 	if (mach == CV_NES)
 		save_open(path, fno.fname, SRAM, hdr[6] & 2 ? 8192 : 0);

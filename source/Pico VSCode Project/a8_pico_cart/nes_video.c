@@ -752,11 +752,11 @@ __attribute__((noinline)) void NES_RAM(nes_pack3)(const uint16_t px[256], uint8_
 }
 
 // nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session
-uint8_t NES_RAM(nes_level)(int32_t *m, int raw)
+int16_t NES_RAM(nes_level)(int32_t *m, int raw)
 {
-	int d = raw - (*m >> 6), v = 30 + (d * 5 >> 9);		// (60 / NES_RAW_FULL)
+	int d = raw - (*m >> 6);
 	*m += d;
-	return v < 0 ? 0 : v > 60 ? 60 : v;
+	return d * 5 >> 2;		// (60 levels / NES_RAW_FULL, in 1/128; the chip's loudest, 17,067, fits)
 }
 
 // the iNES file the cart plays: "NES\x1A", a board of nes_types (the header's mapper), no trainer, its program's 16K

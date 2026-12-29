@@ -268,37 +268,42 @@ static void pack3_cases(void)
 
 // the high-pass's corner by its step response: a step of a third of the scale, 20 levels, falls as a one-pole's whose mean goes 1/64 of the
 // way a sample (15,734 Hz / 64 / 2 pi = 39 Hz), level for level; half of it is gone after 38 samples
+static int level(int32_t *m, int raw)		// (the level the frame's end makes of it: cvideo.c's tone_frame)
+{
+	int v = 30 + (nes_level(m, raw) >> 7);
+	return v < 0 ? 0 : v > 60 ? 60 : v;
+}
 static void hp_cases(void)
 {
 	int32_t m = 0;
 	int off = 0, over = 0;
 	double mean = 0;
 	for (int n = 0; n < 400; n++) {
-		int v = nes_level(&m, 2048), f = 30 + (int)((2048 - mean) * 5 / 512);
+		int v = level(&m, 2048), f = 30 + (int)((2048 - mean) * 5 / 512);
 		mean += (2048 - mean) / 64;
 		off += v != f, over += v > 40;
 		CHECK(n || v == 50);
 	}
 	CHECK(off == 0);
 	CHECK(over == 38);
-	CHECK(nes_level(&m, 2048) == 30);			// gone: the rest
+	CHECK(level(&m, 2048) == 30);			// gone: the rest
 }
 
 static void level_cases(void)
 {
 	int32_t m = 0;
 	int bad = 0, lo = 60, hi = 0;
-	CHECK(nes_level(&m, 0) == 30);			// silence is the rest
-	for (int r = -NES_RAW_FULL, p = 0; r < 40000; r += 7) { m = 0; int v = nes_level(&m, r); bad += v < p || v > 60; p = v; }
-	CHECK(bad == 0);						// rising, 0-60, capped
+	CHECK(level(&m, 0) == 30);			// silence is the rest
+	for (int r = -NES_RAW_FULL, p = 0; r < 26000; r += 7) { m = 0; int v = level(&m, r); bad += v < p || v > 60; p = v; }
+	CHECK(bad == 0);						// rising, 0-60, capped (the chip's loudest is 17,067; a sample holds 26,213)
 	m = 0;
-	CHECK(nes_level(&m, NES_RAW_FULL / 2) == 60);
+	CHECK(level(&m, NES_RAW_FULL / 2) == 60);
 	m = 0;
-	CHECK(nes_level(&m, -NES_RAW_FULL / 2) == 0);
+	CHECK(level(&m, -NES_RAW_FULL / 2) == 0);
 	// a DPCM offset as large as the scale under a full pulse (17 x 15 x 9, 32 samples a wave): gone after 1,000 samples, the pulse whole
 	m = 0;
 	for (int k = 0; k < 2000; k++) {
-		int v = nes_level(&m, 63 * 134 + (k & 16 ? 2295 : 0));
+		int v = level(&m, 63 * 134 + (k & 16 ? 2295 : 0));
 		if (k >= 1000)
 			lo = v < lo ? v : lo, hi = v > hi ? v : hi;
 	}

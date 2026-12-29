@@ -292,11 +292,11 @@ const hostPic = HOST && hostOf(HOST.path, 17), hostB = HOST && hostOf(HOST.path.
 // before its key). nesLev[f]: field f's levels as session.h makes them: nes_level (nes_video.c: its mean from 0, a 64th of the way a sample), the frame's
 // last held to the field's end (the first frame's; a PAL ANTIC's 312 lines), field 0 up from silence (video.c's vid_fade_in). Left out since the first NES
 // run (918dad2: one host picture, no sound to compare with), not for a reason that holds
-const nesLev = [];
+const nesLev = [], eqLev = HOST && !SMS && /eq\.nes$/i.test(clipPath) && readFileSync(HOST.path.replace(/f\d+-a\.pgm$/, 'lev.raw'));		// (eq.nes, the filters on: the levels nes_host made with the firmware's cvideo.c)
 if (HOST && !SMS) for (let b = readFileSync(HOST.path.replace(/f\d+-a\.pgm$/, 'snd.raw')), i = 0, n = b.length / 2 - 262 * HOST.n, m = 0; n > 0 && n <= 262 && 2 * (i + n) <= b.length; i += n, n = 262) {
 	const lv = new Uint8Array(LN), up = !nesLev.length;
 	for (let k = 0; k < LN; k++) {
-		const d = k < n ? b.readInt16LE(2 * (i + k)) - (m >> 6) : 0, v = k < n ? Math.max(0, Math.min(60, 30 + (d * 5 >> 9))) : lv[n - 1];
+		const d = k < n ? b.readInt16LE(2 * (i + k)) - (m >> 6) : 0, v = k >= n ? lv[n - 1] : eqLev ? eqLev[i + k] : Math.max(0, Math.min(60, 30 + (d * 5 >> 9)));
 		m += d; lv[k] = v;
 	}
 	nesLev.push(up ? lv.map((v, k) => Math.floor(v * k / (LN - 1))) : lv);
@@ -549,8 +549,8 @@ let fadeSeq = -1;
 // The pause's menu (osd.c), as this file's own idea of it: ten rows a line of text round row 120, the letters font8.h's in ANTIC E's codes 0 and 3, the first line inverse.
 // MENU.px: a byte a pixel, 1: lit. A paused field shows it; the NES's last two show the picture again (its pair of buffers is free then)
 const MENU = !CLIP && !MUS && (() => {
-	const t = CV === 'GP' ? ['Go on', 'View|Full', 'Brightness|4', 'Ports|1 2', 'End the game'] : CV ? ['Go on', 'Picture|Color', 'Left difficulty|B', 'Right difficulty|B', 'Ports|1 2', 'End the game']
-		: ['Go on', 'Picture|Smooth', 'View|Full', 'Port 1|Stick', 'Speed 1|8', 'Port 2|Stick', 'Speed 2|8', 'Ports|1 2'];
+	const t = CV === 'GP' ? ['Go on', 'View|Full', 'Brightness|4', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Ports|1 2', 'End the game'] : CV ? ['Go on', 'Picture|Color', 'Left difficulty|B', 'Right difficulty|B', 'Ports|1 2', 'End the game']
+		: ['Go on', 'Picture|Smooth', 'View|Full', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Port 1|Stick', 'Speed 1|8'];
 	const font = [...fw('font8.h').matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)), n = 10 * t.length, px = new Uint8Array(160 * n);
 	t.forEach((s, r) => {
 		const [a, b = ''] = s.split('|'), line = (' ' + a).padEnd(19 - b.length) + b + ' ';

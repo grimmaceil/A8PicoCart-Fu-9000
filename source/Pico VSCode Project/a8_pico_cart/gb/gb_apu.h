@@ -15,7 +15,7 @@
 #define APU_AT(t)	((t) * 489 >> 17)		// the level at clock t: / 268
 #define APU_T(n, s)	((n) << (s))			// n << s clocks in APU_SAMPLE's unit
 #define APU_N(t)	((t) * 244 >> 16)		// ... and back in levels: / 268
-#define APU_OUT		cv.snd[0]
+#define APU_OUT		cv.snd[1]
 #define APU_APART	0		// from a channel's levels to the next one's: all in one
 // The levels are added up in quarters: a channel's 15 * gain 16 / 4 is 60, four 240. AMP turns volume * gain * clocks of a
 // sample into them: 65,536 / (4 * 268), rounded up, that full volume is 60

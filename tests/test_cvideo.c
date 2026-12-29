@@ -3,10 +3,12 @@
 // field's 313 for both machines, 262 and 312 lines, the end marker on and off, each picture's rows, against the design's
 // table of the six writes (what the builder must leave alone, +6 above all, is $A5 before and after); cv_start over a cv
 // full of $A5, as a second session finds it; cv_row's places.
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "cvideo.h"
+#include "save.h"
 
 static int failures, cases;
 #define CHECK(c) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -118,9 +120,64 @@ static void test_start(void)
 	CHECK(cv_row(192) == bot + 0x16B8 && cv_row(238) == bot + 0x16B8 + 1840);
 }
 
+// The sound (tone_frame): without a filter the levels are what the NES's nes_level and the Game Boy's audio_frame made themselves to v0.4.2.23, to the bit
+static tone_t tone;
+static void tone_same(void)
+{
+	int off = 0;
+	memset(&tone, 0, sizeof tone), memset(&set.mus, 0, sizeof set.mus), tone_set(tone.f);
+	for (int n = 0; n < 200; n++) {
+		uint8_t nes[262], gb[262];
+		int d[262];
+		for (int i = 0; i < 262; i++) {
+			d[i] = n < 100 ? rand() % 34135 - 17067 : rand() % 1000 - 500;
+			int v = 30 + (d[i] * 5 >> 9), g = 30 + (d[i] % 256 * 3 >> 3);
+			nes[i] = v < 0 ? 0 : v > 60 ? 60 : v, gb[i] = g < 0 ? 0 : g > 60 ? 60 : g;
+		}
+		for (cv.k = 0; cv.k < 262; cv.k++) cv.smp[cv.k] = d[cv.k] * 5 >> 2;
+		tone_frame(&tone), off += memcmp(cv.snd[0], nes, 262) != 0;
+		for (cv.k = 0; cv.k < 262; cv.k++) cv.smp[cv.k] = d[cv.k] % 256 * 48;
+		tone_frame(&tone), off += memcmp(cv.snd[0], gb, 262) != 0;
+	}
+	CHECK(off == 0);
+}
+// a sine of a levels at hz through them, settled: its size after, in levels (least squares), and how many of a second's levels are at the ends
+static int ends;
+static double sine(double hz, double a)
+{
+	double s = 0, c = 0, w = 6.283185307 * hz / 15700;
+	int N = 15700 / 262 * 262;
+	memset(&tone, 0, sizeof tone), tone_set(tone.f), ends = 0;
+	for (int i = 0; i < 2 * N; i++) {
+		cv.smp[i % 262] = lrint(a * 128 * sin(w * i));
+		if (i % 262 < 261)
+			continue;
+		cv.k = 262, tone_frame(&tone);
+		for (int k = 0; i >= N && k < 262; k++) {
+			int v = cv.snd[0][k];
+			s += (v - 30) * sin(w * (i - 261 + k)), c += (v - 30) * cos(w * (i - 261 + k)), ends += !v || v >= 60;
+		}
+	}
+	return hypot(s, c) * 2 / N;
+}
+#define NEAR(x, y, d) do { double got_ = x; cases++; if (fabs(got_ - (y)) > (d)) failures++, printf("FAIL %s:%d: %s is %.2f, not %.2f\n", __FILE__, __LINE__, #x, got_, (double)(y)); } while (0)
+static void tone_filters(void)
+{
+	NEAR(sine(1000, 10), 10, .2);
+	set.mus.high = 8; NEAR(sine(100, 20), .8, .3); NEAR(sine(3000, 20), 20, .3);		// 500 Hz: 28 dB down at 100
+	set.mus.high = 0, set.mus.low = 7; NEAR(sine(4000, 20), .7, .4); NEAR(sine(100, 20), 20, .3);	// 1 kHz: 24 dB down at 4, and the warp's
+	set.mus.low = 0, set.mus.eq[3] = 6; NEAR(sine(500, 5), 5, .2);		// (the equalizer off)
+	set.mus.on = 1; NEAR(sine(500, 5), 19.9, .4); NEAR(sine(4000, 5), 5, .3);		// +12 dB is four times
+	NEAR(sine(500, 20), 30, .5);				// four times 20 is 80 levels: turned down to the 60 there are, a sine still (the ends are its peaks alone; capped they were three quarters)
+	CHECK(ends < 15700 / 8);
+	set.mus.eq[3] = 1; NEAR(sine(500, 1), 1.26, .3);		// quiet stays quiet: no gain of its own
+	memset(&set.mus, 0, sizeof set.mus);
+}
+
 int main(void)
 {
 	test_start();
+	tone_same(), tone_filters();
 	for (int i = 0; i < 4; i++) {
 		test_dlist(&pics[i]);
 		for (int m = 0; m < 4; m++)

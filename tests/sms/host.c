@@ -118,8 +118,9 @@ void nes_sound(int raw)
 #ifndef __arm__
 	cut += abs(raw - (mean >> 6)) > NES_RAW_FULL / 2;
 #endif
+	int v = 30 + (nes_level(&mean, raw) >> 7);		// (the level tone_frame makes of it, cvideo.c)
 	if (k < VID_LINES)
-		snd[k] = nes_level(&mean, raw);
+		snd[k] = v < 0 ? 0 : v > 60 ? 60 : v;
 	k++;
 }
 

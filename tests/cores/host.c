@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cvideo.h"
+#include "save.h"
 
 #ifdef DUMMY
 // Row y of frame n: the ROM's 40 bytes from n * 16K + y * 40, its colours the first four (the Game Boy's greys the second and
@@ -55,13 +56,16 @@ void gb_main(void)
 		memcpy(cv_row(cv.y0), cv.raw, RAW_REGS);
 		cv_row(cv.y0)[10] = cv.pad, cv_row(cv.y0)[11] = cv.key, cv_row(cv.y0)[12] = cv.mach;
 		for (; cv.k < 262; cv.k++)
-			cv.snd[0][cv.k] = rom((n << 14) + 1000 + cv.k) & 15, cv.snd[1][cv.k] = rom((n << 14) + 2000 + cv.k) & 15;
+			if (VCS)
+				cv.snd[0][cv.k] = rom((n << 14) + 1000 + cv.k) & 15, cv.snd[1][cv.k] = rom((n << 14) + 2000 + cv.k) & 15;
+			else
+				cv.smp[cv.k] = ((rom((n << 14) + 1000 + cv.k) & 15) - 30) * 128;
 		for (uint32_t i = (228 - cv.raw[RAW_POT0 + 3]) * 12500; i; i--)
 			__asm volatile("");
 		switch (cv.key) {
 		case 1: cv.k = VID_LINES + 1; break;
 		case 2: cv.ny--; break;
-		case 3: cv.snd[0][261] = VCS ? 16 : 61; break;
+		case 3: cv.snd[0][261] = 16; break;				// (2600: the Game Boy's samples are capped)
 		case 9: cv.snd[1][261] = 16; break;				// (2600)
 		case 4: *(uint8_t *)base = 0; break;			// the ROM
 		case 5: cv.top[NES_DL_AT] = 0; break;			// the display list's place
@@ -122,6 +126,14 @@ static const char *start(uintptr_t base, uint32_t size)
 	cv_start(tops[1], BOT(1));
 	stripes();
 	return e;
+}
+
+// the Game Boy's samples to levels (session.h), no filter on but by SETTINGS (below)
+static tone_t tone;
+static void levels(void)
+{
+	if (!VCS && cv.k <= VID_LINES)		// (more: drawn says so)
+		tone_frame(&tone);
 }
 
 // the frame the core has drawn: NULL, or the rule of cvideo.h it breaks; and into the hashes (a row whose four colours
@@ -231,6 +243,7 @@ static void picture(void)
 
 int cv_frame(void)
 {
+	levels();
 	const char *e = drawn();
 	if (e)
 		printf("FAIL frame %d: %s\n", fr, e), exit(1);
@@ -266,6 +279,12 @@ int main(int c, char **v)		// ROM FRAMES MACH SCRIPT SHOTS OUTDIR PALETTE (run.s
 	frames = atoi(v[2]), mach = strtol(v[3], NULL, 16), script = v[4], shots = v[5], out = v[6];
 	if (*out)
 		flog = make("host.txt"), fsnd = make("sound.bin");
+	if (getenv("SETTINGS") && *getenv("SETTINGS")) {		// (the cart's /SETTINGS.SAV: the filters)
+		FILE *s = fopen(getenv("SETTINGS"), "rb");
+		if (!s || fread(&set, sizeof set, 1, s) != 1)
+			perror("SETTINGS"), exit(2);
+		tone_set(tone.f);
+	}
 	alarm(5);
 	const char *e = start((uintptr_t)flash, size);
 	if (e) {

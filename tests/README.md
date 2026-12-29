@@ -733,7 +733,11 @@ they must show from the consoles' documents, not from the core.
   pictures, and mooneye's MBC1, MBC2 and MBC5 tests to 2 MB. Then the gate: two worst cases, the free games, and the
   user's in `GB_DIR` (read only). `gate`: that alone.
 - **`test_cvideo.c`** (`cvideo.c`): what the two share: the four display lists and the record of every scan line,
-  against bytes written out by hand.
+  against bytes written out by hand; the sound of the consoles: without a filter the levels of v0.4.2.23 to the bit, the
+  high and low pass and the equalizer by a sine through them, a boost turned down instead of cut off.
+- **`test_osd.c`** (`osd.c`), the pause's menu: each console's lines read back out of the picture by the font, stick, fire and
+  keys, every kind of value, the bands' lines that come and go, a list longer than the band. In `vsim`: `pause=FRAME` with
+  `.fire` (Go on), `.esc`, `.end` (End the game).
 - **`test_cplayer.py`** (`cplayer.h`, the 6502's side of a Game Boy, 2600 or music session), cycle by cycle with ANTIC's
   DMA: each of the six registers once a line, on its cycle; every WSYNC by cycle 103; the split, the inputs, the end,
   the mute. 20 runs (the three players, NTSC and PAL, each machine's two pictures and the music's one, both WSYNC

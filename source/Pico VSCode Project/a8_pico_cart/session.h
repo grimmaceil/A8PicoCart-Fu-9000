@@ -144,7 +144,7 @@ static inline void ns_line(int y, const uint16_t *px, void (*pack)(const uint16_
 static inline void ns_sound(int raw)
 {
 	if (cv.k < VID_LINES)
-		cv.snd[0][cv.k++] = nes_level(&ns_m, raw);
+		cv.smp[cv.k++] = nes_level(&ns_m, raw);
 }
 
 // The pause's menu opens (osd.h; core 1 is in the last field made): a picture of its own, free as core 1 can't show it. The colour player's: the next of the three, the paused one
@@ -169,6 +169,8 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		__wfe();
 	int pal = vid_mstd & VID_M_PAL_ANTIC, lines = pal ? VID_LINES_PAL : VID_LINES_NTSC;	// ANTIC's
 	int nc = m == CV_VCS ? 2 : 1;		// the sound's channels
+	if (m < CV_VCS)
+		tone_frame(ns_tone);
 	for (int c = 0; c < nc; c++) {
 		uint8_t *a = cv.snd[c], v = cv.k ? a[cv.k - 1] : 0;
 		for (int k = cv.k; k < lines; k++)
@@ -213,6 +215,8 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 				osd_open(&o, m), ns_show(m, &o);
 			int k = osd_field(&o, m, ns_pad, vid_in);
 			pause = k != 1, end |= k == 2;
+			if (m < CV_VCS)			// (every field of it: the ways out are many)
+				tone_set(ns_tone->f), ns_tone->peak = 0;
 			if (!pause && m != CV_NES)
 				break;
 		}

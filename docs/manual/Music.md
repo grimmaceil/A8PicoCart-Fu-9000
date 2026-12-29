@@ -38,7 +38,7 @@ down pick one, left and right change it:** the stick, or the cursor keys with or
 
 **The equalizer:** seven bands from 62 Hz to 4 kHz over the tune's own spectrum. Left and right pick a band, up and down
 raise or lower it by up to 12 dB; fire or `Esc` goes back. It and the filters stay for every tune, with
-the power off too.
+the power off too, and work in [NES, Master System and Game Boy games](Console-Games.md#the-pauses-menu) as well.
 
 ### The screen saver
 

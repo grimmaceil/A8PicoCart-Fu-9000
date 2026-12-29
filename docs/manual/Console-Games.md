@@ -21,7 +21,7 @@ The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the pause's 
 | SPACE | Player 2's second button. While it is held, no other key but SHIFT works |
 
 SHIFT stays player 1's and SPACE player 2's after an `S`. Nothing shows on the screen
-when a key is pressed. The picture's settings (`Z`, `X`, `-` `=`, `G`) are kept for the next game, with the power off too (in `SETTINGS.SAV`
+when a key is pressed. The picture's settings (`Z`, `X`, `-` `=`, `G`) and the sound's ([the pause's menu](#the-pauses-menu)) are kept for the next game, with the power off too (in `SETTINGS.SAV`
 in the drive's first folder, written as a game ends); the rest lasts until the game ends.
 
 RESET on the Atari doesn't end a game: the Atari's own blue screen shows for a moment (in a 5200 or 7800 game a black one), then the
@@ -38,6 +38,10 @@ below change. (Not in a 5200 or 7800 game yet.)
 | Left, right | Changes it |
 | Fire, RETURN, SPACE | The next value. On **Go on:** the game goes on as you let go; on **End the game:** the menu, as by `ESC` |
 | `P` | The game goes on |
+
+**The sound** (NES, Master System, Game Boy): the [music player's](Music.md#the-controls) equalizer and its two filters, the same settings, so what suits
+your TV is set once. **Equalizer:** on, its seven bands show below it, each from -12 to +12 dB. **High pass** takes away low tones, **low pass** high
+ones. The game is silent in the menu: you hear a change when it goes on.
 
 A port with a trak-ball or a driving controller doesn't move the menu; the other port and the keys do.
 

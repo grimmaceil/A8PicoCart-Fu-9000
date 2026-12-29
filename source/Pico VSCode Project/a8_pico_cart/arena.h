@@ -77,6 +77,8 @@
 #define AR_CV_BOT		AR_NES_BOT											// 71,792: 3 x NES_BOT_SIZE, 7,128
 #define AR_GB_RAM		(AR_CV_BOT + 3 * NES_BOT_SIZE)						// 78,920: 32,768
 #define AR_CV_END		(AR_GB_RAM + 32768)									// 111,688
+// NES, Master System, Game Boy: the sound's filters (cvideo.h's tone_t, 1,540), past the longest of the three
+#define AR_TONE			AR_CV_END
 // cart_ram's size: v0.4's, whose largest row was a Game Boy session's with the trace in it. Kept, so the menu's work area and
 // the disks' loops' word for it stay put; a music session's row fills it. Every row's end is asserted below it
 // Music (music.h; memmap_custom.ld places the three): the windows and the list (mu_list, 8,192 bytes) as the Game Boy's, the ring and the player's
@@ -86,8 +88,8 @@ _Static_assert(AR_CART_END % 4 == 0 && AR_BANK3 + BANK3_SIZE <= ARENA_SIZE, "a c
 _Static_assert(BIGCART_MAX_SECTORS * 2 <= AR_BANK3, "the feed below bank 3's RAM: an XEX's list");
 _Static_assert(AR_WORK >= AR_VID_END && AR_WORK >= AR_BANK3 + BANK3_SIZE && AR_WORK % 4 == 0, "the menu's work area above a video's row and bank 3's RAM");
 _Static_assert(AR_NES_HEAP % 4 == 0 && AR_NES_HEAP + NES_HEAP <= AR_NES_BOT && AR_NES_SEC % 4 == 0, "a NES session's state below its bottoms");
-_Static_assert(AR_NES_END + 16384 <= AR_WORK && (1 << 20) / 512 <= NES_SECTORS,
-	"a Master System cartridge's RAM (sms.h's SMS_RAM, 16,384) below the menu's work area, a 1 MB game's list in the NES's place");
+_Static_assert(AR_NES_END + 16384 <= AR_TONE && (1 << 20) / 512 <= NES_SECTORS,
+	"a Master System cartridge's RAM (sms.h's SMS_RAM, 16,384) below the filters, a 1 MB game's list in the NES's place");
 _Static_assert(BC8_SEC_AT + NES_SECTORS * 2 <= AR_VID_RING && BC8_ENV_AT >= AR_NES_HEAP && BC8_ENV_AT + sizeof(bc_env_t) <= AR_NES_HEAP + NES_HEAP,
 	"the feed's list for a NES file in the windows, its read check's bc_env_t in the emulator's heap: both after the check");
 _Static_assert(AR_NES_BOT % 4 == 0 && NES_BOT_SIZE % 4 == 0 && AR_NES_BOT >= NES_BOT_AT, "the bottoms' blocks in words, their views inside cart_ram");

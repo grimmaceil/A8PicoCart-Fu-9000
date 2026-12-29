@@ -120,7 +120,7 @@ PY
 			SCRIPT= is 3 "^refused: Not a power of 2$" $M $w "$T/12.rom" 4
 			SCRIPT="2:k=1" is 1 "FAIL frame 2: cv.k" $M $w "$T/8.rom" 4
 			SCRIPT="2:k=2" is 1 "FAIL frame 2: cv.y0, cv.ny" $M $w "$T/8.rom" 4
-			SCRIPT="2:k=3" is 1 "FAIL frame 2: a sound level" $M $w "$T/8.rom" 4
+			[ $M = gb ] || SCRIPT="2:k=3" is 1 "FAIL frame 2: a sound level" $M $w "$T/8.rom" 4
 			SCRIPT="2:k=7" is 1 "FAIL.*came back before a quit" $M $w "$T/8.rom" 4
 			SCRIPT="1:p=EE" is 1 "FAIL.*after it returned 1" $M $w "$T/8.rom" 4
 			SCRIPT="2:k=8" is 1 "unaligned|misaligned" $M $w "$T/8.rom" 4

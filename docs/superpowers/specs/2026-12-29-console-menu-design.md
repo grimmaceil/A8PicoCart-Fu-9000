@@ -27,9 +27,10 @@ and what is in a port are the game's, not kept.
 
 ## The sound: NES, Master System, Game Boy
 
-The music's filters (equalizer, low cut, high cut), the same settings. A frame's lines are kept in 16 bits (`cv.snd[0]` the level, `[1]` what its rounding
-cut off: `[1]` is the 2600's alone today), filtered at the frame's end, rounded once. Filters off: nothing runs. The 2600, 7800 and 5200 have no such
-stage: their volumes go to POKEY as they are.
+The music's filters (equalizer, high pass, low pass: `cvideo.c`'s `tone_*`), the same settings. The cores keep a frame's lines in 16 bits (`cv.smp`, 1/128 of a level: `cv.snd`'s
+own bytes, both channels', of which only the 2600 needs the second); at the frame's end `tone_frame` makes levels of them, rounded once. Filters off: as before, to the bit. On: a boost past
+the 60 levels turns the game down, it isn't cut off. Their state: the arena (`AR_TONE`). Time: 0.78 ms a frame for all nine, 0.1 a filter (Super Mario Bros 3's slowest frame leaves 1.2).
+The 2600, 7800 and 5200 have no such stage: their volumes go to POKEY as they are.
 
 ## The memory card: 2600, 7800
 

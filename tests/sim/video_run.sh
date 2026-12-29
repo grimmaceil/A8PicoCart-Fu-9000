@@ -107,16 +107,21 @@ c += bytes.fromhex('A500 9101 18 6901 C8 D0F8 E600 E602 A502 C980 D0EC')		# a pa
 c += bytes([0x4C, len(c) & 255, 0xC0])
 open(sys.argv[1], 'wb').write(b'NES\x1a\x01\x01\x02' + bytes(9) + c + bytes(16378 - len(c)) + bytes.fromhex('00C000C000C0') + bytes(8192))
 PY
+# eq/SETTINGS.SAV: every filter on (save.h's set_t and its CRC), for the runs of eq.nes (tone.nes), eq.gb and eq.sms: the levels are the host programs', made with the same file
+mkdir -p "$IMGS/eq"; python3 -c 'import sys, zlib; s = bytes((6, 250, 6, 250, 6, 250, 6, 1, 3, 3, 0, 0, 0, 0, 0, 3, 0)); sys.stdout.buffer.write(s + bytes(3) + zlib.crc32(s).to_bytes(4, "little"))' > "$IMGS/eq/SETTINGS.SAV"
+[ ! -f "$IMGS/tone.nes" ] || cp "$IMGS/tone.nes" "$IMGS/eq.nes"
 NF=41		# the field compared with nes_host's picture
-for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_ROM5:-}" "$IMGS/tone.nes" "$IMGS/save.nes"; do	# each game's image and host pictures, by its file name
+for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_ROM5:-}" "$IMGS/tone.nes" "$IMGS/save.nes" "$IMGS/eq.nes"; do	# each game's image and host pictures, by its file name
 	NB="$(basename "$G")"
 	[ -f "$G" ] && { [ "${1:-}" = mk ] || [ ! -f "$IMGS/fs-$NB.img" ]; } || continue
-	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$G" > /dev/null
+	E=(); unset SETTINGS; [ "$NB" != eq.nes ] || { E=("$IMGS/eq/SETTINGS.SAV"); export SETTINGS="$E"; }
+	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "$G" "${E[@]}" > /dev/null
 	NES_ROM="$G" "$HERE/../nes/run_nes_host.sh" "$IMGS/$NB.host" > /dev/null
 	"$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host" > /dev/null		# (its picture of frame NF: fNNN-a.pgm)
 	mkdir -p "$IMGS/$NB.host/pal" && "$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host/pal" pal > /dev/null	# (PAL's lines, 0-238)
 	mkdir -p "$IMGS/$NB.host/aspect" && "$IMGS/$NB.host/nes_host" "$G" $((NF + 1)) "$IMGS/$NB.host/aspect" aspect > /dev/null	# (the aspect view's)
 done
+unset SETTINGS
 # the Game Boy's, the 2600's and the Master System's runs, as the function $1 takes them (first cvmk, the PC's part of each, then cvrun): GAME, FRAMES the core makes
 # in it, INPUTS the harness's (tests/cores/run.sh's SCRIPT), the run's options. A key down in field K, read at its end, is in frame K + 3's
 # inputs and out of frame K + 6's (keys=: a new key's, that frame's alone); P at field F: fields F + 3 to F + 9 are the pause's, so from
@@ -131,6 +136,8 @@ cvruns() {
 	$1 mmm01x.gb 44 "" machine=ntsc xl key=fire fields=37		# (an MMM01: starts in the last 32K; what its banks gave is on screen from 34)
 	$1 worst.gb 24 "15:k=17" machine=ntsc pause=12 keys=17:key key=up fields=24
 	$1 worst.gb 20 "" machine=ntsc miss=12
+	$1 eq.gb 60 "" machine=ntsc fields=54		# (every filter on: the harness's levels, no field late)
+	$1 eq.sms 43 "" machine=ntsc fields=46
 	$1 worst.gb 14 "" machine=ntsc fault1=8
 	$1 tia.a26 18 "15:3=6 18:3=7" machine=ntsc key=start fields=12		# (RESET)
 	$1 hb0.a26 18 "15:4=F7 18:4=FF" machine=ntsc key=shift fields=12		# (the second buttons by the keys: port 1's, port 2's)
@@ -224,10 +231,10 @@ cvmk() {
 		"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
 		K="$(echo " $*" | sed -n 's/.* fields=\([0-9]*\).*/\1/p')"; case " $* " in *" key=esc "*) K=$((K + 3));; *) K=$((K + 6));; esac		# (ESC, the player's own key: the list, and 9 fields on the end)
 		SCRIPT="$3 $K:k=1C $((K + 9)):k=1C" MACH=$M BIN="$IMGS/cv/mus.host" bash "$HERE/../music/run.sh" "$IMGS/fs-$NB.img" "/$NB" $(($2 + 9)) "$H" > /dev/null; return;; esac
-	F=("$R"); case $NB in save.gb) F+=("$IMGS"/cv/48/SAVE.SAV);; save.sms) F+=("$IMGS"/cv/8K/SAVE.SAV);; full.gb) F+=(+8);; esac		# (+8: 4K free)
+	F=("$R"); case $NB in save.gb) F+=("$IMGS"/cv/48/SAVE.SAV);; save.sms) F+=("$IMGS"/cv/8K/SAVE.SAV);; full.gb) F+=(+8);; eq.*) F+=("$IMGS/eq/SETTINGS.SAV");; esac		# (+8: 4K free)
 	"$IMGS/mkflashfs" "$IMGS/fs-$NB.img" "${F[@]}" > /dev/null
 	case "$NB" in *.[aA]26 | *.[bB][iI][nN]) C=vcs;; *.[sS][mM][sS]) mkdir -p "$H"; "$IMGS/cv/sms.host" "$R" $2 "$3" $2 "$H" > "$H/host.txt"; return;; *) C=gb;; esac
-	SCRIPT="$3" MACH=$M SHOTS="$(seq -s ' ' 0 $(($2 - 1)))" BIN="$IMGS/cv/$C.host" bash "$HERE/../cores/run.sh" $C host "$R" $2 "$H" > /dev/null
+	SETTINGS="$([ "$NB" != eq.gb ] || echo "$IMGS/eq/SETTINGS.SAV")" SCRIPT="$3" MACH=$M SHOTS="$(seq -s ' ' 0 $(($2 - 1)))" BIN="$IMGS/cv/$C.host" bash "$HERE/../cores/run.sh" $C host "$R" $2 "$H" > /dev/null
 }
 MK=; [ "${1:-}" != mk ] && [ -d "$IMGS/cv" ] || MK=1
 if [ -n "$MK" ]; then
@@ -245,6 +252,7 @@ if [ -n "$MK" ]; then
 	mkdir -p "$IMGS/spc"; python3 "$HERE/../music/mkspc.py" "$IMGS/spc" && cp "$IMGS/spc/heavy.spc" "$IMGS/cv/tuneH.spc" && cp "$IMGS/spc/usual.spc" "$IMGS/cv/tuneI.spc"
 	gcc -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$HERE/../sms/host.c" "$FW"/sms/*.c "$FW/nes_video.c" "$FW/cvideo.c" "$FW/video.c" -o "$IMGS/cv/sms.host"
 	mv "$IMGS/cv/mbc5.gb" "$IMGS/cv/mbc5.gbc"
+	cp "$IMGS/cv/worst.gb" "$IMGS/cv/eq.gb"; cp "$IMGS/cv/split.sms" "$IMGS/cv/eq.sms"
 	cp "$IMGS/cv/save.gb" "$IMGS/cv/full.gb"; mkdir -p "$IMGS"/cv/{48,8K}		# (saves: all $EE)
 	head -c 32816 /dev/zero | tr '\0' '\356' > "$IMGS/cv/48/SAVE.SAV"; head -c 8192 /dev/zero | tr '\0' '\356' > "$IMGS/cv/8K/SAVE.SAV"
 	for g in tia f8; do cp "$IMGS/cv/$g.a26" "$IMGS/cv/$g.bin"; done
@@ -309,6 +317,7 @@ if [ -f "${NES_ROM:-}" ]; then
 	[ ! -f "${NES_ROM5:-}" ] || nrun "$NES_ROM5" machine=ntsc key=select
 	nrun "$IMGS/tone.nes" machine=ntsc			# (the made-up program: every voice sounding in the fields whose levels are compared)
 	nrun "$IMGS/tone.nes" machine=pal
+	nrun "$IMGS/eq.nes" machine=ntsc
 	nrun "$IMGS/save.nes" machine=ntsc saved=8192:1		# (no save there yet: the emulator's zeros, + 1)
 else
 	echo "SKIP video_run's NES game: set NES_ROM"
