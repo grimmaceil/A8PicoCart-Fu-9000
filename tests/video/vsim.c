@@ -845,7 +845,7 @@ static void stripes(void)
 // The core's frame: what it gave, noted for the checks (its rows as this side's own model of its keys and the machine has them; both
 // channels' levels, frame 0's full scale); then what the session gives it for the next: the inputs and the pad (frame(), above), a key newly down
 // once, its colours and lines 0, the machine, a picture that no field from the one core 1 plays on shows
-static uint8_t zoom, grey = 4, nkeys;		// Z's, the brightness; the keys it got
+static uint8_t zoom, grey = 3, nkeys;		// Z's, the brightness; the keys it got
 int cv_frame(void)
 {
 	static const uint8_t greys[5][3] = {{2, 4, 6}, {2, 6, 8}, {2, 6, 10}, {4, 8, 12}, {4, 10, 14}};		// (dark, light, white)

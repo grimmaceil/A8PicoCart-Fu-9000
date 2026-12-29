@@ -532,7 +532,7 @@ def functional(name, mbc, kind, code, ram=3, size=0, title=b'', dest=0, home=0, 
     # From which frame on each shows. The numbers are read off a run of the core; that each comes a whole frame after the LCD is switched on is
     # the console's, and the frame before each is compared too. From 94 on the processor is locked up: no VBlank handler inverts line 0
     scenes = {0: white, 8: one, 15: one[:77] + white[77:], 16: white, 23: two, 30: white, 34: three, 94: [[3 - c for c in three[0]]] + three[1:]}
-    setting, zoom = 4, False
+    setting, zoom = 3, False                    # (a game starts one step under the brightest)
     for f in range(100):
         lines, key = scenes.get(f) or lines, KEYS.get(f)
         if key == Z:

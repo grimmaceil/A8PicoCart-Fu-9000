@@ -1,6 +1,6 @@
 /* The Atari 7800's session (a7800/a78_open.c, a78.c, a78_pic.c) on the PC, with a made-up game (own code, below): the sizes and boards taken and refused, the header, a
    bank; MARIA's sprite in the field's window at its place, its colour and the background's in the stream; two sticks with two buttons, RESET, SELECT, PAUSE,
-   S; P: one silent field for as long as the pause lasts; a late core 0 leaves a picture out, not the game; ESC's way out.
+   S; G: grey; P: one silent field for as long as the pause lasts; a late core 0 leaves a picture out, not the game; ESC's way out.
    Core 1 is played by core1(), called where core 0 would wait. Against Pi7800 with real games, and in Altirra: the maintainer's, not in the repository */
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +55,11 @@ void core1(void)
 	if (n == 17) { IN(0xFF, 0xFF, 0, 0, 0x80, 0, 0x80, 0); key(0x3E, 0xFB); }		/* S: the ports changed over */
 	if (n == 19) key(0x3E, 0xFF), a52_raw[RAW_TRIG1] = 0;
 	if (n == 23) { IN(0xFF, 0xFF, 0, 0x80, 0, 0, 0, 0x80); a52_raw[RAW_TRIG1] = 1; }
+	/* G: the colours' brightness alone, and the colours again. Held, it is one key */
+	if (n == 44) key(0x3D, 0xFB);
+	if (n == 46) CHECK(store(f, 0xD01A, 0x06) && !store(f, 0xD01A, 0x46)), key(0x3D, 0xFF);
+	if (n == 47) CHECK(store(f, 0xD01A, 0x06)), key(0x3D, 0xFB);
+	if (n == 49) CHECK(store(f, 0xD01A, 0x46) && !store(f, 0xD01A, 0x06)), key(0x3D, 0xFF);
 	/* a voice of the TIA's: AUDC0 4, AUDF0 4, AUDV0 12, as a game would have written them. P at 30, up at 33, again at 40 */
 	if (n == 24) S7.ch[0].c = 4, S7.ch[0].f = 4, S7.ch[0].v = 12;
 	if (n == 28) CHECK(loud(f)), CHECK(!same);

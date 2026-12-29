@@ -39,7 +39,8 @@ static int inputs(void)
 {
 	static const int16_t none[4]; u8 r[RAW_REGS];
 	for (int i = 0; i < RAW_REGS; i++) r[i] = a52_raw[i];
-	if (key() == 0x1C) return 1;
+	int k = key(); if (k == 0x1C) return 1;
+	if (k == 0x3D) S.grey ^= 1, S.newcol = 1;		/* G: a black and white TV's picture. Fewer colours a line, so fewer pixels go without theirs */
 	if (pad[0].sw) vpad_ports(r);
 	vpad_scan(r, none, pad);
 	int c = r[RAW_CONSOL]; S.swcha = ~((pad[0].b & 0xF0) | pad[1].b >> 4); S.swchb = 0xF4 | (c & 3) | (c & 4) << 1;

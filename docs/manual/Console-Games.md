@@ -33,7 +33,7 @@ game goes on where it was (in simulation; on a real Atari tried only in a video)
 | NES, Master System | `Z` | The aspect view and back: the whole picture at its right width, black at both sides |
 | NES, Master System | `X` | A sharper picture and back (not in the aspect view). The start's is smoother where the picture scrolls |
 | Game Boy | `Z` | The Game Boy's 144 lines as they are, in the middle of the screen, and back |
-| Game Boy | `-` `=` | A darker screen, and back: the white comes down in four steps and the greys with it, black stays. A game starts at the brightest. (The Atari has no whites between these: its brightness goes in steps of two, 14, 12, 10, 8, 6) |
+| Game Boy | `-` `=` | A darker screen, and back: the white comes down in four steps and the greys with it, black stays. A game starts one step under the brightest. (The Atari has no whites between these: its brightness goes in steps of two, 14, 12, 10, 8, 6) |
 | Atari 2600 | `L` `R` | The left and the right difficulty switch; both start at B |
 | Atari 2600 | `C` | Colour, or black and white |
 | NES, Master System | `J` `T` `D` | What is in port 1: a joystick (the start), an Atari trak-ball, a driving controller |

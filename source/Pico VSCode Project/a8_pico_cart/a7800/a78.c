@@ -231,7 +231,7 @@ static void line(int y)
 	if (y >= 8 && y < 248) {
 		int k = y - 8, o = SCREEN + k * 40 + (k >= 51 ? 8 : 0) + (k >= 153 ? 16 : 0), lms = k == 0 || k == 51 || k == 153; N.m = &mpic; N.x0p = lms ? 8 : 6;
 		mline(1); int md = S.reg[0x1C] & 3;
-		if (S.newcol) { S.newcol = 0; u8 d = 0; for (int i = 0; i < 32; i++) { u8 c = S.reg[i & 3 ? i : 0] & 254; d |= c ^ col7[i]; col7[i] = c; } if (d) pic_gen++; }
+		if (S.newcol) { S.newcol = 0; u8 d = 0; for (int i = 0; i < 32; i++) { u8 c = S.reg[i & 3 ? i : 0] & (S.grey ? 0x0E : 0xFE); d |= c ^ col7[i]; col7[i] = c; } if (d) pic_gen++; }
 		sound(N.x0p - 10);
 		int t = N.en ? N.ev[N.en - 1].x + 7 : N.x0p - 3; if (S.oc > NPIECE - 6) t = 200;		/* (the stream is nearly full: no more writes, the colours as they are) */
 		N.en += pic_line(cells, md, S.f->win + o, S.f->win + 0x400 + y, N.ev + N.en, t);
