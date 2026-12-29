@@ -118,11 +118,13 @@ static void person(const pt_t *p, int y, int h)
 	shadow(p, y, 7);
 	for (int i = 0; i < 2; i++) {
 		int s = far ^ i;				// 1: the right limbs
-		limb(p + (s ? HIPR : HIPL), p + KNL + s, 3 * u, hue(JEANS)), limb(p + KNL + s, p + FTL + s, 2 * u, hue(JEANS));
+		pt_t top = {p[HIP].x + (p[s ? HIPR : HIPL].x - p[HIP].x) / 3, p[HIP].y, 0};		// (at the hip joints themselves they were wider than the shirt)
+		limb(&top, p + KNL + s, 5 * u / 2, hue(JEANS)), limb(p + KNL + s, p + FTL + s, 2 * u, hue(JEANS));
 		pt_t toe = {p[FTL + s].x + 8, p[FTL + s].y + 8, 0};
 		limb(p + FTL + s, &toe, 2 * u, boots());
 		if (i) {						// (between the far arm and the near one)
-			limb(p + NECK, p + HIP, 9 * u / 2, hue(SHIRT));
+			pt_t hem = {(p[NECK].x + 3 * p[HIP].x) / 4, (p[NECK].y + 3 * p[HIP].y) / 4, 0};		// (over the hips, whose moves show)
+			limb(p + NECK, &hem, h * 3 / 10, hue(SHIRT)), limb(p + HIP, p + HIP, h * 3 / 10, hue(JEANS));
 			int x = (p[HEAD].x + p[NECK].x) >> 5, top = (p[HEAD].y >> 4) - n * 2 / 3, lean = p[HEAD].x - p[NECK].x;
 			bool back = facing(p) == AWAY, song = v->e.ph < 26000;			// (he sings on the beat)
 			disc(p[NECK].x, p[NECK].y - 16, 2 * u, hue(SHADE));

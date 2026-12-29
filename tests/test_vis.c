@@ -15,6 +15,7 @@
 //                      the arch on its way, by half its own height at least, smoothly
 //   even               the static is only that: as dense in every 8 lines of every field, no band, and new in each
 //   feet               in every dance a foot is on the floor, 2 rows over it at most, for a third of the loop, and none goes 3 under it, nor the seat of a squat
+//   hips               standing, his trousers are at the hips no more than 2 pixels wider than his shirt, and no shirt is seen under them
 //   head               the dancer's head is on his neck, not before his chest, in every dance, and all of it in the picture
 // test_vis FOLDER [PICTURE]    the palettes' (tools/a8video); one picture's fields alone (run_tests.sh runs them side by side; 0: and the rest)
 #include <math.h>
@@ -274,6 +275,32 @@ static void feet(void)
 		CHECK(on >= 85, "feet: dance %d: a foot on the floor for %d/256 of the loop", d, on);
 	}
 }
+static void hips(void)
+{
+	int stood = 0;
+	for (int rows = 128; rows <= 192; rows += 64)
+		for (int d = 0; d < N_DANCES; d++)
+			for (int k = 0; k < 64; k++) {
+				pt_t p[JOINTS];
+				int R = rows >> 1, h = R * 5 / 8, shirt = 0, legs = 0;
+				start(VIS_DANCE, 0, 0, rows), memset(win, 0, sizeof win);
+				pose(p, d, k << 10, 2 * dances[d].yaw, 40, R - 5, h);
+				int hip = p[HIP].y >> 4;
+				if (p[KNL].y - p[HIP].y < h * 3 || p[KNR].y - p[HIP].y < h * 3)		// (a knee up: a thigh is where it must be)
+					continue;
+				person(p, R - 5, h), stood++;
+				for (int y = p[NECK].y >> 4; y <= hip + h / 20; y++) {
+					int a[2] = {80, 80}, b[2] = {0, 0};
+					for (int x = 0; x < 80; x++)
+						for (int i = 0; i < 2; i++)
+							if ((px(x, 2 * y) << 4 | px(x, 2 * y + 1)) == hue(i ? C(5, 0) : C(5, 8))) a[i] = x < a[i] ? x : a[i], b[i] = x + 1;
+					CHECK(y <= hip || !b[0], "hips: %d rows, dance %d at %d/64: shirt under the hips", rows, d, k);
+					shirt = b[0] - a[0] > shirt ? b[0] - a[0] : shirt, legs = b[1] - a[1] > legs ? b[1] - a[1] : legs;
+				}
+				CHECK(shirt && legs <= shirt + 2, "hips: %d rows, dance %d at %d/64: the legs start %d pixels wide, the shirt is %d", rows, d, k, legs, shirt);
+			}
+	CHECK(stood > 400, "hips: he stood in %d", stood);
+}
 static void head(void)
 {
 	for (int rows = 128; rows <= 192; rows += 64)
@@ -346,7 +373,7 @@ int main(int c, char **a)
 		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
 	}
 	if (only < 1)
-		scopes(), sliders(), nothing(), turned(), crack(), even(), feet(), head();
+		scopes(), sliders(), nothing(), turned(), crack(), even(), feet(), hips(), head();
 	if (only < 0 || only == VIS_N)
 		alone();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);
