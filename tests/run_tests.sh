@@ -63,7 +63,7 @@ cp "$OUT/ALPHA.CAR" "$OUT/PACMAN.CAR"; cp "$OUT/SHORT.ATR" "$OUT/DISK1.ATR"; cp 
 "$OUT/mkflashfs" "$HERE/sim/flashfs-s.img" "$OUT/ALPHA.CAR" GAMES/ "$OUT/PACMAN.CAR" "$OUT/DISK1.ATR" "$LONG" > /dev/null
 # flashfs-n.img: a NES game in the menu (bus_sim.mjs nestest): GAME.NES and tiny.nes, made-up iNES files (a 16K program
 # and 8K of graphics, the pattern's bytes: no game of anyone's), BAD.NES (ALPHA.CAR's bytes: an Atari cartridge
-# renamed), GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K: a 2600's size alone), GAME.FDS and GAME.NSF (not listed); GAME.GB and GAME.GBC (32K, no
+# renamed), GAME.ROM and GAME.BIN (8K without a header), GAME12.ROM (12K: a 2600's size alone), GAME.FDS (not listed) and GAME.NSF (a tune); GAME.GB and GAME.GBC (32K, no
 # mapper, the header's sum right), GAME.A26 (4K), GAME.SMS (32K), and what the menu refuses: BAD.GB (no such sum), BAD.GBC (for the colour
 # machine alone, $C0), BAD.A26, BAD.SMS (ALPHA.CAR: no 2600 cartridge's size, no multiple of 8K). By their bytes, whatever the name (v0.3.24): NES.BIN
 # (GAME.NES's), GB.ROM (GAME.GB's with the logo's first bytes), SMS.BIN (GAME.SMS's with TMR SEGA at $7FF0)

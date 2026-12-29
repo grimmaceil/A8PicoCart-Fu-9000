@@ -309,7 +309,7 @@ run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-big.img bigcart=30 bcreuse maxms=
 # scan's sample point 53), selects that follow the address, the address
 # valid at 100, 140 and 180 ns; by address 8K and 16K, by data. xip=11:
 # the board's longest flash byte (see above). Every run
-# checks the preflight and the loops at the one clock (250 MHz, 1.10
+# checks the preflight and the loops at the cartridge clock (214.3 MHz, 1.15
 # V, nothing switches it), the launch line, and that both loops run alone: each
 # PC in its own code, interrupts off, core 0 writing GPIO_OUT only, core
 # 1 never reading flash (the build with a buffer: never while core 0
@@ -600,7 +600,7 @@ run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start b
 run "$NEW" ras expect-fail "$NEWMAP" fs=flashfs.img ramprobe=32 b3launch=start koff b3want=on maxms=1400
 echo "### control: the XL/XE (= upstream) loop on a 400/800 bus must fail"
 run "$NEW" ras expect-fail "$NEWMAP" engine=emulate_atr400 fn=emulate_atr400
-echo "### a NES game in the menu (run_tests.sh: flashfs-n.img): .NES listed in either case, .FDS and .NSF not; an Atari cartridge renamed .NES refused with nes_check's message; .ROM and .BIN the Atari loader's list, with "Atari 2600"; GAME.NES and GAME.A26 answered 6"
+echo "### a NES game in the menu (run_tests.sh: flashfs-n.img): .NES listed in either case, .FDS not, .NSF a tune; an Atari cartridge renamed .NES refused with nes_check's message; .ROM and .BIN the Atari loader's list, with "Atari 2600"; GAME.NES and GAME.A26 answered 6"
 run "$NEW" ras expect-pass "$NEWMAP" fs=flashfs-n.img nestest maxms=3000
 run "$NEW" xl expect-pass "$NEWMAP" fs=flashfs-n.img nestest maxms=3000
 # controls: the FDS expected listed; the 2600's board expected another

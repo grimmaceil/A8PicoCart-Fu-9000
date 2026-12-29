@@ -35,7 +35,7 @@
 # Hunt, mapper 66, switches its 8K of graphics twice a frame in its menu from
 # frame 9), once on an 800XL with SELECT; NES_ROM4, an MMC1 game if given
 # (Task D4: Tetris, mapper 1, its serial loads from frame 1, its legal screen
-# at frame 41), once on a PAL 400/800 with START; NES_ROM5, an MMC3 game if given
+# at frame 41), once on a PAL 400/800 with SPACE; NES_ROM5, an MMC3 game if given
 # (Task D5: Super Mario Bros 3, mapper 4, its banks from the reset, its title's
 # curtain and split at frame 41), once on a 400/800 with SELECT; and the Game
 # Boy's and the 2600's sessions (cplayer), on the made-up games of tests/gb/mkgb.py

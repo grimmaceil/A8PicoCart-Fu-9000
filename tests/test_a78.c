@@ -113,7 +113,7 @@ static void steady(void)
 	for (int i = 1; i < 6; i++) { int a = S7.ch[0].n, b = S7.ch[1].n; fld_t *f = &fl[i & 1]; a78_field(f); CHECK(S7.ch[0].n == (a + 524) % 31); CHECK(S7.ch[1].n == (b + 524) % 29);
 		const u8 *s = f->str + 2; for (int k = 0; k < 2; k++, s += 5) CHECK(s[0] == 0xA9 && s[1] >> 4 == 1 && s[2] == 0x8D && s[3] == 1 + 2 * S7.vo[k] && s[4] == 0xD2); }
 }
-/* two lines for the planner alone */
+/* lines for the planner alone */
 static void lines(void)
 {
 	static u32 ce[40]; static u8 out[40], pl[1024]; ev_t ev[64]; u8 *c = (u8 *)ce;
