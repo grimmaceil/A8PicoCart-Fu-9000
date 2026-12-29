@@ -9,7 +9,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Nothing since v0.4.2 is pushed (2026-12-27: `main`, tag and release `v0.4.2`) |
 | The release | **v0.4.2**, firmware commit `55f266f`, `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`) |
-| The test build | **v0.4.2.19**, commit `731ace6`, md5 `f2060bf6e273e2e21df2aff71aa1b799`, on no cart yet; cart 3 has v0.4.2.16, cart 2 v0.4.2.15 (they differ in the savers' pictures alone; every suite passed on v0.4.2.15). What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.4.2.19**, commit `731ace6`, md5 `f2060bf6e273e2e21df2aff71aa1b799`, on cart 2; cart 3 has v0.4.2.16 (they differ in the savers' pictures alone; every suite passed on v0.4.2.15). What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-29, the PDF made from them. They describe the test build; what the release hasn't got is said once, on the manual's list and in the README |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -36,7 +36,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 Saved up while they are away; ask them together when they are at the PC.
 
-1. May v0.4.2.19 go on both carts?
+1. v0.4.2.19 on cart 3 too: the user said yes on 2026-12-29 ("flash"), when it is plugged in.
 2. **The next release:** is v0.4.2.19 good enough, what is it called, and may it be pushed?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
@@ -138,7 +138,7 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 | Cart | State |
 |---|---|
 | **3** (volume 562177BD) | **v0.4.2.16** since 2026-12-29 14:28, 404 files, about 2 MB free (its files: `cart3-2026-12-29-v04216` in `cart-files`). `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
-| **2** (volume 56217749) | **v0.4.2.15** since 2026-12-29 13:53, 1.3 MB free. `\7800` 25 games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: `\SMS`, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
+| **2** (volume 56217749) | **v0.4.2.19** since 2026-12-29 14:52, 1.3 MB free. `\7800` 25 games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: `\SMS`, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
 A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOLUME -Backup FOLDER` (it copies the files first), then eject.

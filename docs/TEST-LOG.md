@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.19: the cartoon's hips
 
-**Not flashed yet.** Commit `731ace6`, md5 `f2060bf6e273e2e21df2aff71aa1b799`; v0.4.2.17 and .18 are in it. The user on v0.4.2.16: his "legs get wider than his blue torso and looks like a big butt"; "it does accent the butt moves so be careful"; "maybe raise the
+**On cart 2 since 2026-12-29 14:52** (v0.4.2.15 before), 369 files before and after, none different. Commit `731ace6`, md5 `f2060bf6e273e2e21df2aff71aa1b799`; v0.4.2.17 and .18 are in it. The user on v0.4.2.16: his "legs get wider than his blue torso and looks like a big butt"; "it does accent the butt moves so be careful"; "maybe raise the
 shirt". The legs start a third of the way out to the hip joints, the trousers are as wide as the shirt, and its hem is over the hips, whose moves show. `test_vis`: `hips`, failing before. The picture tests, the engine's
 identity, stack and RAM checks pass.
 
