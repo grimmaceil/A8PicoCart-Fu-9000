@@ -30,5 +30,4 @@ extern u8 bios[0x800];
 void a52_bank(u8 *d, u32 at);	/* 4K of the banks' 32K, from at on */
 void a52_init(void);
 void a52_field(fld_t *f);
-extern u8 fixed[64];		/* $BFC0-$BFFF */
 #endif

@@ -308,8 +308,12 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_cvideo.c" "$FW/cvideo
 "$OUT/test_cvideo"
 # the Atari 5200's session with a made-up game: the sizes, the field's stream, the buttons, ESC (the core's dense style: two warnings off)
 gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a5200" -I"$FW" "$HERE/test_a52.c" \
-	"$FW/a5200/a52.c" "$FW/a5200/a52_open.c" "$FW/a5200/a52_tab.c" "$FW/remember.c" "$FW/vpad.c" -o "$OUT/test_a52"
+	"$FW/a5200/a52.c" "$FW/a5200/a52_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" -o "$OUT/test_a52"
 "$OUT/test_a52"
+# the 7800's the same way: boards and headers, a sprite in the window, two buttons, the pause, a late core 0
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a7800" -I"$FW/a5200" -I"$FW" "$HERE/test_a78.c" "$FW/a7800/a78.c" "$FW/a7800/a78_pic.c" \
+	"$FW/a7800/a78_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" -o "$OUT/test_a78"
+"$OUT/test_a78"
 python3 "$HERE/test_cplayer.py"
 core() {
 	local log="$OUT/core.${1//[^a-z]/_}.log"

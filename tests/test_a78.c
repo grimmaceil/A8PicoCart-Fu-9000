@@ -1,0 +1,89 @@
+/* The Atari 7800's session (a7800/a78_open.c, a78.c, a78_pic.c) on the PC, with a made-up game (own code, below): the sizes and boards taken and refused, the header, a
+   bank; MARIA's sprite in the field's window at its place, its colour and the background's in the stream; two sticks with two buttons, RESET, SELECT, PAUSE,
+   S; P: one silent field for as long as the pause lasts; a late core 0 leaves a picture out, not the game; ESC's way out.
+   Core 1 is played by core1(), called where core 0 would wait. Against Pi7800 with real games, and in Altirra: the maintainer's, not in the repository */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "a78.h"
+#include "a5200.h"
+#include "vpad.h"
+#include "../a5player.h"
+#include "pico/stdlib.h"
+#include "hardware/sync.h"
+const char *a78_open(const uint16_t *l, uintptr_t b, uint32_t size); void a78_main(void);
+volatile u8 vid_quit_req; u8 __a78_end[4096]; extern u8 __a52_start[4096] __attribute__((alias("__a78_end")));
+static u8 file[600000]; static u16 list[1200]; static int n, bad, slow; static u32 us;
+#define CHECK(x) ((x) ? 0 : (bad++, printf("FAIL line %d: %s\n", __LINE__, #x)))
+uint32_t time_us_32(void) { return us; }
+
+/* $FF00: SEI, CLD, the stack; palette 1's colour 2 $3A, the list of lists at $FE00, the DMA on; then a frame: past the display, its number to $1900, the inputs to
+   $1901-$1908 (SWCHA, SWCHB, INPT0-5), the background $46, or what $C000 has with the left button down, or $2C with the right one; till the display again */
+static const u8 game[] = { 0x78, 0xD8, 0xA2,0xFF, 0x9A, 0xA9,0x3A, 0x85,0x26, 0xA9,0xFE, 0x85,0x2C, 0xA9,0x00, 0x85,0x30, 0xA9,0x40, 0x85,0x3C,
+	/* $FF15 */ 0x24,0x28, 0x10,0xFC, 0xEE,0x00,0x19, 0xAD,0x80,0x02, 0x8D,0x01,0x19, 0xAD,0x82,0x02, 0x8D,0x02,0x19, 0xA2,0x05, 0xB5,0x08, 0x9D,0x03,0x19, 0xCA, 0x10,0xF8,
+	0xA9,0x46, 0x24,0x09, 0x10,0x03, 0xAD,0x00,0xC0, 0x24,0x08, 0x10,0x02, 0xA9,0x2C, 0x85,0x20, 0x24,0x28, 0x30,0xFC, 0x4C,0x15,0xFF };
+static void made(int size, int type)
+{
+	memset(file, 0, sizeof file); u8 *e = file + 128 + size; memcpy(file + 1, "ATARI7800", 9); file[53] = type >> 8; file[54] = type;
+	memcpy(e - 0x100, game, sizeof game); e[-0x100 + 0xF9] = 0xF7; e[-3] = 0xFF; e[-4] = 0; e[-0x4000] = 0x1A;	/* RESET $FF00; $C000 */
+	if (type == 0x100) memcpy(e - 0x2100, e - 0x100, 0x100);		/* (Activision's last 16K come in halves changed over: $E000 is the first) */
+	/* $FE00: zones of 16 lines: three empty ones (the list at $FE80), one with the sprite (its list at $FE90), empty ones; the sprite: palette 1, 2 bytes at $D000, at 40; its first row: colour 2 all over */
+	u8 *z = e - 0x200; for (int i = 0; i < 16; i++) z[i * 3] = 15, z[i * 3 + 1] = 0xFE, z[i * 3 + 2] = i == 3 ? 0x90 : 0x80;
+	static const u8 dl[] = { 0x00, 0x3E, 0xD0, 40, 0, 0 }; memcpy(z + 0x90, dl, 6); for (int i = 0; i < 16; i++) if (0xD000 + i * 256 < 0xFE00) memset(e - 0x3000 + i * 256, 0xAA, 2);
+}
+static int store(const fld_t *f, int a, u8 v)		/* LDA #v, STA a in the field */
+{
+	for (int p = 0; p < NPIECE; p++) for (int i = 0; i < 188; i++) { const u8 *s = f->str + p * 256 + i; if (s[0] == 0xA9 && s[1] == v && s[2] == 0x8D && s[3] == (a & 255) && s[4] == a >> 8) return 1; }
+	return 0;
+}
+static int loud(const fld_t *f) { int k = 0; for (int i = 0; i < 4; i++) for (int v = 1; v < 16; v++) k |= store(f, 0xD201 + 2 * i, 0x10 | v); return k; }
+static void key(u8 code, u8 sk) { a52_raw[RAW_KBCODE] = code; a52_raw[RAW_SKSTAT] = sk; }
+#define RAM(a) ram7[(a) - 0x1800]
+#define IN(a, b, c, d, e, f, g, h) CHECK(!memcmp(&RAM(0x1901), ((const u8 []){ a, b, c, d, e, f, g, h }), 8))
+void core1(void)
+{
+	static fld_t *was; static u8 frame; fld_t *f = a52_f = a52_f->next; int same = f->next == f && f == was; was = f; us += 16688 + slow; a52_raw[RAW_POT0 + 3] = 228;
+	if (!n) a52_raw[10] = 1;		/* A5_GO */
+	if (n == 5) {
+		/* the zone of the sprite: MARIA's lines 48-63, its last row first; the row it has nothing in ends it. 40 bytes a line from $8800 on, no break before line 51 */
+		const u8 *l = f->win + 0x800 + 49 * 40; for (int i = 0; i < 40; i++) CHECK(!l[i] == !(i == 10 || i == 11)); CHECK(l[10] == l[11] && (l[10] == 0x55 || l[10] == 0xAA || l[10] == 0xFF));
+		CHECK(store(f, 0xD01A, 0x46)); CHECK(store(f, 0xD015 + l[10] / 0x55, 0x3A)); CHECK(f->win[0x1FFC] == 1);
+		IN(0xFF, 0xFF, 0, 0, 0, 0, 0x80, 0x80);
+		a52_raw[RAW_PORTA] = 0xD7; a52_raw[RAW_TRIG0] = 0; a52_raw[RAW_CONSOL] = 6; }		/* stick 1 right, stick 2 down; fire; START */
+	if (n == 9) { IN(0x7D, 0xFE, 0, 0x80, 0, 0, 0, 0x80); CHECK(store(f, 0xD01A, 0x1A)); a52_raw[RAW_PORTA] = 0xEF; a52_raw[RAW_TRIG0] = 1; a52_raw[RAW_TRIG1] = 0; a52_raw[RAW_CONSOL] = 1; key(0, 0xF7); }	/* 2 up is 1's; SHIFT; SELECT, OPTION */
+	if (n == 13) { IN(0xFF ^ 1, 0xF5, 0x80, 0, 0, 0x80, 0, 0); CHECK(store(f, 0xD01A, 0x2C)); a52_raw[RAW_PORTA] = 0xFF; a52_raw[RAW_TRIG1] = 1; a52_raw[RAW_CONSOL] = 7; key(0x21, 0xFB); }		/* SPACE: 2's second */
+	if (n == 17) { IN(0xFF, 0xFF, 0, 0, 0x80, 0, 0x80, 0); key(0x3E, 0xFB); }		/* S: the ports changed over */
+	if (n == 19) key(0x3E, 0xFF), a52_raw[RAW_TRIG1] = 0;
+	if (n == 23) { IN(0xFF, 0xFF, 0, 0x80, 0, 0, 0, 0x80); a52_raw[RAW_TRIG1] = 1; }
+	/* a voice of the TIA's: AUDC0 4, AUDF0 4, AUDV0 12, as a game would have written them. P at 30, up at 33, again at 40 */
+	if (n == 24) S7.ch[0].c = 4, S7.ch[0].f = 4, S7.ch[0].v = 12;
+	if (n == 28) CHECK(loud(f)), CHECK(!same);
+	if (n == 30) key(0x0A, 0xFB);
+	if (n == 33) frame = RAM(0x1900), key(0x0A, 0xFF);
+	if (n >= 34 && n <= 40) { CHECK(same); CHECK(!loud(f)); CHECK(store(f, 0xD01A, 0x46)); CHECK(RAM(0x1900) == frame); }
+	if (n == 40) key(0x0A, 0xFB);
+	if (n == 43) CHECK(loud(f)), key(0x0A, 0xFF);
+	/* a field takes core 0 a field's time too much: two of the game's frames a picture; in time again: one */
+	if (n == 50) slow = 16688;
+	if (n == 56) frame = RAM(0x1900);
+	if (n == 60) CHECK((u8)(RAM(0x1900) - frame) == 8), slow = 0;
+	if (n == 64) frame = RAM(0x1900);
+	if (n == 68) CHECK((u8)(RAM(0x1900) - frame) == 4), key(0x1C, 0xFB);
+	if (n > 68 && f->str[0] == 0x4C && f->str[1] == (A5_GONE & 255) && f->str[2] == A5_GONE >> 8) vid_quit_req = 1;
+	if (++n > 74) { puts("FAIL: ESC doesn't end it"); exit(1); }
+}
+static const char *open_(int size, int type) { made(size, type); return a78_open(list, (uintptr_t)file, size + 128); }
+int main(void)
+{
+	for (int i = 0; i < 1200; i++) list[i] = i;
+	static const int ok[][2] = { {0x4000, 0}, {0x8000, 0}, {0xC000, 0}, {0x8000, 1}, {0x20000, 2}, {0x20000, 6}, {0x24000, 10}, {0x20000, 0x100}, {0x10000, 0x200}, {0x80000, 2} };
+	for (int i = 0; i < 10; i++) { CHECK(!open_(ok[i][0], ok[i][1])); CHECK(S7.pc == 0xFF00); CHECK(S7.type == ok[i][1]); CHECK(S7.nl == 262); }
+	CHECK(open_(0x4100, 0)); made(0x4000, 0); CHECK(a78_open(list, (uintptr_t)file, 128)); CHECK(open_(0x84000, 2)); CHECK(open_(0x20000, 0x1002)); CHECK(open_(0x20000, 0x2002)); CHECK(open_(0x20000, 0x22));
+	CHECK(!open_(0x20000, 0) && S7.type == 2); CHECK(!open_(0x24000, 0) && S7.type == 10);		/* a header that says nothing of the banks */
+	CHECK(!open_(0x4000, 2) && !S7.type);
+	made(0x8000, 0); file[57] = 1; CHECK(!a78_open(list, (uintptr_t)file, 0x8080) && S7.nl == 312);
+	made(0x8000, 0); memmove(file, file + 128, 0x8000); memset(&S7, 0, sizeof S7);	/* (the cart clears its arena itself) */
+	CHECK(!a78_open(list, (uintptr_t)file, 0x8000)); CHECK(!S7.hdr && S7.pc == 0xFF00);		/* no header */
+	CHECK(!open_(0x8000, 0)); a78_main(); CHECK(vid_quit_req && n > 68);
+	printf("test_a78: %s\n", bad ? "FAIL" : "PASS"); return bad != 0;
+}

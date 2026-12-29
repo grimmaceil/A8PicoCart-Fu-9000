@@ -2,7 +2,7 @@
 #include "a52.h"
 #include <string.h>
 #define NOINL	__attribute__((noinline))
-a52_t S; u8 mem[0xC000], bios[0x800], fixed[64];
+a52_t S; u8 mem[0xC000], bios[0x800];
 static lmap_t ident;	/* the lines without a display: every cycle is the CPU's */
 static void go(int lim);
 #include "cpu52.h"
@@ -301,6 +301,5 @@ void a52_init(void)
 	for (int i = 0; i < 128; i++) ident.c[i] = i; ident.a4 = 4; ident.a6 = 6; ident.a12 = 12; ident.a106 = 106; ident.a107 = 107; ident.a114 = 114;
 	for (int b = 0; b < 256; b++) { int a = 0, c = 0, d = 0, h = 0, t = 0; for (int i = 0; i < 4; i++) { int q = b >> (6 - 2 * i) & 3; a = a << 1 | (q == 1); c = c << 1 | (q == 2); d = d << 1 | (q == 3); h = h << 1 | (q != 0); }
 		for (int i = 0; i < 8; i++) if (b >> i & 1) t |= 3 << (2 * i); e01[b] = a; e10[b] = c; e11[b] = d; hr4[b] = h; x2[b] = t; }
-	memset(fixed, 0xC9, 44); fixed[43] = 0xC5; fixed[44] = 0xEA; fixed[45] = 0x60; { static const u8 sy[11] = { 0xAD,0x0B,0xD4, 0xD0,0xFB, 0x8D,0x0A,0xD4, 0x4C,0,0xBE }; memcpy(fixed + 46, sy, 11); }	/* the slide: n bytes before RTS last n + 1 cycles */
 	S.rv[0] = S.rv[1] = S.rv[2] = -1; S.sx = 100; S.last_[63] = 3; S.all = 1;
 }

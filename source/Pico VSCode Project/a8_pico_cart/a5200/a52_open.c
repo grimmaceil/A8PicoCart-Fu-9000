@@ -1,21 +1,16 @@
 /* a52_open.c - a 5200 game's session, core 0's side (a5200.h): the file into the 5200's memory, its BIOS, power-on, the controllers, and the fields,
    two in turn: one shown, one made. All variables of a5200/ lie in the arena (memmap_custom.ld's .a52_ram), dead outside a session. */
 #include <string.h>
-#include "pico/stdlib.h"
-#include "hardware/sync.h"
 #include "ff.h"
 #include "remember.h"
 #include "vpad.h"
 #include "a52.h"
 #include "a52_bios.h"
-#include "../a5player.h"
 
-extern volatile uint8_t vid_quit_req;	/* atari_cart.c's: the 6502 is back in its RAM, the menu next */
+extern volatile uint8_t vid_quit_req;
 extern u8 __a52_start[], __a52_end[];
-static fld_t fl[2];
-fld_t *volatile a52_f; volatile u8 a52_raw[16];
 static u16 list[(40960 + 16) / 512 + 1]; static uintptr_t base; static u32 bank0;
-static vpad_t pad[2]; static int key0; static u8 kd, flip, top0, posn, pdl; static int px, py;
+static int key0; static u8 flip, top0, posn, pdl; static int px, py;
 
 static void rd(u8 *d, u32 at, u32 n)	/* the file's bytes, straight from flash */
 {
@@ -70,27 +65,12 @@ const char *a52_open(const uint16_t *l, uintptr_t b, uint32_t size)
 	S.irqst = S.kbcode = 0xFF; S.skstat = 0xEF; S.nmist = 0x1F; S.consol = S.conmask = 15;
 	memset(S.trig, 1, 4); memset(S.tlatch, 1, 4); memset(S.pot, 114, 8); px = py = 114; key0 = -1;
 
-	static const u8 stub[8] = { 0xAD,0x0B,0xD4, 0xF0,0xFB, 0x4C,0xEE,0xBF };	/* no field yet: past line 0, then its wait again */
-	fixed[58] = fixed[62] = A5_START & 255; fixed[59] = fixed[63] = A5_START >> 8; fixed[60] = 0; fixed[61] = 4;	/* the header: a cartridge, started; both vectors */
-	for (int i = 0; i < 2; i++) { fld_t *f = &fl[i];
-		f->next = f; f->win[0x1FFC] = 0xFF;		/* $9FFC not 0 (a52_field()'s end) before the field's first making too */
-		for (int j = 0; j < 32; j++) f->pg[j] = f->win + 0x2000 + j * 256;	/* (win, code, str lie in a row) */
-		memcpy(f->code, a5player_bin, 512); memcpy(f->str, stub, 8);
-		for (int j = 1; j < NPIECE; j += 2) memcpy(f->str + j * 256 + 192, fixed, 64); }
-	a52_f = fl; vid_quit_req = 0;
-	for (int i = 0; i < RAW_REGS; i++) a52_raw[i] = i < RAW_POT0 ? 0xFF : 228;
+	fields_open(); vid_quit_req = 0;
 	return 0;
 }
 
-/* a key newly down (0xFF: none), and what every console's keys do at once: S changes the two ports over, P is the pause's */
-static int key(void)
-{
-	int q = a52_raw[RAW_SKSTAT] & 4 ? 0xFF : a52_raw[RAW_KBCODE] & 0x3F, k = q != kd ? q : 0xFF;
-	kd = q;
-	if (k == 0x3E) vpad_set(k, pad), pdl = 0;		/* (the other port may have a stick) */
-	if (k == 0x0A) S.mute ^= 1;
-	return k;
-}
+#define PORTS	pdl = 0		/* (S: the other port may have a stick) */
+#include "session52.h"
 
 /* The Atari's controllers as the 5200's, once a field; 1: ESC. A stick is one of three places of a pot (6, 114, 220); six games take the pots as a
    place to go to: there a paddle goes straight through and a stick walks. The keypad and the top button are those of the controller the game has selected (CONSOL's bits 0-1,
@@ -130,28 +110,4 @@ static int inputs(void)
 	return 0;
 }
 
-/* until the menu has the 6502 again. A field is made while core 1 shows the other, and handed over by the other's next; core 1's take of it (a52_f)
-   frees that one. Late: the old field is shown again, whole. That is the pause too (P, as in every console: a quarter of the games
-   do nothing on the controller's PAUSE, SELECT here): one more field, with every register and no volume, stays until P or ESC. It must be one that reads
-   the Atari's inputs, or the P would never be seen (a game's own writes may take those lines: then the next); the last of them, POT3, ends a field */
-void a52_main(void)
-{
-	for (u32 n = 1; ; n++) {
-		fld_t *f = &fl[n & 1]; int end = 0;
-		while (a52_f == f && !vid_quit_req) __wfe();
-		if (S.mute) { S.all = 1;						/* (the game's volumes again, if it goes on) */
-			while (S.mute && S.chore == NCHORE && !end && !vid_quit_req) {
-				a52_raw[RAW_POT0 + 3] = 0xFF; while (a52_raw[RAW_POT0 + 3] == 0xFF && !vid_quit_req) __wfe();
-				end = key() == 0x1C; } }
-		if (vid_quit_req) return;
-		if (a52_raw[10]) {				/* A5_GO: the player is at go, so the RAM under the window is filled (a5player.asm, fill). Nothing writes that RAM while the cartridge is on,
-			and it stays on from here to the session's end: start's JMP fill, the 3 bytes before go, becomes JMP go in both fields. A RESET then finds the cartridge on the bus
-			all through (a second RESET in a fill's 110 ms left it off for good: Memo Pad until the cart's button), and its picture is back 110 ms sooner */
-			a52_raw[10] = 0; S.all = 1;
-			for (int i = 0; i < 2; i++) fl[i].code[A5_GO - A5_START - 2] = A5_GO & 255, fl[i].code[A5_GO - A5_START - 1] = A5_GO >> 8; }
-		end |= inputs(); S.all |= S.mute;
-		f->next = f; a52_field(f);
-		if (end) f->str[0] = 0x4C, f->str[1] = A5_GONE & 255, f->str[2] = A5_GONE >> 8;
-		__dmb(); fl[~n & 1].next = f;
-	}
-}
+void a52_main(void) { session(a52_field); }

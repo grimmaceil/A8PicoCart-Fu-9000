@@ -35,6 +35,7 @@ extern a78_t S7;
 extern u8 ram7[0x1000], cram7[0x4000];	/* $1800-$27FF; the cartridge's at $4000 */
 void a78_init(const u16 *list, uintptr_t base, u32 size);	/* power-on; S7's type, hdr and nl are set: the board, the first banks, the 6502 at its RESET */
 void a78_field(fld_t *f);
+void a78_skip(void);
 
 /* a78_pic.c: a line of MARIA's 160 cells (palette * 4 + colour, a byte each, 40 words) as the Atari shows it, col[] each cell's colour. out: 40 bytes of
    ANTIC mode pic_ir; pl[0, 256, 512, 768]: the players' bytes. ev: the writes it takes, from the free cycle t0 on; how many */

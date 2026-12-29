@@ -74,7 +74,7 @@ SECTIONS
          * FLASH ... we will include any thing excluded here in .data below by default
          * (A8PicoCart: the game cores' files are left out here, in .rodata and in .data: .ov_gb, .ov_vcs and .ov_sms take them) */
         *(.init)
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj) .text*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .text*)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)
@@ -94,7 +94,7 @@ SECTIONS
     } > FLASH
 
     .rodata : {
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj) .rodata*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .rodata*)
         . = ALIGN(4);
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.flashdata*)))
         . = ALIGN(4);
@@ -171,9 +171,9 @@ SECTIONS
         *(.ram_deferred*)	/* A8PicoCart: what no set above took (bigcart.c's bc_ssi, bc_leave, bc8_preflight): resident */
 
         /* remaining .text and .rodata; i.e. stuff we exclude above because we want it in RAM */
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj) .text*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .text*)
         . = ALIGN(4);
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj) .rodata*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .rodata*)
         . = ALIGN(4);
 
         *(.data*)
@@ -265,8 +265,12 @@ SECTIONS
 
     /* A8PicoCart: a 5200 session's (a5200/): both fields, the machine's memory and state, from the arena's start on, below the menu's work area
        (the open's errorBuf, FatFs's fno). a52_open clears them */
-    .a52_ram cart_ram (NOLOAD) : { __a52_start = .; *a5200/*.obj(.bss* COMMON) . = ALIGN(4); __a52_end = .; }
+    .f52_ram cart_ram (NOLOAD) : { __a52_start = .; *a5200/fields52.c.obj(.bss* COMMON) . = ALIGN(4); __f52_end = .; }
+    .a52_ram __f52_end (NOLOAD) : { *a5200/*.obj(.bss* COMMON) . = ALIGN(4); __a52_end = .; }
     ASSERT(__a52_end <= __arena_end - 3664, "a 5200 session runs into the menu's work area")
+    /* a 7800 session's (a7800/): the same fields, its own variables behind them; a78_open keeps the file's sector list (2,050 bytes) behind those while it clears them */
+    .a78_ram __f52_end (NOLOAD) : { *a7800/*.obj(.bss* COMMON) . = ALIGN(4); __a78_end = .; }
+    ASSERT(__a78_end + 2052 <= __arena_end - 3664, "a 7800 session runs into the menu's work area")
 
     /* Start and end symbols must be word-aligned */
     .scratch_x : {
@@ -311,6 +315,7 @@ SECTIONS
         /* the line, sound and clock of HIP's picture (nes_video.h's NES_RAM), the NES's and the Master System's: a slot of its own in front of the
            machines', since sets of one slot may not call each other */
         .ov_hip { __slot_ov_hip = .; *(.nes_ram.nes_line*) *(.nes_ram.nes_pack*) *(.nes_ram.nes_sound) *(.nes_ram.nes_level) . = ALIGN(4); }
+        .ov_c52 { __slot_ov_c52 = .; *(.a52_run) . = ALIGN(4); }	/* core 1's loop for the 5200's and the 7800's fields: with either one's set, which has no HIP */
     } > RAM AT > FLASH
     OVERLAY : NOCROSSREFS {
         /* the rest of the NES's picture, sound and line set (Task C1; nes_video.h's NES_RAM: input sections .nes_ram.<f>, a name
@@ -329,10 +334,11 @@ SECTIONS
         .ov_spc { __slot_ov_spc = .; *spc/spc.c.obj(.text* .rodata*) . = ALIGN(4); }
         .ov_mp3 { __slot_ov_mp3 = .; *mp3/mp3.c.obj(.text* .rodata*) . = ALIGN(4); }
         .ov_gbs { __slot_ov_gbs = .; *gbs/gbs.c.obj(.text* .rodata*) . = ALIGN(4); }
-        .ov_a52 { __slot_ov_a52 = .; *(.a52_run) *a5200/a52.c.obj(.text* .rodata*) . = ALIGN(4); }	/* (core 1's loop with it; its tables, a52_tab.c, stay in flash) */
+        .ov_a52 { __slot_ov_a52 = .; *a5200/a52.c.obj(.text* .rodata*) . = ALIGN(4); }	/* (its tables, a52_tab.c, stay in flash) */
+        .ov_a78 { __slot_ov_a78 = .; *a7800/a78.c.obj(.text* .rodata*) *a7800/a78_pic.c.obj(.text* .rodata*) . = ALIGN(4); }
     } > RAM AT > FLASH
     /* (. after an overlay is its largest set's end, whichever that is) */
-    ASSERT(. <= ORIGIN(RAM) + LENGTH(RAM), "a game's RAM code (.ov_hip, then .ov_nes, .ov_gb, .ov_vcs, .ov_sms, .ov_trk, .ov_mos, .ov_gbs, .ov_vgm, .ov_ay, .ov_spc, .ov_mp3 or .ov_a52) runs past RAM into SCRATCH_X: core 1's and core 0's stacks")
+    ASSERT(. <= ORIGIN(RAM) + LENGTH(RAM), "a game's RAM code (.ov_hip, then .ov_nes, .ov_gb, .ov_vcs, .ov_sms, .ov_trk, .ov_mos, .ov_gbs, .ov_vgm, .ov_ay, .ov_spc, .ov_mp3, .ov_a52 or .ov_a78) runs past RAM into SCRATCH_X: core 1's and core 0's stacks")
 
     /* .stack*_dummy section doesn't contains any symbols. It is only
      * used for linker to calculate size of stack sections, and assign

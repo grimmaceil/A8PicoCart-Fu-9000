@@ -56,6 +56,9 @@ static void NOINL run(int lim, int wl)
 #endif
 #define NEXT	do { if (x >= S.lim) goto out; EDGE u32 i_ = *p++; x += cyc[i_]; goto *op[i_]; } while (0)
 	NEXT;
+#ifdef CPU_MEM
+edge:	JUMP(PC()); { u32 i_ = *p++; x += cyc[i_]; goto *op[i_]; }
+#endif
 #define ZP		ad = *p++
 #define ZPX		ad = (*p++ + xr) & 255
 #define ZPY		ad = (*p++ + y) & 255

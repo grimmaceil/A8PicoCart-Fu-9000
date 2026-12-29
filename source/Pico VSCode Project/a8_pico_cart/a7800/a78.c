@@ -40,18 +40,21 @@ static void NOINL view(void)		/* the 128 bytes the program is in. An instruction
 	if (o >= 126) { for (o = 0; o < 3; o++) bb[o] = fb((a + o) & 0xFFFF); S.b = bb - a; S.vs = 0; }
 }
 
-/* ---- the 6502 ---- */
+/* ---- the 6502 ---- its accesses are calls: written out at every opcode they were 15K more, for 0.4 ms a field */
 #define CPU_MEM
+static u32 io_rd(u32 a); static void io_wr(u32 a, u32 v);
+static u32 NOINL rdm(u32 a, int x) { const u8 *r = rp[a >> 7]; if (r) return r[a]; S.x = x; return io_rd(a); }
+static int NOINL wrm(u32 a, u32 v, int x) { if (a - 0x1800 < 0x1000) { ram7[a - 0x1800] = v; return x; } S.x = x; io_wr(a, v); return S.x; }
 #define JUMP(t)	do { S.pc = (t) & 0xFFFF; view(); b = S.b; p = b + S.pc; } while (0)
-#define ZR(a)	((a) >= 0x40 ? mem[a] : (S.x = x, io_rd(a)))
-#define ZW(a, v)	do { if ((a) >= 0x40) mem[a] = (v); else { S.x = x; io_wr(a, v); x = S.x; } } while (0)
-#define EDGE	if ((u32)(p - S.vs) >= 126) { JUMP(PC()); }
+#define ZR(a)	((a) >= 0x40 ? mem[a] : rdm(a, x))
+#define ZW(a, v)	do { if ((a) >= 0x40) mem[a] = (v); else x = wrm(a, v, x); } while (0)
+#define EDGE	if ((u32)(p - S.vs) >= 126) goto edge;
 #define OLDW(ad, d)
 #define TAKEN	{ const u8 *q = p + 1; p = q + (s8)*p; x++; if (((p - b) ^ (q - b)) & ~255) x++; } NEXT;
 #define VEC(v)	(fb(v) | fb((v) + 1) << 8)
 #define IRQCHK()
-#define RD(a)	({ u32 a_ = (a); const u8 *r_ = rp[a_ >> 7]; r_ ? r_[a_] : (S.x = x, io_rd(a_)); })
-#define WR(a, v)	do { u32 a_ = (a); if (a_ - 0x1800 < 0x1000) ram7[a_ - 0x1800] = (v); else { S.x = x; io_wr(a_, (v)); x = S.x; } } while (0)
+#define RD(a)	rdm(a, x)
+#define WR(a, v)	x = wrm(a, v, x)
 #include "../a5200/cpu52.h"
 
 #define NOW()	((S.t0 >> 2) + ((S.t0 & 3) + S.x * 4 >> 2))		/* the clock, in cycles */
@@ -92,8 +95,11 @@ static void NOINL entry(void)		/* the zone S.dll is at. Its DLI comes now: with 
 static inline int holey(u32 a) { return a & 0x8000 && ((S.hole & 0x40 && a & 0x1000) || (S.hole & 0x20 && a & 0x800)); }
 #define PUT(at, m, v)	do { u32 h_ = (at), w_ = h_ >> 2, s_ = (h_ & 3) * 8; cells[w_] = (cells[w_] & ~((m) << s_)) | (v) << s_; if (s_) { s_ = 32 - s_; w_ = (w_ + 1) & 63; cells[w_] = (cells[w_] & ~((m) >> s_)) | (v) >> s_; } } while (0)
 /* the same where nothing wraps: t the word, s the shift in it. d's cells that aren't 0 */
-#define PUT4(t, s, d, pal)	do { u32 d_ = (d), m_ = (d_ | d_ >> 1) & 0x01010101; m_ = (m_ << 8) - m_; d_ = (d_ | (pal)) & m_; if (!(s)) (t)[0] = ((t)[0] & ~m_) | d_; \
-	else { (t)[0] = ((t)[0] & ~(m_ << (s))) | d_ << (s); (t)[1] = ((t)[1] & ~(m_ >> (32 - (s)))) | d_ >> (32 - (s)); } } while (0)
+#define MASK4(d, pal)	u32 d_ = (d), m_ = (d_ | d_ >> 1) & 0x01010101; m_ = (m_ << 8) - m_; d_ = (d_ | (pal)) & m_
+#define PUT0(t, d, pal)	do { MASK4(d, pal); (t)[0] = ((t)[0] & ~m_) | d_; } while (0)
+#define PUT4(t, s, d, pal)	do { MASK4(d, pal); (t)[0] = ((t)[0] & ~(m_ << (s))) | d_ << (s); (t)[1] = ((t)[1] & ~(m_ >> (32 - (s)))) | d_ >> (32 - (s)); } while (0)
+#pragma GCC push_options
+#pragma GCC optimize("O2")		/* (the file is built for size: the 6502 is 9K more at -O2, and no faster to speak of) */
 /* a line's list: what it costs in MARIA's clocks (the Software Guide's appendix 3), and, if it is to be seen, its cells */
 static int NOINL list(int draw)
 {
@@ -114,7 +120,7 @@ static int NOINL list(int draw)
 			for (; w; w--, a++) { u32 at = g | fb(a & 0xFFFF);
 				for (int i = 0; i < (k ? 2 : 1); i++, at++) { u32 d = fb(at & 0xFFFF);
 					if (S.wmode) { d = (d & 0x0C) | d >> 6 | (d & 3) << 10 | (d & 0x30) << 4; u32 m = d | d >> 1; m = ((m | m >> 2) & 0x101) * 255; d = (d | pal) & m; m |= full & 0xFFFF; PUT(h, m, d); h = (h + 2) & 255; }
-					else if (!full && h < 249) { if (d) PUT4(cells + (h >> 2), (h & 3) * 8, sp4[d], pal); h += 4; }
+					else if (!full && h < 249) { if (d) { u32 *t = cells + (h >> 2); int s = (h & 3) * 8; if (s) PUT4(t, s, sp4[d], pal); else PUT0(t, sp4[d], pal); } h += 4; }
 					else { d = sp4[d]; u32 m = ((d | d >> 1) & 0x01010101) * 255; d = (d | pal) & m; m |= full; PUT(h, m, d); h = (h + 4) & 255; } } }
 			continue;
 		}
@@ -129,13 +135,14 @@ static int NOINL list(int draw)
 				for (; c; c--, t += 2) { u32 d = *q++; if (d & 0xCC) t[0] = (d & 12) | d >> 6 | l; if (d & 0x33) t[1] = (d & 3) << 2 | (d >> 4 & 3) | l; } }
 			else if (S.wmode) for (; c; c--, h = (h + 2) & 255) { u32 d = *q++; if (!(d | full)) continue; d = (d & 0x0C) | d >> 6 | (d & 3) << 10 | (d & 0x30) << 4; u32 m = d | d >> 1; m = ((m | m >> 2) & 0x101) * 255; d = (d | pal) & m; m |= full & 0xFFFF; PUT(h, m, d); }
 			else if (!full && h + 4 * c < 253) { u32 *t = cells + (h >> 2); int s = (h & 3) * 8; h += 4 * c;		/* (most of what is drawn) */
-				if (!s) { for (; c; c--, t++) { u32 d = *q++; if (d) PUT4(t, 0, sp4[d], pal); } }
+				if (!s) { for (; c; c--, t++) { u32 d = *q++; if (d) PUT0(t, sp4[d], pal); } }
 				else for (; c; c--, t++) { u32 d = *q++; if (d) PUT4(t, s, sp4[d], pal); } }
 			else for (; c; c--, h = (h + 4) & 255) { u32 d = *q++; if (!(d | full)) continue; d = sp4[d]; u32 m = ((d | d >> 1) & 0x01010101) * 255; d = (d | pal) & m; m |= full; PUT(h, m, d); }
 		}
 	}
 	return cost;
 }
+#pragma GCC pop_options
 /* a line of the display; more: another one comes after it. The clocks its DMA takes from the 6502 */
 static int maria(int draw, int more)
 {
@@ -267,3 +274,5 @@ void a78_init(const u16 *l, uintptr_t b, u32 size)
 	for (int i = 0; i < 16; i++) S.in[i] = i >= 8 && i < 12 ? 0 : 0x80;
 	S.sl = 9; S.swcha = S.swchb = 255; S.s = 0xFD; S.p = P_I; S.nz = 1; S.pc = VEC(0xFFFC); for (int i = 0; i < 2; i++) S.ch[i].p4 = 15, S.ch[i].p5 = 31, S.ch[i].p9 = 511;
 }
+/* a frame of the machine's with no picture made of it: core 0 is late (a78_open.c) */
+void a78_skip(void) { for (int i = S.nl; i; i--) mline(0); }
