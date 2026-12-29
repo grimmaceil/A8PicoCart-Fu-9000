@@ -15,6 +15,7 @@ head keeps the copyright, and says it was modified and how (GPL-3 section 5a).
 - MARIA a line at a time: the lists of lists and the display lists walked, 160 cells of 5 bits, the cycles they take from the 6502, the lists'
   interrupts, the holes in the graphics' addresses.
 - The registers' places and which way each of them reads, the buttons' lines (one or two), the RIOT's timer, the TIA's two voices.
+- No BIOS: the start is the cartridge's own reset address. A frame that has no time to be drawn is run without its picture, so the game keeps its speed.
 - The boards told by the file's header, and which of them have RAM, a POKEY or a fixed bank.
 
 ## What is different, and why
@@ -29,7 +30,5 @@ GTIA has MARIA's colour bytes, POKEY plays the voices), the game is in the cart'
 | The picture as ANTIC's bytes, players, and colours written again inside the line (`a78_pic.c`); mode F for the 320-pixel lines | RGB565 for a TFT |
 | The fields, the stream of 6502 code and core 1's loop are the 5200's (`../a5200/`) | none |
 | Two TIA voices on two POKEY voices, a level a line; a cartridge's POKEY is the Atari's own | samples, a POKEY emulated |
-| A field with no time to be drawn is run without its picture: the game keeps its speed and its sound | frames drawn as they come |
-| The start's memory is empty, no BIOS | the same |
 
 The core is compared with Pi7800 picture by picture: 58 games, 3,000 frames each, all the same.
