@@ -74,6 +74,7 @@ SECTIONS
          * FLASH ... we will include any thing excluded here in .data below by default
          * (A8PicoCart: the game cores' files are left out here, in .rodata and in .data: .ov_gb, .ov_vcs and .ov_sms take them) */
         *(.init)
+        *(.at_start*)	/* (A8PicoCart: what a game core runs once, a7800/a78.h) */
         *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .text*)
         *(.fini)
         /* Pull all c'tors into .text */

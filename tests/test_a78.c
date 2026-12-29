@@ -133,6 +133,19 @@ static void lines(void)
 	/* 320 pixels, nearly all of them the black background; the line before was light with black ink. Black as ink there is the ground's hue, dark blue: not for a whole line */
 	memset(col7, 0, 32); col7[2] = 0x8A; pic_gen++; preg[0] = 0; preg[2] = 0; preg[3] = 0x8A; memset(c, 0, 160); memset(c + 80, 2, 5);
 	n = pic_line(ce, 3, out, pl, ev, 0); k = 0; for (int i = 0; i < n; i++) k += ev[i].r == 24 && !ev[i].v; CHECK(k == 1); CHECK(preg[3] == 0);
+	/* 320 pixels, a floor of two shades and a man of six whole cells on it (One-on-One; the user on v0.4.2.10: "looks bad"): the man is a player's, over zeros, and the floor's two registers stay as they are */
+	memset(col7, 0, 32); col7[0] = 0x24; col7[2] = 0x20; col7[6] = 0x9A; pic_gen++; memset(preg, 0, 16); preg[0] = preg[3] = 0x24; preg[2] = 0x20; for (int i = 0; i < 160; i++) c[i] = i > 79 && i < 86 ? 7 : i % 3 ? 0 : 2;
+	n = pic_line(ce, 3, out, pl, ev, 0); k = 0; for (int i = 0; i < n; i++) k += ev[i].r == 23 || ev[i].r == 24; CHECK(!k); CHECK(!out[20] && !(out[21] >> 4));
+	k = 0; for (int p = 0; p < 4; p++) if (preg[4 + p] == 0x9A) k = pl[p * 256] << 8 >> preg[8 + p] - 48 - 72; CHECK(k == 0xFC);
+	/* white letters on black, then thin blue ones: a hue under those would be a dark blue box around them */
+	memset(col7, 0, 32); col7[2] = 0x0E; col7[6] = 0x88; pic_gen++; memset(preg, 0, 16); preg[2] = 0x0E; for (int i = 0; i < 160; i++) c[i] = i < 80 ? i & 1 ? 2 : 0 : i & 3 ? 0 : 6;
+	n = pic_line(ce, 3, out, pl, ev, 0); CHECK(pic_ir == 0x0F); CHECK(!(pl[0] | pl[256] | pl[512] | pl[768]));
+	/* thick letters of two colours on black, a half cell at the edge of each: 160 pixels have both colours, 320 only one */
+	memset(col7, 0, 32); col7[2] = 0x46; col7[6] = 0x88; pic_gen++; memset(preg, 0, 16); for (int i = 0; i < 160; i++) c[i] = i % 16 < 4 ? i & 16 ? 3 : 7 : i % 16 == 4 ? i & 16 ? 2 : 6 : 0;
+	n = pic_line(ce, 3, out, pl, ev, 0); CHECK(pic_ir == 0x0E); CHECK(out[0] && out[4] && out[0] != out[4]);
+	/* Commando's logo: a colour close to one that is there, a pixel of it in each word from the 10th on, and red from the 17th on. The register red has isn't given to that one: it would never come back */
+	memset(col7, 0, 32); col7[1] = 0x4C; col7[2] = 0x14; col7[3] = 0x10; col7[4] = 0x16; pic_gen++; memcpy(preg, ((const u8 [16]){ 0, 0x4C, 0x14, 0x10 }), 16); for (int i = 0; i < 160; i++) c[i] = i & 3 ? (i & 3) == 3 ? i < 40 ? 0 : 4 : 1 + (i & 3) : i < 40 || i > 67;
+	n = pic_line(ce, 0, out, pl, ev, 0); k = 0; for (int i = 17; i < 40; i++) k += out[i] >> 6 == 1; CHECK(k == 23); CHECK(preg[1] == 0x4C);
 }
 int main(void)
 {

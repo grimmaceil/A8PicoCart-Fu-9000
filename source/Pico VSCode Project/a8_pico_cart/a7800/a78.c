@@ -266,7 +266,7 @@ void NOINL a78_field(fld_t *f)
 	EM(0x4C); EM(0xC0 + 46); EM(0xBF); S.sx = 97; S.wm = -99; S.car = 0;
 	f->win[0x1FFC] = 1;													/* $9FFC: a 400/800's OS takes a 0 there for a right slot cartridge */
 }
-void a78_init(const u16 *l, uintptr_t b, u32 size)
+void AT_START a78_init(const u16 *l, uintptr_t b, u32 size)
 {
 	pic_init(); S.sx = 90; S.newcol = S.all = 1;
 	secs = l; flash = b; S.banks = size >> 14; memset(none, 0xFF, 128); int t = S.type;

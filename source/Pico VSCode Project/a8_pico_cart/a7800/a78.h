@@ -41,5 +41,6 @@ void a78_skip(void);
    ANTIC mode pic_ir; pl[0, 256, 512, 768]: the players' bytes. ev: the writes it takes, from the free cycle t0 on; how many */
 extern u8 col7[32], preg[16], pic_ir, pic_gen;	/* col7: a change counts pic_gen up. preg: COLBK, COLPF0-2, COLPM0-3, HPOSP0-3, SIZEP0-3 as they will be when the line is over; pic_ir: the line's ANTIC mode, 14 or 15 */
 int pic_line(const u32 *cells, int mode, u8 *out, u8 *pl, ev_t *ev, int t0);
+#define AT_START	__attribute__((noinline, section(".at_start")))	/* runs once, at a game's start: from flash (memmap_custom.ld), not in the overlay */
 void pic_init(void); extern lmap_t mpic, mblk;	/* ANTIC's cycles: a drawn line's, a blank one's */
 #endif
