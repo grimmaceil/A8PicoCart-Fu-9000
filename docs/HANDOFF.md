@@ -9,7 +9,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Nothing since v0.4.2 is pushed (2026-12-27: `main`, tag and release `v0.4.2`) |
 | The release | **v0.4.2**, firmware commit `55f266f`, `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`) |
-| The test build | **v0.4.2.15**, commit `3d396a9`, md5 `9c46cbdfe707e55b59f5d8a210e79422`, on cart 2 (cart 3 has v0.4.2.12). Every suite passes. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.4.2.17**, commit `7572477`, md5 `72564682a05fe8847eb9fe1d9043954f`, on no cart yet; cart 3 has v0.4.2.16, cart 2 v0.4.2.15 (they differ in the savers' pictures alone; every suite passed on v0.4.2.15). What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-29, the PDF made from them. They describe the test build; what the release hasn't got is said once, on the manual's list and in the README |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -21,13 +21,13 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 ## Next
 
-1. **With the user, on cart 2:** the 7800 and the music.
+1. **With the user, on either cart:** the 7800 and the music.
    **v0.4.2.13, the music player's controls** ([design](superpowers/specs/2026-12-29-music-controls-design.md)). The loudness stays as it is (the user:
    "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
    **v0.4.2.14** adds the folder's list with the music going on, the dance floor and the fine scopes ([TEST-LOG.md](TEST-LOG.md)): the list is the new menu's first piece.
-   **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists.
+   **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists; **v0.4.2.16** and **.17** mend the pictures the user named.
    Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
-   **videos onto the shared layer** (the second player and loop go; v0.4.2.16, begun in the worktree `..\A8PicoCart-branches\A8PicoCart-list`), and only then whether consoles as `.a8p` files on the drive pay.
+   **videos onto the shared layer** (the second player and loop go; the next build, begun in the worktree `..\A8PicoCart-branches\A8PicoCart-list`), and only then whether consoles as `.a8p` files on the drive pay.
 2. **The next release**, when the user calls a test build good: its name and the push are their word. Then: the version, the UF2 into `firmware/`, the README's table and the manual's
    list "After v0.4.2", `tools/mkmenupics.py`, the PDF, `CITATION.cff`, the release page with `LICENSE` and `NOTICE`. `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
 3. Then the [open list](#open).
@@ -36,8 +36,8 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 Saved up while they are away; ask them together when they are at the PC.
 
-1. May v0.4.2.15 go on cart 3 too?
-2. **The next release:** is v0.4.2.15 good enough, what is it called, and may it be pushed?
+1. May v0.4.2.17 go on both carts?
+2. **The next release:** is v0.4.2.17 good enough, what is it called, and may it be pushed?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -137,7 +137,7 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.4.2.12** since 2026-12-29 08:47, 404 files, about 2 MB free (its files: `cart3-2026-12-29-v04212` in `cart-files`). `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 126 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
+| **3** (volume 562177BD) | **v0.4.2.16** since 2026-12-29 14:28, 404 files, about 2 MB free (its files: `cart3-2026-12-29-v04216` in `cart-files`). `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
 | **2** (volume 56217749) | **v0.4.2.15** since 2026-12-29 13:53, 1.3 MB free. `\7800` 25 games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: `\SMS`, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
@@ -150,7 +150,7 @@ A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOL
 | What | Where |
 |---|---|
 | Every build that was flashed, by version and md5 (UF2; ELF and map of most) | `Documents\A8PicoCart-builds` |
-| **The reference for `engine_identity`:** the last build's ELF | `.superpowers/mend044/v04215/a8_pico_cart-v0.4.2.15.elf` |
+| **The reference for `engine_identity`:** the last build's ELF | `.superpowers/mend044/v04217/a8_pico_cart-v0.4.2.17.elf` |
 | Build and gates | `.superpowers/mend044/`: `build.sh`, `v04215/go.sh` (all the gates), their results beside it |
 | The 7800's work | `.superpowers/a7800/`: `t/` every game's pictures against the 7800's (`play.sh`), the time on a simulated M0+ (`arm3.sh`), a field in Altirra (`alt.sh`), against Pi7800 (`cmp.sh 3000`); `ls/` the whole cart with a game (`prep.sh`, `go.sh`, on debianai) |
 | The 5200's work, the music's | `.superpowers/sdd/2026-12-25-a5200`, `.superpowers/sdd/2026-12-25-music`; MED 4 `.superpowers/med4`, loudness `.superpowers/loud` |

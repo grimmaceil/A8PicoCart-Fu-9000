@@ -19,6 +19,20 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.17: the static is static alone
+
+**Not flashed yet.** Commit `7572477`, md5 `72564682a05fe8847eb9fe1d9043954f`. The user on v0.4.2.16: "we need to simplify the tv static, just static, no rolling thing." The band that rolled through it is out;
+`test_vis` wants every 8 lines of every field equally dense. The picture tests, the engine's identity, stack and RAM checks pass; nothing else changed.
+
+## v0.4.2.16: the crack intro and the dancers
+
+**On cart 3 since 2026-12-29 14:28** (v0.4.2.12 before), 404 files before and after, none different. Commit `3d7d5e4`, md5 `faa26f480f15c3a3ade9e2e56181549a`. The user on v0.4.2.15's pictures: the small scroller
+"runs backwards", the large one's arch "is supposed to be motion", the cartoon's head up by half its height, the asterisk up 25% "or more", "or arms down". "Think that's all that's wrong on all of it."
+
+- **The large text:** its arch went along with it at almost its own speed, so no letter changed its height. The arch stands now; each letter, whole, climbs and falls over it. The small one goes left too.
+- **The dancers:** the head sits on the neck in all twelve dances; the star is up a good quarter of its height, clear of its arms, its legs run into it.
+- `test_vis`: `crack` and `head`, both failing on v0.4.2.15's pictures. 3.2 ms a field at most on the simulated Pico. The engine's identity, stack and RAM checks pass; the other suites are v0.4.2.15's, only pictures changed.
+
 ## v0.4.2.15: the menu's screen saver, playlists
 
 **On cart 2 since 2026-12-29 13:53**, 283 files before and after, none different. Commit `3d396a9`, md5 `9c46cbdfe707e55b59f5d8a210e79422`. v0.4.2.14 and two more of the user's wishes of 2026-12-29: "Incorporate screen saver into menu, just randomly pick one, non audio if nothing is playing and exit on
