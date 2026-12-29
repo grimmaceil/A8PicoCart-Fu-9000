@@ -30,7 +30,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 - **Time** (a simulated Pico, 900 fields): 0.55 and 0.73 ms a field on average, 0.98 and 1.14 the longest.
 - **Whole sessions** of both tunes on the firmware, NTSC and PAL: every line as the PC's harness has it.
 - **Static**, against v0.4.2.11: 35 `same`, 1 `literals`, no DIFF of 36. **The suites on the network's machines**: (2026-12-29) the unit tests pass, all of the music's among them, `sim` 534 runs and `video` 105, 0 unexpected, Altirra 0 failures in its 6 parts.
-- **To hear on the Atari:** both tunes, in cart 3's `\MUSIC`.
+- **On the user's Atari** (2026-12-29): "ok. A little quiet for the med sound". Measured on the levels the cart sends, 78 of cart 3's tunes: MED is not quieter as a format. Plain level: both are among the loudest. By ear (A-weighted, a small speaker's cut under 200 Hz, a middle second): Synth-a-sysmic -18.0 dB, the median -17.7; March of Wonders -21.2, 75 % of its energy is under 200 Hz. The peaks already fill POKEY's 60 levels (`mus_level`). Tried on the PC, nothing built: a higher bass cut (39, 78 Hz) gives March 0.3 and 1.1 dB; more gain for quiet tunes alone doesn't reach these two; more gain for every tune with the peaks pressed gives them about 2 dB (gain 1.5) or 4 (gain 2). The user is asked what they are quiet against.
 
 ## v0.4.2.11: the Atari 7800's picture
 
