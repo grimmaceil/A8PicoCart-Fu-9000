@@ -12,7 +12,7 @@
 // luminance x 17), fNNN-b (field B, GTIA 10: code x 34), fNNN-hip (160 colour clocks: the two mixed as the eye sees
 // HIP). And all of it, to compare two builds byte for byte (Task B3: a change meant to keep the picture and sound):
 // pic.raw, every picture's A then B (nes_ny x 40 bytes each, in order), and snd.raw, every sample (int16, the host's
-// byte order), and lev.raw, the levels of them (0-60, session.h's: nes_level, tone_frame; SETTINGS=a cart's /SETTINGS.SAV: its filters).
+// byte order), and with SETTINGS=a cart's /SETTINGS.SAV lev.raw, the levels of them through its filters (0-60, session.h's: nes_level, tone_frame).
 // aspect: the aspect view (nes_aspect, the session's key Z) from the first picture on: 256 columns to 128 (nes_line2, nes_pack2).
 // Usage: nes_host game.nes N OUTDIR [pal] [aspect]
 #include <stdio.h>
@@ -69,7 +69,10 @@ int nes_frame(uint8_t pad[2], int drawn)
 	next = nes_y0;
 	badsnd += frames && abs(snd - 262) > 1;	// the first frame comes 242 lines in
 	snd = 0;
-	tone_frame(&tone), fwrite(cv.snd[0], 1, cv.k, levs), cv.k = 0;
+	tone_frame(&tone);
+	if (levs)
+		fwrite(cv.snd[0], 1, cv.k, levs);
+	cv.k = 0;
 	pictures += drawn;
 	if (drawn)
 		fwrite(A[nes_y0], 40, nes_ny, pics), fwrite(B[nes_y0], 40, nes_ny, pics);
@@ -104,9 +107,9 @@ int main(int argc, char **argv)
 	pics = fopen(name, "wb");
 	snprintf(name, sizeof name, "%s/snd.raw", dir);
 	snds = fopen(name, "wb");
-	snprintf(name, sizeof name, "%s/lev.raw", dir);
-	levs = fopen(name, "wb");
 	if (const char *s = getenv("SETTINGS")) {
+		snprintf(name, sizeof name, "%s/lev.raw", dir);
+		levs = fopen(name, "wb");
 		FILE *g = fopen(s, "rb");
 		if (!g || fread(&set, sizeof set, 1, g) != 1)
 			return perror(s), 2;

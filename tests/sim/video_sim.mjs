@@ -195,7 +195,7 @@
  *                      its NMI is in line 248). The player then steps to the next top and resyncs, once, a field with DMA off and no
  *                      sound (cplayer.asm, resync; in v0.4 too): those lines aren't compared, LN at most. Without it all are
  */
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 // rp2040js 1.4.3 with a second core (PR #112) and this repo's fixes: vendor/rp2040js/README.md
 import { Simulator, ConsoleLogger, LogLevel } from './vendor/rp2040js/dist/esm/index.js';
 
@@ -292,7 +292,7 @@ const hostPic = HOST && hostOf(HOST.path, 17), hostB = HOST && hostOf(HOST.path.
 // before its key). nesLev[f]: field f's levels as session.h makes them: nes_level (nes_video.c: its mean from 0, a 64th of the way a sample), the frame's
 // last held to the field's end (the first frame's; a PAL ANTIC's 312 lines), field 0 up from silence (video.c's vid_fade_in). Left out since the first NES
 // run (918dad2: one host picture, no sound to compare with), not for a reason that holds
-const nesLev = [], eqLev = HOST && !SMS && /eq\.nes$/i.test(clipPath) && readFileSync(HOST.path.replace(/f\d+-a\.pgm$/, 'lev.raw'));		// (eq.nes, the filters on: the levels nes_host made with the firmware's cvideo.c)
+const nesLev = [], levRaw = HOST && !SMS && HOST.path.replace(/f\d+-a\.pgm$/, 'lev.raw'), eqLev = levRaw && existsSync(levRaw) && readFileSync(levRaw);		// (eq.nes, the filters on: the levels nes_host made with the firmware's cvideo.c)
 if (HOST && !SMS) for (let b = readFileSync(HOST.path.replace(/f\d+-a\.pgm$/, 'snd.raw')), i = 0, n = b.length / 2 - 262 * HOST.n, m = 0; n > 0 && n <= 262 && 2 * (i + n) <= b.length; i += n, n = 262) {
 	const lv = new Uint8Array(LN), up = !nesLev.length;
 	for (let k = 0; k < LN; k++) {
