@@ -30,6 +30,7 @@ game goes on where it was (in simulation; on a real Atari tried only in a video)
 | Atari 5200 | `0`-`9` `*` `#` | The controller's keypad; `+` is `#` too. Some games start, or pick a level, by it |
 | Atari 5200 | OPTION | The 5200's RESET |
 | Atari 7800 | OPTION | The 7800's PAUSE, for the games that have one (`P` stops every game) |
+| Atari 7800 | `G` | A grey picture, as on a black and white TV, and the colours again: for the games whose colours smear. (Two colours of the same brightness look the same then) |
 | NES, Master System | `Z` | The aspect view and back: the whole picture at its right width, black at both sides |
 | NES, Master System | `X` | A sharper picture and back (not in the aspect view). The start's is smoother where the picture scrolls |
 | Game Boy | `Z` | The Game Boy's 144 lines as they are, in the middle of the screen, and back |
@@ -118,14 +119,14 @@ A 5200 has the Atari computer's own chips at other addresses, so nothing is conv
 
 ### Atari 7800 cartridges
 
-(In simulation; not tried on a real Atari yet.) The Pico runs the game and its picture chip, MARIA; **your Atari's ANTIC, GTIA and POKEY show and play it**. The 7800's
+The Pico runs the game and its picture chip, MARIA; **your Atari's ANTIC, GTIA and POKEY show and play it**. The 7800's
 colours are the Atari's own. It can have 25 of them on a line where the Atari has four and its players: the cart changes them while the line is drawn.
 
 - **Files:** `.A78`, up to 512K, with the 128 bytes of header they come with; one without a header is known by its size. The game is played from the cart's flash.
 - **All 58 games tried** run on a PC as in the Pi7800 emulator. Boards: plain up to 48K, SuperGame (with RAM, and 144K), Activision's, Absolute's, and a POKEY in
   the cartridge (Ballblazer, Commando).
 - **The picture:** mostly the 7800's. In a line with many colours a small thing can have a near colour for a moment; in the fine lines (320 pixels: text, One-on-One
-  Basketball, Tower Toppler) a colour can be off by more.
+  Basketball, Tower Toppler) a colour can be off by more. `G` makes the picture grey, with fewer colours to go wrong.
 - **When a lot moves** (Fatal Run, Planet Smashers) some pictures are left out; the game keeps its speed and its sound.
 - **Not there:** light guns, paddles and trak-ball, the high score cartridge, a YM2151, the boards of some newer homebrews (`7800: board not supported`); a PAL
   Atari's right speed.

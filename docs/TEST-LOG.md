@@ -19,9 +19,17 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.9: `G` for grey, the Game Boy one step darker
+
+**A test build, on cart 3 since 2026-12-28 23:28** (the user: "flash"), 402 files the same after it. Commit `0359181`, md5 `2063a49d75ca81b0242b4e7272caed17`: v0.4.2.8 with what the user's report on that asked for, but for the sound. The user on it, the same night: **"robotron didn't work"**.
+
+- **`G`** in a 7800 game: the colours' brightness alone, as on a black and white TV, and back. **A Game Boy game starts one step under the brightest.**
+- **The 7800's blank a line earlier, and 7 cycles of a line for the 6502 before MARIA takes the bus** (as MAME and ProSystem have both): on the PC Robotron plays (96 of 96 plays with random presses) and Xenophobe goes on after START; all 58 games do.
+- **Static**, against v0.4.2.8: 35 `same`, 1 `literals`, no DIFF of 36; `critical_path`, `ram_only`, `stack_room` as before. The unit tests of the two sessions and the Game Boy's made-up games pass. **The suites on the network's machines were not run** (the user was waiting with the cart).
+
 ## v0.4.2.8: Atari 7800 games
 
-**A test build, on cart 3 since 2026-12-28 21:57**, no report yet. Commit `d5aafad`, md5 `4dc66b7b6559e74dfc28b142aae10c34`: v0.4.2.7 (below, on no cart by itself) with [Atari 7800 games](superpowers/specs/2026-12-28-atari7800-design.md), a `.A78` played in place from the flash and shown as the 5200's games are.
+**A test build, on cart 3 from 2026-12-28 21:57 to 23:28.** The user on it, the same evening: "gb brightness should default down one, looks good! **NES sounds good.** 7800 sound is rough. the color is good on most games but smears when it's too much. Hit g for grey would help for some games to allow them to be played. robotron doesn't work." So the NES's sound and the Game Boy's white are settled: no retest. Commit `d5aafad`, md5 `4dc66b7b6559e74dfc28b142aae10c34`: v0.4.2.7 (below, on no cart by itself) with [Atari 7800 games](superpowers/specs/2026-12-28-atari7800-design.md), a `.A78` played in place from the flash and shown as the 5200's games are.
 
 - **Static**, against v0.4.2.7: 28 `same` and 8 `literals` of 36, no DIFF; `critical_path` as before (`emulate_a52` 37, `emulate_a52_ras` 77); `ram_only`, `stack_room` (7,712 bytes of 7,936), `check_private` pass.
 - **The machine:** 58 games as on Pi7800, 3,000 frames each. **The pictures,** 600 of each game: 1.55 % of the pixels have another colour than on the 7800.
