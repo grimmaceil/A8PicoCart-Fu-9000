@@ -210,7 +210,7 @@ int main(int c, char **v)
 {
 	FILE *f = fopen(path = v[1], "rb");
 	int bad = 0, took = 0, r, i, k, cuts[] = {250, 500, 750, 999};
-	(void)c, flash = aligned_alloc(512, SLOTS * 512), memset(&mu, 0xa5, sizeof mu);
+	(void)c, flash = aligned_alloc(512, SLOTS * 512), memset(&mu, 0xa5, sizeof mu), mu.skip = 0;
 	fseek(f, 0, SEEK_END), size = ftell(f), rewind(f), file = calloc(size + 1, 1);
 	if (fread(file, 1, size, f) != (size_t)size) return 2;
 	if (*v[2] == 'b') return r = broken(file, size, 3000), printf("%s: %s\n", path, r == 0 ? "played" : r == 3 ? "refused" : "FAIL"), r == 3 ? 0 : r;

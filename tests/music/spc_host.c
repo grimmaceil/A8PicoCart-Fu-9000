@@ -210,7 +210,7 @@ int main(int c, char **v)
 {
 	FILE *f = fopen(path = v[1], "rb");
 	int bad = 0, took = 0, r, i, k, cuts[] = {250, 500, 750, 999};
-	flash = aligned_alloc(512, MU_SECTORS * 512), ram = aligned_alloc(4, SPC_RAM), memset(&mu, 0xa5, sizeof mu), memset(ram, 0x5a, SPC_RAM);
+	flash = aligned_alloc(512, MU_SECTORS * 512), ram = aligned_alloc(4, SPC_RAM), memset(&mu, 0xa5, sizeof mu), mu.skip = 0, memset(ram, 0x5a, SPC_RAM);
 #ifdef REF
 	if (*v[2] == 'x') return machines(atoi(v[3]), atoi(v[4]));
 #endif

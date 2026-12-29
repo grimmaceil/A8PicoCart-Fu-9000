@@ -175,7 +175,7 @@ int main(int c, char **v)
 	fseek(f, 0, SEEK_END), size = ftell(f), rewind(f);
 	file = calloc(size + 1, 1), flash = aligned_alloc(512, MU_SECTORS * 512), ram = aligned_alloc(4096, 65536);
 	if (fread(file, 1, size, f) != (size_t)size) return 2;
-	memset(ram, 0x5a, 65536), memset(&mu, 0xa5, sizeof mu);
+	memset(ram, 0x5a, 65536), memset(&mu, 0xa5, sizeof mu), mu.skip = 0;
 	if (*v[2] == 'b') return r = broken(file, size), printf("%s: %s\n", path, r == 0 ? "played" : r == 3 ? "refused" : "FAIL"), r == 3 ? 0 : r;
 	if (*v[2] == 'c') {
 		uint8_t *z = malloc(size + 1);
