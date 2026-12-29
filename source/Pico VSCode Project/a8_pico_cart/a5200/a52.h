@@ -4,19 +4,7 @@
    Design: docs/superpowers/specs/2026-12-26-atari5200-design.md. */
 #ifndef A52_H
 #define A52_H
-#include "a5200.h"
-typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int8_t s8; typedef int16_t s16;
-
-#define NCHORE	14
-
-typedef struct {			/* a line's cycles: the CPU's n-th free cycle <-> ANTIC's cycle */
-	u8 c[128];				/* free cycle -> cycle */
-	u8 a4, a6, a12, a106, a107, a114;	/* cycle -> free cycle */
-} lmap_t;
-
-typedef struct { s16 x; u8 r, v; } ev_t;	/* a register write, done with the free cycle x of its line: r 0-31 GTIA, 32-47 ANTIC, 48-63 POKEY */
-#define NEV 64
-
+#include "types52.h"
 typedef struct {
 	/* the 6502 */
 	int x, lim, wl; u32 pc, nz; u8 a, xr, y, s, c, p, irq, dly;
@@ -39,7 +27,6 @@ typedef struct {
 extern a52_t S;
 extern u8 mem[0xC000];		/* RAM 0-$3FFF, the cartridge $4000-$BFFF */
 extern u8 bios[0x800];
-extern const u8 poly17[], poly9[]; extern const lmap_t lmaps[];	/* a52_tab.c */
 void a52_bank(u8 *d, u32 at);	/* 4K of the banks' 32K, from at on */
 void a52_init(void);
 void a52_field(fld_t *f);
