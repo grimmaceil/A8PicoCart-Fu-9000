@@ -44,6 +44,7 @@ typedef struct {
 	uint8_t snd[2][VID_LINES] __attribute__((aligned(4)));	// a level a scan line. NES, Game Boy: [0], 0-60. 2600: [0], [1], 0-15 each.
 								// (By words: the Game Boy's sound clears four at a time)
 	uint32_t t;					// when a field began, the Pico's us: the one before the last made; 0: none yet (a video's clock)
+	uint8_t sw;					// the 2600's switches, SWCHB's bits (its core sets them; key and menu turn them)
 	uint8_t own;				// music, a video: 1: ESC and P are the core's, as cv.key, and no pause is cv_frame's; 2: this field is the last, its sound gone down to 0
 } cv_t;
 extern cv_t cv;

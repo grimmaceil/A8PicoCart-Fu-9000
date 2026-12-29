@@ -14,7 +14,7 @@ typedef struct {
 	/* MARIA */
 	u8 reg[32];					/* $20-$3F as written; palette n's colour c: reg[n * 4 + c] */
 	u16 dll; u8 left, off, hole, wmode;	/* the zone's entry in the list of lists, its lines left, the row, holey DMA (bits 6, 5), the write mode */
-	u8 pend, first, dli, nmi, vb, ws, newcol, grey;	/* pend: the list of lists starts at the next line with DMA */
+	u8 pend, first, dli, nmi, vb, ws, newcol;	/* pend: the list of lists starts at the next line with DMA */
 	int sl, nl, carry;			/* the line of the frame, the frame's lines, MARIA clocks the last instruction ran over */
 	u32 lt, t0;					/* the clock at the line's start, at the 6502's first cycle in it; in MARIA's (4 a cycle; 454 a line) */
 	/* the RIOT, the TIA's inputs */

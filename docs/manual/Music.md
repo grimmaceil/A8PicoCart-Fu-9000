@@ -37,8 +37,8 @@ down pick one, left and right change it:** the stick, or the cursor keys with or
 | `Esc` | [The folder's list](#the-list), the music goes on |
 
 **The equalizer:** seven bands from 62 Hz to 4 kHz over the tune's own spectrum. Left and right pick a band, up and down
-raise or lower it by up to 12 dB; fire or `Esc` goes back. It and the filters stay for every tune until the Atari is
-switched off or the cart's button is pressed.
+raise or lower it by up to 12 dB; fire or `Esc` goes back. It and the filters stay for every tune, with
+the power off too.
 
 ### The screen saver
 
@@ -46,8 +46,10 @@ It comes 10 seconds after the last key: the picture alone, on the whole screen. 
 picture. Any other key or stick wakes the controls and does nothing else, `Esc` too. After ten more minutes the picture
 rolls slowly upwards, so that nothing burns in (the menu's screen saver too). The border is always black.
 
-**Phosphor saver** switches the roll off and on. It is kept with the power off, in `PLAYER.SAV` in the drive's first folder, written
-when you leave the player with `Esc`: switched off at the Atari or with the cart's button before that, the change is lost.
+**Phosphor saver** switches the roll off and on.
+
+This, the equalizer, the filters and the loop are kept with the power off, in `SETTINGS.SAV` in the drive's first folder, written
+when you leave the player with `Esc`: switched off at the Atari or with the cart's button before that, a change is lost.
 
 ## The list
 

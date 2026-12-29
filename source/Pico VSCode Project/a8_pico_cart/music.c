@@ -16,7 +16,6 @@
 mu_t __attribute__((section(".mu_state"))) mu;						// (memmap_custom.ld: AR_NES_HEAP)
 uint16_t __attribute__((section(".mu_list"))) mu_list[MU_SECTORS];	// (AR_CV_SEC)
 extern FILINFO fno;			// atari_cart.c's: in the arena's last bytes, a core's while one plays, free between two
-mus_set_t mus_set;			// (.bss, not the arena: it outlives the session)
 
 // The cores, and the names that are theirs. AMI: an Amiga's file, whose format may stand first ("mod.echoing"). Names are long ones, or as the
 // menu shows them (head and extension whole); an alias's extension has three characters
@@ -480,7 +479,6 @@ void mus_main(void)
 	bool pal = cv.mach & VID_M_PAL_ANTIC;
 	mu.lines = pal ? VID_LINES_PAL : VID_LINES_NTSC, mu.rate = pal ? 15557 : 15700, mu.fps = pal ? 50 : 60;
 	cv.y0 = 24, cv.ny = 192, cv.own = 1, mu.on = 1;
-	save_open(strcpy(mu.save, "/"), "PLAYER", &mus_set.still, 1);		// (game_run's save_close writes it, if the switch was turned)
 	vis_open(0), mus_filters();
 	for (core_song(); ; ) {
 		int wait = mu.page > 2 ? 0 : mu.page > 1 ? 60 : 10;		// (seconds to the screen saver: a list is read)

@@ -7,6 +7,45 @@
 #include "remember.h"
 #include "save.h"
 
+static const char *failed(const char *path)		// (no: a file a PC made read-only, or no room for a new one's name)
+{
+	return f_stat(path, 0) == FR_OK ? "Not saved: .SAV is read-only" : "Drive full: not saved";
+}
+
+#define SET_FILE	"/SETTINGS.SAV"
+typedef struct { set_t s; uint32_t crc; } set_file_t;
+static bool set_read(set_file_t *b)		// (a file cut short, changed or of another layout: as none)
+{
+	FIL f;
+	UINT n = 0;
+	if (f_open(&f, SET_FILE, FA_READ) != FR_OK)
+		return false;
+	f_read(&f, b, sizeof *b, &n);
+	f_close(&f);
+	return n == sizeof *b && b->crc == remember_crc32((uint8_t *)&b->s, sizeof b->s);
+}
+void set_load(void)
+{
+	set_file_t b;
+	if (set_read(&b))
+		set = b.s;
+}
+const char *set_save(void)
+{
+	static const set_t first = SET_FIRST;
+	set_file_t b;
+	FIL f;
+	UINT n = 0;
+	if (!memcmp(&set, set_read(&b) ? &b.s : &first, sizeof set))		// (as it is there; or never changed, no file made)
+		return 0;
+	memset(&b, 0, sizeof b);
+	b.s = set, b.crc = remember_crc32((uint8_t *)&b.s, sizeof b.s);
+	if (f_open(&f, SET_FILE, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
+		return failed(SET_FILE);
+	f_write(&f, &b, sizeof b, &n);
+	return f_close(&f) == FR_OK && n == sizeof b ? 0 : failed("");
+}
+
 uint32_t save_n;
 static uint32_t crc;		// the RAM's as the session began with it
 static uint8_t *ram;
@@ -41,8 +80,8 @@ const char *save_close(void)
 	UINT bw;
 	if (!save_n || remember_crc32(ram, save_n) == crc)
 		return 0;
-	if (f_open(&f, file, FA_OPEN_ALWAYS | FA_WRITE) != FR_OK)	// (no: a file a PC made read-only, or no room for a new one's name)
-		return f_stat(file, 0) == FR_OK ? "Not saved: .SAV is read-only" : "Drive full: not saved";
+	if (f_open(&f, file, FA_OPEN_ALWAYS | FA_WRITE) != FR_OK)
+		return failed(file);
 	uint32_t old = f_size(&f);
 	bool ok = f_lseek(&f, save_n) == FR_OK && f_tell(&f) == save_n && f_lseek(&f, 0) == FR_OK && f_write(&f, ram, save_n, &bw) == FR_OK && bw == save_n;
 	if (!ok) {

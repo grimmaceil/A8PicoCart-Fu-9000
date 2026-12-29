@@ -3,8 +3,10 @@
  */
 #include <string.h>
 #include "cvideo.h"
+#include "save.h"
 
 cv_t cv;
+set_t set = SET_FIRST;
 
 void cv_start(uint8_t *top, uint8_t *bot)
 {

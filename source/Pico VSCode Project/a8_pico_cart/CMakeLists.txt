@@ -57,6 +57,7 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/atari_cart.c
     ${CMAKE_CURRENT_LIST_DIR}/session.c
     ${CMAKE_CURRENT_LIST_DIR}/save.c
+    ${CMAKE_CURRENT_LIST_DIR}/osd.c
     ${CMAKE_CURRENT_LIST_DIR}/runlog.c
     ${CMAKE_CURRENT_LIST_DIR}/atr_sio.c
     ${CMAKE_CURRENT_LIST_DIR}/atr_dev.c

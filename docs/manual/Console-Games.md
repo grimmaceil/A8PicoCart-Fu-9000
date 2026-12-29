@@ -5,7 +5,7 @@ every machine, 400 to XE: **Atari 7800, Atari 5200, Atari 2600, NES, Game Boy an
 the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 [Credits and links](#credits-and-links).
 
-The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, `X`, and the Game Boy's `-` `=`
+The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the pause's menu, kept settings, `X`, and the Game Boy's `-` `=`
 ([After v0.4.2](Introduction.md#after-v042-not-released-yet)).
 
 ## Keys in every game
@@ -13,7 +13,7 @@ The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, `X`, and the
 | Key | What it does |
 |---|---|
 | `ESC` | **Ends the game:** the menu again (the cart's button does too, but [without the save](#saved-games); not from a 5200 or 7800 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
-| `P` | **Pause;** `P` again goes on |
+| `P` | **Pause;** `P` again goes on. On the NES, Master System, Game Boy and 2600 with [a menu](#the-pauses-menu) |
 | `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays: no plugging and unplugging (tried with a paddle game on a real Atari). `S` again swaps them back |
 | START | Start. On a 2600 and a 7800 its RESET, which starts most games; on a Master System its PAUSE |
 | SELECT | Select. On a Master System its RESET, on a 5200 its PAUSE |
@@ -21,10 +21,25 @@ The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, `X`, and the
 | SPACE | Player 2's second button. While it is held, no other key but SHIFT works |
 
 SHIFT stays player 1's and SPACE player 2's after an `S`. Nothing shows on the screen
-when a key is pressed. What you change lasts until the game ends.
+when a key is pressed. The picture's settings (`Z`, `X`, `-` `=`, `G`) are kept for the next game, with the power off too (in `SETTINGS.SAV`
+in the drive's first folder, written as a game ends); the rest lasts until the game ends.
 
 RESET on the Atari doesn't end a game: the Atari's own blue screen shows for a moment (in a 5200 or 7800 game a black one), then the
 game goes on where it was (in simulation; on a real Atari tried only in a video).
+
+## The pause's menu
+
+`P` in a NES, Master System, Game Boy or 2600 game stops it and shows a menu across the middle: the console's settings, the same ones the keys
+below change. (Not in a 5200 or 7800 game yet.)
+
+| | |
+|---|---|
+| Up, down | Another line: either joystick, or the arrow keys (with CONTROL or without) |
+| Left, right | Changes it |
+| Fire, RETURN, SPACE | The next value. On **Go on:** the game goes on as you let go; on **End the game:** the menu, as by `ESC` |
+| `P` | The game goes on |
+
+A port with a trak-ball or a driving controller doesn't move the menu; the other port and the keys do.
 
 ## Keys of one console
 
@@ -44,7 +59,7 @@ game goes on where it was (in simulation; on a real Atari tried only in a video)
 | NES, Master System | `1`-`8` | The trak-ball's or controller's speed: 8, the start, moves on every count; each lower digit needs twice the counts |
 | NES, Master System | CONTROL with `J` `T` `D` `1`-`8` | The same for port 2 |
 
-In a pause, `Z`, `X`, `-`, `=`, `L`, `R` and `C` show once `P` goes on. A 5200 game has a pause of its own too, by SELECT; `P` stops every game. On the Game Boy and the
+In a pause, `Z`, `X`, `L`, `R` and `C` show once the game goes on (`-` and `=` move the menu there). A 5200 game has a pause of its own too, by SELECT; `P` stops every game. On the Game Boy and the
 2600 only the last key pressed in a pause counts, `S` included.
 
 ## Sticks and buttons

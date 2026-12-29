@@ -20,6 +20,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include "nes_video.h"
+set_t set;				// (cvideo.c's)
 
 static uint8_t A[240][40], B[240][40];	// the latest picture's two fields by NES line, as nes_pack makes them for the Atari
 static int N, frames, pictures, next, badline, snd, badsnd, peak;

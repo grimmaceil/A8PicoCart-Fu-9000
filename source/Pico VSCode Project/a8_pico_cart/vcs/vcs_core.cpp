@@ -368,7 +368,6 @@ const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t 
 	int b = spots[k].b;
 	s->bank = b && s->rom(b * 4096 + 0xFFD) & 16 ? b : 0;	// (Racer's last bank has no start address in the window: its first has)
 	s->e0[0] = 4, s->e0[1] = 5, s->e0[2] = 6;
-	s->sw = 0x3F;								// both difficulties B, colour
 	s->lat[0] = s->lat[1] = 0x80;
 	s->tsh = 10, s->tval = 255;
 	s->dirty = P0 | P1 | M0 | M1 | BL | PF;
@@ -390,12 +389,13 @@ void vcs_main(void)
 	static const uint8_t hues[3][16] = {{0, 0, 15, 13, 2, 11, 4, 11, 5, 10, 6, 9, 7, 8, 0, 0},
 		{0, 14, 15, 3, 3, 4, 5, 6, 7, 8, 9, 9, 10, 10, 11, 13}, {0, 0, 13, 10, 15, 9, 3, 9, 4, 9, 5, 8, 6, 7, 0, 0}};
 	vcs_t *s = vcs;
+	cv.sw = 0x3F;				// both difficulties B, colour
 	do {
 		uint32_t m = cv.mach ? cv.mach : VID_M_NTSC_GTIA, pal = m & VID_M_PAL_ANTIC;
 		cv.y0 = pal ? 0 : 8, cv.ny = pal ? 239 : 224;
 		s->first = !s->pal ? 23 : pal ? 40 : 46;		// where most games' pictures fit (the design's section 5)
 		s->hue = !(m & VID_M_NTSC_GTIA) ? hues[1 + s->pal] : s->pal ? hues[0] : NULL;
-		s->sw ^= cv.key == 0x00 ? 0x40 : cv.key == 0x28 ? 0x80 : cv.key == 0x12 ? 8 : 0;	// L, R: difficulty; C: colour, black and white
+		cv.sw ^= cv.key == 0x00 ? 0x40 : cv.key == 0x28 ? 0x80 : cv.key == 0x12 ? 8 : 0;	// L, R: difficulty; C: colour, black and white
 		for (int i = 0; i < 2; i++)
 			s->lat[i] &= cv.raw[RAW_TRIG0 + i] << 7;
 		// INPT0-3 are POT1, 0, 3, 2: each port's pins 5 and 9, the same on both machines. A Joy2B+'s lines rest charged and its button grounds one: 2

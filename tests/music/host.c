@@ -76,7 +76,7 @@ int main(int c, char **v)
 	FILE *f = fopen(v[1], "rb");
 	if (!f || !fread(img, 1, sizeof img, f) || !(out = fopen(v[6], "wb")))
 		perror(v[1]), exit(2);
-	f_mount(&fs, "", 1);
+	f_mount(&fs, "", 1), set_load();		// (as game_open)
 	mu.base = (uintptr_t)img, mu.rate = 15700, strcpy(mu.path, v[2]);		// (game_open)
 	const char *m = NULL;
 	if (c > 7)

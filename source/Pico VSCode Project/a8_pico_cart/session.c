@@ -153,6 +153,7 @@ int game_open(char *path, char *msg)
 		return -1;
 	}
 	doneFatFsInit = 1;
+	set_load();
 	if (path)
 		mus_entry(path);		// (fno: its long name)
 	bool vid = path && is_video_file(path);
@@ -280,7 +281,8 @@ bool game_run(void)
 	multicore_reset_core1();
 	bus_ctrl_hw->priority = 0;
 	scan_keep = true;	// the menu that comes back: keep the sample point
-	const char *no = save_close();	// (the 6502 waits in RAM, its screen off, for as long as this takes)
+	const char *no = save_close(), *set_no = set_save();	// (the 6502 waits in RAM, its screen off, for as long as this takes)
+	no = no ? no : set_no;
 	if (no)
 		strcpy(errorBuf, no);
 	return !no;

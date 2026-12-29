@@ -6,11 +6,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "a78.h"
+#include "save.h"
 #include "a5200.h"
 #include "vpad.h"
 #include "../a5player.h"
 #include "pico/stdlib.h"
 #include "hardware/sync.h"
+set_t set = SET_FIRST;			/* (cvideo.c's) */
 const char *a78_open(const uint16_t *l, uintptr_t b, uint32_t size); void a78_main(void);
 volatile u8 vid_quit_req; u8 __a78_end[4096]; extern u8 __a52_start[4096] __attribute__((alias("__a78_end")));
 static u8 file[600000]; static u16 list[1200]; static int n, bad, slow; static u32 us;

@@ -21,6 +21,7 @@
 #define __MUSIC_H__
 
 #include "cvideo.h"
+#include "save.h"
 
 #define MU_LUM(h)	((uint32_t)VID_PRIOR_LUM << 8 | (uint32_t)(h) << 20)
 #define MU_HUE(l)	((uint32_t)VID_PRIOR_HUE << 8 | (uint32_t)(l) << 16)
@@ -38,11 +39,6 @@
 #define MU_BEATS	0x80
 
 typedef struct { int32_t a1, a2, g, m0, m1, m2, s1, s2; } mus_svf_t;	// a filter's factors, 1/16384 (a1 0: not run), and its state
-typedef struct {				// what the user has set, for every tune, until the power goes (still: for good, /PLAYER.SAV)
-	int8_t eq[MU_BANDS];		// -6 to 6, 2 dB a step
-	uint8_t on, high, low, loop, still;	// the equalizer; the two filters' corners, 0 off (music.c's lists); a tune again and again; 1: the phosphor saver off, no roll
-} mus_set_t;
-extern mus_set_t mus_set;
 
 typedef struct {
 	// the session's, before x_open
@@ -82,7 +78,6 @@ typedef struct {
 	int16_t line;					// ... its entry that plays, from 0
 	uint16_t look;					// the picture and the palette while the list has their place (vis_look)
 	uint8_t go;						// left from the list: 1: the menu opens lst_at
-	char save[12];					// "/PLAYER.SAV", save_open's
 } mu_t;
 extern mu_t mu;						// the arena, from AR_NES_HEAP on: behind the player's image
 extern uint16_t mu_list[MU_SECTORS];	// the arena's fourth window: file sector k is at mu.base + mu_list[k] * 512; an MP3 over 2 MB: the FAT sector of each 2 KB (mp3_at)

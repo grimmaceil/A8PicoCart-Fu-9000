@@ -11,6 +11,7 @@
  *   - a sprite's position is 8 bits, as the chip has it; the RIOT's interrupt isn't wired; a timer is read at the instruction's end
  * This program is free software under the GNU General Public License v3.0 (LICENSE, beside this file), without any warranty. */
 #include "a78.h"
+#include "save.h"
 #include <string.h>
 #define NOINL	__attribute__((noinline))
 #define S		S7
@@ -225,15 +226,15 @@ static void flush(void)
 	S.room = N.en * 5 + 14; if (S.line >= 0) emit_line();
 	S.en = N.en; memcpy(S.ev, N.ev, N.en * sizeof(ev_t)); S.m = N.m; S.x0p = N.x0p; S.line++;
 }
-static void NOINL set(int r, int v) { int a = REGA(r); if (S.oe - S.o < 24) hop(); EM(0xA9); EM(v); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
-static void NOINL sets(ev_t *e, int n) { for (; n; n--, e++) set(e->r, e->v); S.rv[0] = -1; }		/* the stream is where they belong */
+static void NOINL put(int r, int v) { int a = REGA(r); if (S.oe - S.o < 24) hop(); EM(0xA9); EM(v); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
+static void NOINL sets(ev_t *e, int n) { for (; n; n--, e++) put(e->r, e->v); S.rv[0] = -1; }		/* the stream is where they belong */
 static void line(int y)
 {
 	N.en = 0;
 	if (y >= 8 && y < 248) {
 		int k = y - 8, o = SCREEN + k * 40 + (k >= 51 ? 8 : 0) + (k >= 153 ? 16 : 0), lms = k == 0 || k == 51 || k == 153; N.m = &mpic; N.x0p = lms ? 8 : 6;
 		mline(1); int md = S.reg[0x1C] & 3;
-		if (S.newcol) { S.newcol = 0; u8 d = 0; for (int i = 0; i < 32; i++) { u8 c = S.reg[i & 3 ? i : 0] & (S.grey ? 0x0E : 0xFE); d |= c ^ col7[i]; col7[i] = c; } if (d) pic_gen++; }
+		if (S.newcol) { S.newcol = 0; u8 d = 0; for (int i = 0; i < 32; i++) { u8 c = S.reg[i & 3 ? i : 0] & (set.grey ? 0x0E : 0xFE); d |= c ^ col7[i]; col7[i] = c; } if (d) pic_gen++; }
 		sound(N.x0p - 10);
 		int t = N.en ? N.ev[N.en - 1].x + 7 : N.x0p - 3; if (S.oc > NPIECE - 6) t = 200;		/* (the stream is nearly full: no more writes, the colours as they are) */
 		N.en += pic_line(cells, md, S.f->win + o, S.f->win + 0x400 + y, N.ev + N.en, t);
@@ -254,8 +255,8 @@ void NOINL a78_field(fld_t *f)
 	S.lv[0] = S.lv[1] = 255;
 	if (!S.all) sound(0), sets(N.ev, N.en);
 	/* the colours and places the lines count on */
-	for (int i = 0; i < 16; i++) set(rr[i], preg[i]);
-	if (S.all) { S.all = 0; for (u32 i = 0; i < sizeof once / 2; i++) set(once[i][0], once[i][1]); S.lv[0] = S.lv[1] = 255; S.vo[0] = S.vo[1] = 9; S.pkn = S.type & (B_P4000 | B_P450) ? 0x1FF : 0xAA; }		/* the start, a RESET, a pause's field: everything */
+	for (int i = 0; i < 16; i++) put(rr[i], preg[i]);
+	if (S.all) { S.all = 0; for (u32 i = 0; i < sizeof once / 2; i++) put(once[i][0], once[i][1]); S.lv[0] = S.lv[1] = 255; S.vo[0] = S.vo[1] = 9; S.pkn = S.type & (B_P4000 | B_P450) ? 0x1FF : 0xAA; }		/* the start, a RESET, a pause's field: everything */
 	voices();
 	S.rv[0] = -1;
 	for (int y = 0; y < 262; y++) line(y);

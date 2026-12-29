@@ -17,4 +17,22 @@ void save_open(char *path, const char *name, uint8_t *ram, uint32_t n);
 // characters at most): not saved, all as it was
 const char *save_close(void);
 
+// What the user has set, for every game and tune: one block, /SETTINGS.SAV (its bytes and their CRC, for this layout alone), read as a session opens, written after its end
+// if it differs. A 2600's switches and what is in a port aren't here: a game's own
+typedef struct {				// the music player's, for every tune
+	int8_t eq[7];		// the equalizer's: 62 Hz to 4 kHz, an octave each, -6 to 6, 2 dB a step
+	uint8_t on, high, low, loop, still;	// the equalizer; the two filters' corners, 0 off (music.c's lists); a tune again and again; 1: the phosphor saver off, no roll
+} mus_set_t;
+typedef struct {
+	mus_set_t mus;
+	uint8_t aspect, sharp;		// NES, Master System: the aspect view (Z); the normal view's other blend (X)
+	uint8_t gb_size, gb_light;	// Game Boy: 1: 1:1 (Z); the brightness, 0-4 (- =)
+	uint8_t grey;				// 7800: a black and white TV's picture (G)
+} set_t;
+#define SET_FIRST	{.gb_light = 3}
+extern set_t set;				// (cvideo.c)
+#define mus_set		set.mus
+void set_load(void);
+const char *set_save(void);		// as save_close
+
 #endif

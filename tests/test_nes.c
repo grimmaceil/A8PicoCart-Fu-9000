@@ -24,6 +24,7 @@
 #include "nplayer.h"
 #include "vpad.h"
 #include "nes/boards.h"
+set_t set;				// (cvideo.c's)
 
 static int failures, cases;
 #define CHECK(c) do { cases++; if (!(c)) { failures++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)

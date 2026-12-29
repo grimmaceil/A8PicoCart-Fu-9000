@@ -120,6 +120,7 @@ static void lcd_draw_line(int l, const uint32_t *px)
 
 static const uint32_t white[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 
+static void size(void) { cv.y0 = set.gb_size ? 48 : 12, cv.ny = set.gb_size ? LCD_HEIGHT : 216; }
 static bool gb_frame(void)
 {
 	while (m->lines < LCD_HEIGHT)			// the LCD is off, or went off: white, or the rows would show a picture three frames old
@@ -127,11 +128,13 @@ static bool gb_frame(void)
 	m->lines = 0;
 	audio_frame();
 	bool quit = cv_frame();
-	if (cv.key == 0x17)						// Z: 1:1 in the middle and back
-		cv.y0 ^= 12 ^ 48, cv.ny ^= 216 ^ LCD_HEIGHT;
-	unsigned set = m->set + (cv.key == 0x0F) - (cv.key == 0x0E);		// = brighter, - darker
-	if (set != m->set && set < SETTINGS)
-		m->set = set, greys();
+	set.gb_size ^= cv.key == 0x17;				// Z: 1:1 in the middle and back
+	unsigned l = set.gb_light + (cv.key == 0x0F) - (cv.key == 0x0E);		// = brighter, - darker
+	if (l < SETTINGS)
+		set.gb_light = l;
+	if (m->set != set.gb_light)
+		m->set = set.gb_light, greys();
+	size();
 	audio_begin();
 	return quit;
 }
@@ -222,7 +225,7 @@ const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t ba
 		gb->io[io[i][0]] = io[i][1];
 	gb->div0 = -0xABCC, gb->lcd_ev = LCD_LINE_CYCLES;
 	audio_init(&m->apu);
-	m->set = SETTINGS - 2, greys();
+	m->set = set.gb_light, greys();
 	return NULL;
 }
 
@@ -230,7 +233,7 @@ uint32_t gb_battery(void) { return m->battery; }
 
 void gb_main(void)
 {
-	cv.y0 = 12, cv.ny = 216;
+	size();
 	lcd_draw_line(0, white);			// (LY is 0 already when the boot ROM is done: the first frame starts with line 1)
 	audio_begin();
 	__gb_run(&m->gb);
