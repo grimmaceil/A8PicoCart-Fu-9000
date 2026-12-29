@@ -91,6 +91,9 @@ static void NOINL entry(void)		/* the zone S.dll is at. Its DLI comes now: with 
 }
 static inline int holey(u32 a) { return a & 0x8000 && ((S.hole & 0x40 && a & 0x1000) || (S.hole & 0x20 && a & 0x800)); }
 #define PUT(at, m, v)	do { u32 h_ = (at), w_ = h_ >> 2, s_ = (h_ & 3) * 8; cells[w_] = (cells[w_] & ~((m) << s_)) | (v) << s_; if (s_) { s_ = 32 - s_; w_ = (w_ + 1) & 63; cells[w_] = (cells[w_] & ~((m) >> s_)) | (v) >> s_; } } while (0)
+/* the same where nothing wraps: t the word, s the shift in it. d's cells that aren't 0 */
+#define PUT4(t, s, d, pal)	do { u32 d_ = (d), m_ = (d_ | d_ >> 1) & 0x01010101; m_ = (m_ << 8) - m_; d_ = (d_ | (pal)) & m_; if (!(s)) (t)[0] = ((t)[0] & ~m_) | d_; \
+	else { (t)[0] = ((t)[0] & ~(m_ << (s))) | d_ << (s); (t)[1] = ((t)[1] & ~(m_ >> (32 - (s)))) | d_ >> (32 - (s)); } } while (0)
 /* a line's list: what it costs in MARIA's clocks (the Software Guide's appendix 3), and, if it is to be seen, its cells */
 static int NOINL list(int draw)
 {
@@ -111,6 +114,7 @@ static int NOINL list(int draw)
 			for (; w; w--, a++) { u32 at = g | fb(a & 0xFFFF);
 				for (int i = 0; i < (k ? 2 : 1); i++, at++) { u32 d = fb(at & 0xFFFF);
 					if (S.wmode) { d = (d & 0x0C) | d >> 6 | (d & 3) << 10 | (d & 0x30) << 4; u32 m = d | d >> 1; m = ((m | m >> 2) & 0x101) * 255; d = (d | pal) & m; m |= full & 0xFFFF; PUT(h, m, d); h = (h + 2) & 255; }
+					else if (!full && h < 249) { if (d) PUT4(cells + (h >> 2), (h & 3) * 8, sp4[d], pal); h += 4; }
 					else { d = sp4[d]; u32 m = ((d | d >> 1) & 0x01010101) * 255; d = (d | pal) & m; m |= full; PUT(h, m, d); h = (h + 4) & 255; } } }
 			continue;
 		}
@@ -121,7 +125,12 @@ static int NOINL list(int draw)
 			if (holey(a)) { cost += 3; if (w && !holey((a + c) & 0xFFFF)) { a = (a + c) & 0xFFFF; continue; } break; }		/* (what is left lies in the hole too) */
 			cost += 3 * c; q = rp[a >> 7]; if (!q) q = a < 0x200 && a & 0xC0 ? mem : 0; if (q) q += a; a = (a + c) & 0xFFFF;
 			if (!see || !q) { h += c << (S.wmode ? 1 : 2); h &= 255; continue; }
-			if (S.wmode) for (; c; c--, h = (h + 2) & 255) { u32 d = *q++; if (!(d | full)) continue; d = (d & 0x0C) | d >> 6 | (d & 3) << 10 | (d & 0x30) << 4; u32 m = d | d >> 1; m = ((m | m >> 2) & 0x101) * 255; d = (d | pal) & m; m |= full & 0xFFFF; PUT(h, m, d); }
+			if (S.wmode && !full && h + 2 * c < 257) { u8 *t = CELL + h; h = (h + 2 * c) & 255; u32 l = pal & 255;		/* two cells a byte: palette bits 3-2 and 1-0, colour bits 7-6 and 5-4; colour 0 of a palette hides too, as the background */
+				for (; c; c--, t += 2) { u32 d = *q++; if (d & 0xCC) t[0] = (d & 12) | d >> 6 | l; if (d & 0x33) t[1] = (d & 3) << 2 | (d >> 4 & 3) | l; } }
+			else if (S.wmode) for (; c; c--, h = (h + 2) & 255) { u32 d = *q++; if (!(d | full)) continue; d = (d & 0x0C) | d >> 6 | (d & 3) << 10 | (d & 0x30) << 4; u32 m = d | d >> 1; m = ((m | m >> 2) & 0x101) * 255; d = (d | pal) & m; m |= full & 0xFFFF; PUT(h, m, d); }
+			else if (!full && h + 4 * c < 253) { u32 *t = cells + (h >> 2); int s = (h & 3) * 8; h += 4 * c;		/* (most of what is drawn) */
+				if (!s) { for (; c; c--, t++) { u32 d = *q++; if (d) PUT4(t, 0, sp4[d], pal); } }
+				else for (; c; c--, t++) { u32 d = *q++; if (d) PUT4(t, s, sp4[d], pal); } }
 			else for (; c; c--, h = (h + 4) & 255) { u32 d = *q++; if (!(d | full)) continue; d = sp4[d]; u32 m = ((d | d >> 1) & 0x01010101) * 255; d = (d | pal) & m; m |= full; PUT(h, m, d); }
 		}
 	}
@@ -209,7 +218,7 @@ static void line(int y)
 	N.en = 0;
 	if (y >= 8 && y < 248) {
 		int k = y - 8, o = SCREEN + k * 40 + (k >= 51 ? 8 : 0) + (k >= 153 ? 16 : 0), lms = k == 0 || k == 51 || k == 153, md = S.reg[0x1C] & 3; N.m = &mpic; N.x0p = lms ? 8 : 6;
-		if (S.newcol) { S.newcol = 0; for (int i = 0; i < 32; i++) col7[i] = S.reg[i & 3 ? i : 0] & 254; }
+		if (S.newcol) { S.newcol = 0; u8 d = 0; for (int i = 0; i < 32; i++) { u8 c = S.reg[i & 3 ? i : 0] & 254; d |= c ^ col7[i]; col7[i] = c; } if (d) pic_gen++; }
 		mline(1); sound(N.x0p - 10);
 		int t = N.en ? N.ev[N.en - 1].x + 7 : N.x0p - 3; if (S.oc > NPIECE - 6) t = 200;		/* (the stream is nearly full: no more writes, the colours as they are) */
 		N.en += pic_line(cells, md, S.f->win + o, S.f->win + 0x400 + y, N.ev + N.en, t);
