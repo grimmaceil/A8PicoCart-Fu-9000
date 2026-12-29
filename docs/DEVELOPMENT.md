@@ -168,8 +168,10 @@ prints a line a job; an unexpected result comes with its output. The setup and t
 - **Every suite that can runs there, on every host**; single runs stay on the PC. The Windows host
   (hal9000) has the fastest thread and is the only one with Altirra: it stands first in the hosts
   file, since a `video` run is one thread for minutes.
-- **One suite after the other**, not `all`. The machines are shared with the diagnostics project
-  through one run log, `~/.atari-bench/runs.log`: start only when its last line is an `END`.
+- **The machines are shared by every session on the PC, through one line**, first come first served:
+  `~/.atari-bench/dispatch.py` (its head has the options; `show` lists the runs and the line).
+  `bench.py` stands in it by itself; anything else heavy is started with its `run`. Only the user lets
+  one in first.
 - Suites: `sim`, `altirra`, `video`, `cores` (a core's speed gate on a folder of games), `ghdl` (the
   video player on the MiSTer fault core).
 

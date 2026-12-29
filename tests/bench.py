@@ -13,13 +13,13 @@
   --hosts FILE: the bench's machines (default .superpowers/bench-hosts.json, outside git)
   --map: default the UF2's name with .elf.map
 
-From Git Bash: the sim's runs are listed here, by run_all.sh itself (BENCH_LIST=1). It waits while the
-shared run log (~/.atari-bench/runs.log, this repository's and the diagnostics repository's benches) has
-a run open, then logs its START. A host that doesn't answer is left out with a line; the others get a
+From Git Bash: the sim's runs are listed here, by run_all.sh itself (BENCH_LIST=1). It stands in
+the machines' one line (~/.atari-bench/dispatch.py, every session's on this PC): that runs this same command when
+its turn comes, on the hosts it gives (DISPATCH_HOSTS), and logs START and END. A host that doesn't answer is left out with a line; the others get a
 fresh copy of source/, tests/, build/rom/ and the firmware (fw/), and one tests/bench_worker.mjs each;
 the jobs go out the longest first (build/bench-times.json), never more on a host than its slots, the
 Altirra parts only to hosts with altirra_slots. A line per job as it ends, an unexpected one with its
-output; every output in build/bench/<suite>/<n>.txt; END in the log. Exit status: the number of
+output; every output in build/bench/<suite>/<n>.txt. Exit status: the number of
 unexpected results.
 
 ghdl: the hosts with ghdl_core (the fault core's tree there, absolute, only ever read) and ghdl_slots (its
@@ -35,7 +35,6 @@ video: every argument that is a file or folder here goes to the hosts' fw/v/<run
 host=fNNN-a.pgm its -b.pgm too and the snd.raw beside it (a NES game's sound), of a clip its .expect; and the two OS ROMs (reset=, button=: the OS's own cold start). A run is one thread for minutes: the host with the fastest thread stands first in the hosts file.
 """
 import argparse
-import datetime
 import io
 import json
 import math
@@ -53,8 +52,9 @@ from pathlib import Path
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TIMES, OUT = os.path.join(ROOT, 'build', 'bench-times.json'), os.path.join(ROOT, 'build', 'bench')
 SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'LogLevel=ERROR']
-LOG = Path(os.environ.get('ATARI_BENCH_RUNLOG') or Path.home() / '.atari-bench' / 'runs.log')	# both benches' runs, a line an event
-# <time> START <id> <repo> <suite> eta <time>; <time> END <id> <repo> <suite> rc <rc or word> <seconds>s
+LINE = Path.home() / '.atari-bench' / 'dispatch.py'
+NEEDS = dict(sim='360 --os any --cores all', video='600 --os any --cores all', cores='1200 --os any --cores all', all='2400 --os any --cores all --need hal9000',	# for the line: seconds, what it runs on
+             altirra='2400 --os windows --on altirra --cores all', ghdl='1200 --os linux --on ghdl --cores 1')
 lock = threading.Lock()
 GHDL = (('ntsc', 155000), ('pal', 150000))	# the ghdl suite's jobs, the longest first: to the first sync (NTSC: two frames, PAL one), then 3 fields
 
@@ -160,6 +160,11 @@ def main():
         sys.exit('bench: no tests/altirra/roms/osb_ntsc.rom (the 400/800 OS rev B the core starts)')
     hosts = json.load(open(a.hosts))['hosts']
     hosts = ghdl_hosts(hosts) if a.suite == 'ghdl' else [h for h in hosts if a.suite in ('sim', 'all', 'cores', 'video') or h.get('altirra_slots')]
+    if not a.dry:
+        if 'DISPATCH_HOSTS' not in os.environ:
+            return subprocess.run([sys.executable, LINE, 'run', '--repo', 'cart', '--suite', a.suite, '--mem', '8', '--spread', '--eta', *NEEDS[a.suite].split(),
+                                   '--', sys.executable, os.path.abspath(__file__), *sys.argv[1:]]).returncode
+        hosts = [h for h in hosts if h['name'] in os.environ['DISPATCH_HOSTS'].split(',')]
 
     # the sim's runs, listed here before the copy (the reader's bad page is made then)
     jobs = []
@@ -185,33 +190,7 @@ def main():
                 print('job %d, %s, in tests/ghdl:\n%s' % (j['n'], j['key'], ghdl_sh(h, j['std'], j['cycles'])))
         return 0
 
-    # the shared run log: wait while a run is open (a START without its END, not stale: stale once now is past
-    # eta + (eta - start)), checking every 30 s; then START, with the eta of this suite's last run here that ran through
-    # (none: as measured, the sim 6 min, Altirra 6 wide ~40 min with its start-up stall)
-    now, iso, shown = datetime.datetime.now, datetime.datetime.fromisoformat, None
-    while True:
-        ev = [l.split() for l in open(LOG)] if LOG.exists() else []
-        ev = [w for w in ev if w[1:2] == ['START'] and len(w) == 7 or w[1:2] == ['END'] and len(w) == 8]	# (others skipped)
-        runs = {e[2]: e for e in ev if e[1] == 'START'}
-        for e in ev:
-            if e[1] == 'END':
-                runs.pop(e[2], None)
-        runs = [e for e in runs.values() if now() <= iso(e[6]) + (iso(e[6]) - iso(e[0]))]
-        if not runs:
-            break
-        if [e[2] for e in runs] != shown:
-            shown = [e[2] for e in runs]
-            print('bench: waiting for ' + '; '.join('%s %s (started %s, ETA %s)' % (e[3], e[4], e[0][11:16], e[6][11:16]) for e in runs))
-        time.sleep(30)
-    last = [int(e[7].rstrip('s')) for e in ev if e[1] == 'END' and e[3:5] == ['cart', a.suite] and e[6].lstrip('-').isdigit()]	# (run through)
-    t0, rid = time.time(), '%d-%d' % (time.time(), os.getpid())
-    def event(s):
-        LOG.parent.mkdir(parents=True, exist_ok=True)
-        with open(LOG, 'a') as f:
-            f.write('%s %s\n' % (now().isoformat(timespec='seconds'), s))
-    event('START %s cart %s eta %s' % (rid, a.suite, (now() + datetime.timedelta(
-        seconds=last[-1] if last else dict(sim=360, altirra=2400, all=2400, ghdl=1200, cores=1200, video=600)[a.suite])).isoformat(timespec='seconds')))
-    rc, procs = 'failed', []
+    t0, procs = time.time(), []
     def take(h):	# an answer, and the host's old copy taken away
         rc, out, err = node(h, 'for (const d of ["source", "tests", "build", "fw"]) require("fs").rmSync(%s + "/" + d, {recursive: true, force: true})'
                             % json.dumps(h['root']))
@@ -243,7 +222,7 @@ def main():
             hosts = [h for h, ok in zip(hosts, each(prep, hosts)) if ok]
         if not hosts:
             print('bench: no host left, nothing run')
-            return 1	# (rc stays failed)
+            return 1
 
         parts = sum(h.get('altirra_slots', 0) for h in hosts)
         if 'altirra' in suites:
@@ -340,16 +319,10 @@ def main():
             print('ghdl: %d failed check(s) in %d runs; the traces: <root>/ghdl/out/<std>/core.trace on the host' % (bad['ghdl'], len(jobs)))
         el = time.time() - t0
         print('%dm%02ds; jobs: %s' % (el // 60, el % 60, ', '.join('%s %d' % (h['name'], sum(r[0] == h['name'] for r in res.values())) for h in hosts)))
-        if all(r[1] is not None for r in res.values()):	# (ran through: every job has its result; else END says failed)
-            rc = sum(bad.values())
         return sum(bad.values())
-    except KeyboardInterrupt:
-        rc = 'interrupted'
-        raise
     finally:
         for p in procs:
             p.kill()
-        event('END %s cart %s rc %s %ds' % (rid, a.suite, rc, time.time() - t0))
 
 
 if __name__ == '__main__':

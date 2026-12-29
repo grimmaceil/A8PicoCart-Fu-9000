@@ -906,22 +906,15 @@ run to run; `out/<std>`, a run's files and traces, which stay there. The checker
 `build/bench/ghdl/1.txt` (PAL) and `2.txt` (NTSC), or GHDL's last five lines if the run failed. The player's bytes are
 the committed `vplayer.h`'s. `--dry` prints the plan with no ssh and without touching the log.
 
-**The shared run log**, `~/.atari-bench/runs.log` on the notebook (`ATARI_BENCH_RUNLOG` gives another, for tests): this
-repository's bench and the diagnostics repository's use the same machines, so each logs its runs there, one line an
-event:
-
-    <time> START <id> <repo> <suite> eta <time>
-    <time> END <id> <repo> <suite> rc <exit status, or interrupted / failed> <seconds>s
-
-`id` is the run's start (Unix time) and its process id; `repo` is `cart` here (`diag` there). A run is open from its
-START until its END, or until it is stale: past its eta by as long again as the eta was from its start. Before its copy
-a run waits while any run is open, either repository's (a line when that changes, checked every 30 s); then it logs its
-START, with the eta from this suite's last END here that ran through (none yet: sim 6 min, altirra and all 40, ghdl and
-cores 20, video 10), and its END whatever way it ends.
+**The line.** Every session on the PC shares these machines through `~/.atari-bench/dispatch.py`, first come first served.
+`bench.py` hands it its own command: when the turn comes the line runs that again with `DISPATCH_HOSTS`, the machines it
+gives (one or more of the hosts file's), and logs START and END, with the machines and the status, in
+`~/.atari-bench/runs.log`. `NEEDS` in `bench.py` says what a suite needs. A run cut off on the PC keeps its machines: see
+that nothing of it runs there any more, then `dispatch.py end ID`.
 
 **A run:**
 
-1. The wait and the START above; each host is asked to take its old copy away. One that doesn't answer is left out with
+1. Its turn; each host is asked to take its old copy away. One that doesn't answer is left out with
    a line.
 2. The jobs: `BENCH_LIST=1 bash tests/sim/run_all.sh` prints each run's script and arguments instead of running it; the
    Altirra parts are `run_all.py --part K/N`.
