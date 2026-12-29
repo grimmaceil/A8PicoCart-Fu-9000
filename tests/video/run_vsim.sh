@@ -1,7 +1,7 @@
 #!/bin/bash
 # The video player on a simulated Atari (tests/video/vsim.c), by hand, on any
 # .A8V (WSL/Linux): tests/video/run_vsim.sh FILE.A8V [FRAMES] [OPTIONS]
-# (OPTIONS: fault=missstart|dropclock|dupclock[@FRAME], key=..., held, machine=ntsc|pal, gtia=ntsc|pal,
+# (OPTIONS: fault=missstart|dropclock|dupclock|slip|missplit|dupsplit|missend[@FRAME], reset=, pause=, quit=FRAME, key=..., held, machine=ntsc|pal, gtia=ntsc|pal,
 # period=US, noexpect, at=CYCLE, float=FRAME.LINE.CYCLE [floatn=N] [ret=menu|sled|video]
 # [fdma] or floatcyc=N: the cart's button; see vsim.c). What the Atari gets is checked against
 # FILE.expect beside it (tests/video/mkclip.py); noexpect, for any other .A8V,

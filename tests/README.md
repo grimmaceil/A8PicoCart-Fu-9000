@@ -571,11 +571,11 @@ its DMA on in every frame. That much holds with `noexpect`, for any `.A8V`. With
 `vpos.h`, mode 2 as it is; the sound's level on each line at `vpos.h`'s position; and the cart's measured step against
 the machine's rate.
 
-`run_tests.sh` plays the made-up clips 501 times:
+`run_tests.sh` plays the made-up clips 645 times:
 
 | Runs | What |
 |---|---|
-| 208 | the first four clips on all four ANTIC/GTIA pairs: 600 frames; a lost VID_START, a WSYNC write the cart misses or counts twice (`fault=missstart`, `dropclock`, `dupclock`), each mended within the frame after it; each key that stops it, held from the start too, which mustn't stop it |
+| 352 | the first four clips on all four ANTIC/GTIA pairs: 600 frames; a lost VID_START, a WSYNC write the cart misses or counts twice, a slip, a VID_FIELD at the split or the end missed or doubled (`fault=`), each mended within the frame after it; RESET in the picture's top and bottom; `P`; the player gone (`quit=`); each key that ends it, held from the start too, which mustn't end it |
 | 48 | four more, packed sound and mode 2, on the same pairs |
 | 13 | the last two, and machines 1% slow and fast |
 | 4 | the repository's samples, `video/SAMPLE.A8V` and `SAMPLE GREY.A8V`, with `noexpect` |

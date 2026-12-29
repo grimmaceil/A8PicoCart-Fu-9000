@@ -74,9 +74,9 @@ so VID_START comes in the second frame on NTSC and in the first on PAL; then 3 w
 ## The runs of 2026-12-29 (v0.4.2.20, the shared player)
 
 On the bench (benchvm, GHDL 5.0.1 LLVM), 12 minutes a run: **both traces PASS**.
-VID_START at clock 59,616, data `$04` (PAL 35,448, `$01`); the fields 29,868 (PAL 35,568) apart. Both standards the same: The WSYNC writes' latest cycle and slack: picture lines 99 (4), the LMS
-lines 32 and 134 101 (2), as `vplayer`'s; the other blank lines 85 (18), the last four 89 (14), line 0 94 (9). PRIOR lands on 107-112 and
-COLBK on 111-117 of the line before.
+VID_START at clock 59,616, data `$04` (PAL 35,448, `$01`); the fields 29,868 (PAL 35,568) apart. Both standards the same: the
+WSYNC writes' latest cycle and slack: picture lines 99 (4), the LMS lines 32 and 134 101 (2), as `vplayer`'s; the other blank lines 85
+(18), the last four 89 (14), line 0 94 (9). PRIOR lands on 107-112 and COLBK on 111-117 of the line before.
 
 ## The runs of 2026-12-19 (v0.3.8, `vplayer.asm`)
 
