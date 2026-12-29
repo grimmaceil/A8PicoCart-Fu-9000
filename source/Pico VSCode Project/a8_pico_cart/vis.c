@@ -700,15 +700,14 @@ static void demo(void)
 	letters(s, p - s, t >> 1, n - 20, 2, 3);
 }
 
-// 12: a dead channel: snow, a word of it eight instructions; the hum's band, half as dense, rolls down through it
+// 12: a dead channel: snow, a word of it six instructions
 static void snow(void)
 {
 	uint32_t s = (v->e.n + 1) * 2654435761u, *d = mu_row(0);
 	for (int y = 0; y < mu.rows; y++) {
-		int hum = (uint8_t)(y - (v->e.n >> 1)) < 56 ? 9 : 0;
 		mu_line[y] = MU_TEXT;
 		for (int i = 0; i < 10; i++)
-			s ^= s << 13, s ^= s >> 17, s ^= s << 5, *d++ = s & s >> hum;
+			s ^= s << 13, s ^= s >> 17, s ^= s << 5, *d++ = s;
 	}
 }
 

@@ -13,6 +13,7 @@
 //   turned             a picture turned up by n lines is the same picture, its first n lines last
 //   crack              the crack intro's texts: both go to the left, as one reads; the large one's letters are whole, and each climbs and falls over
 //                      the arch on its way, by half its own height at least, smoothly
+//   even               the static is only that: as dense in every 8 lines of every field, no band, and new in each
 //   head               the dancer's head is on his neck, not before his chest, in every dance, and all of it in the picture
 // test_vis FOLDER [PICTURE]    the palettes' (tools/a8video); one picture's fields alone (run_tests.sh runs them side by side; 0: and the rest)
 #include <math.h>
@@ -242,6 +243,20 @@ static void crack(void)
 		CHECK(lit > 40 && !memcmp(col[1], col[0] + 4, 76 * sizeof(int)), "crack: %d rows: the small text doesn't go left", rows);
 	}
 }
+static void even(void)
+{
+	static uint8_t was[7680];
+	start(VIS_SNOW, 1, 0, 192);
+	for (int t = 0; t < 600; t++) {
+		field(t, 0, 1), vis_frame();
+		for (int y = 0, n; y < 192; y += 8) {
+			for (int i = n = 0; i < 320; i++) n += __builtin_popcount(win[16 + 40 * y + i]);
+			CHECK(n > 1024 && n < 1536, "even: field %d: %d of 2,560 points lit in lines %d to %d", t, n, y, y + 7);
+		}
+		CHECK(memcmp(was, win + 16, 7680), "even: field %d is the one before", t);
+		memcpy(was, win + 16, 7680);
+	}
+}
 static void head(void)
 {
 	for (int rows = 128; rows <= 192; rows += 64)
@@ -314,7 +329,7 @@ int main(int c, char **a)
 		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
 	}
 	if (only < 1)
-		scopes(), sliders(), nothing(), turned(), crack(), head();
+		scopes(), sliders(), nothing(), turned(), crack(), even(), head();
 	if (only < 0 || only == VIS_N)
 		alone();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);
