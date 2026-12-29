@@ -2939,6 +2939,7 @@ void atari_cart_main()
 
 	int cartType = 0;
 	char path[256] = "";	// the file opened last, the folder left last: READ_CUR_DIR puts the menu's bar there
+	static char tune_tag[5];		// "#3" left of entry [4]: the playlist's entries, just changed there, till the folder is read again
 	static char ARENA_WORK namePath[DRIVE_PATH_MAX + 16];	// an entry's path, for its name or the drive list
 
 	/*
@@ -3113,6 +3114,7 @@ void atari_cart_main()
 			path_restored = false;
  			int ret = !not_saved && read_directory(curPath);	// (after a session whose save found no room: that first, errorBuf; the menu then asks again)
 			not_saved = picked = false;
+			tune_tag[0] = 0;
 			if (ret) {
 				cart_d5xx[0x01] = 0;	// ok
 				cart_d5xx[0x02] = num_dir_entries;
@@ -3145,6 +3147,8 @@ void atari_cart_main()
 				drive = drive_list_find(&drive_list, namePath);
 			}
 			menu_margin(entry[n].isDir, drive, (char*)&cart_d5xx[MENU_MARGIN_OFFSET]);
+			if (tune_tag[0] && n == (uint8_t)tune_tag[4])
+				strcpy((char *)&cart_d5xx[MENU_MARGIN_OFFSET], tune_tag);
 		}
 		// THE MENU'S BANNER: chunk n of it (banner.c)
 		else if (cmd == CART_CMD_BANNER)
@@ -3165,13 +3169,23 @@ void atari_cart_main()
 			cart_d5xx[0x01] = len;
 		}
 		// DRIVE LIST: entry n is the next disk / the last disk goes.
-		// $D501 = 1 if the list changed, $D502 = the number of disks
+		// $D501 = 1 if the list changed, $D502 = the number of disks.
+		// Entry n a tune: /PLAYLIST.M3U's, and "#3", its entries, left of it
 		else if (cmd == CART_CMD_ADD_DRIVE || cmd == CART_CMD_REMOVE_DRIVE)
 		{
 			int n = cart_d5xx[0x00];
 			DIR_ENTRY *entry = (DIR_ENTRY *)&cart_ram[0];
 			bool changed = false;
-			if (cmd == CART_CMD_REMOVE_DRIVE)
+			int tune = n < num_dir_entries ? is_music_file(entry[n].long_filename) : 0;
+			if (tune) {
+				bool off = cmd == CART_CMD_REMOVE_DRIVE;
+				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
+				if ((changed = off || tune != MUS_LIST)) {
+					f_mount(&FatFs, "", 1);
+					snprintf(tune_tag, 4, "#%d", lst_add(off ? NULL : namePath)), tune_tag[4] = n;
+					f_mount(0, "", 1);
+				}
+			} else if (cmd == CART_CMD_REMOVE_DRIVE)
 				changed = drive_list_remove_last(&drive_list);
 			else if (n < num_dir_entries && !entry[n].isDir) {	// (a type list's row: no image, nothing added)
 				entry_path(namePath, sizeof(namePath), curPath, &entry[n]);
@@ -3179,7 +3193,7 @@ void atari_cart_main()
 			}
 			cart_d5xx[0x01] = changed;
 			cart_d5xx[0x02] = drive_list.count;
-			if (changed && remember_on)
+			if (changed && !tune && remember_on)
 				remember_store();
 		}
 		// BASIC FOR DISK IMAGES: $D500 = 1 switches it over (a tap of OPTION),
@@ -3310,6 +3324,7 @@ void atari_cart_main()
 			if (cartType == CART_TYPE_BIG) cartType = CART_TYPE_NONE;	// (cart_ram, as READ_CUR_DIR)
 			bigcart_forget();
 			strcpy(searchStr, (char*)&cart_d5xx[0x00]);
+			tune_tag[0] = 0;
 			int	ret = search_directory(curPath, searchStr);
 			if (ret) {
 				cart_d5xx[0x01] = cart_d5xx[0x04] = 0;	// ok

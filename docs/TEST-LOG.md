@@ -19,9 +19,20 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.15: the menu's screen saver, playlists
+
+**A test build, not flashed yet.** v0.4.2.14 and two more of the user's wishes of 2026-12-29: "Incorporate screen saver into menu, just randomly pick one, non audio if nothing is playing and exit on
+first input without acting on it"; "A big request would be playlists."
+
+- **The menu's screen saver:** the OS's own idle count (ATRACT, 28 steps: 119 s on NTSC, 143 on PAL) starts a music session without a tune, one of nine pictures that need no sound. Its end is a session's:
+  the menu starts again. Nothing is written, no line in `/CART.LOG`.
+- **The bar** comes back to the file opened last and, out of a folder, to that folder: the cart says where (`$D504` of READ_CUR_DIR).
+- **Playlists:** `>` and `<` on a tune write `/PLAYLIST.M3U`; `.M3U` and `.M3U8` from a PC play (`test_music`: paths of every kind, both ways round, what is missing or refused passed over).
+- **Whole sessions** on the firmware: the saver on NTSC and PAL, 0 underruns, every line as the PC's harness has it; after it the bar, and a playlist written and taken away in the simulated flash.
+
 ## v0.4.2.14: the list with the music going on, the dance floor
 
-**A test build, not flashed yet.** v0.4.2.13 and three more of the user's wishes of 2026-12-29: "continue to play music and exit back to the menu with music still playing until any other file is
+**A test build, not flashed yet.** Commit `d066a61`, md5 `f7cf0f48a06459ccfbae65cfd06d5d63`. v0.4.2.13 and three more of the user's wishes of 2026-12-29: "continue to play music and exit back to the menu with music still playing until any other file is
 selected, besides txt"; the mascot, the asterisk and Dario on "disco dance floor lights , country dance floor , spinning in a field", from "real rotoscoped dancers"; "a one color cycling but hi-res" scope.
 
 - **The list** ([design](superpowers/specs/2026-12-29-screen-layer-design.md)): drawn by the Pico, the menu's order and keys, in slices of 64 entries a field, so that no field of music is late.

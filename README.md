@@ -74,7 +74,7 @@ release, v0.4.2, but for the first list.
 
 ### After v0.4.2: not released yet
 
-In the test builds; the newest is v0.4.2.14 (2026-12-29). "Tried" means on the user's Ataris.
+In the test builds; the newest is v0.4.2.15 (2026-12-29). "Tried" means on the user's Ataris.
 
 - **Atari 7800 games** (`.A78`) in full colour (tried).
 - **Saved games:** a NES, Game Boy or Master System cartridge's battery saves are kept as `NAME.SAV` beside the game
@@ -580,6 +580,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * v0.4.2.12: the music player plays MED 4 modules (MED 2.10 to 3.x), with the synth sounds' command E.
   * v0.4.2.13: the music player's controls: an equalizer, high and low pass, back and on in a tune, a loop, a screen saver; seven more pictures, the scope in colour.
   * v0.4.2.14: `Esc` in the music player opens the folder's list with the music going on, texts too; a dance floor of real dancers' moves and fine scopes among the pictures.
+  * v0.4.2.15: a screen saver in the menu, a picture by chance; the highlight comes back to the file or folder it was on; playlists (`.M3U`), made with `>` in the menu or on a PC.
 
 ## Credits
 

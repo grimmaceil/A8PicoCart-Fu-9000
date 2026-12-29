@@ -29,10 +29,12 @@ So the layer is there for five of seven; the videos do the music's job in code o
 1. **The menu as a program of the layer:** the list, the search, the settings, the text reader. Music goes on in it: a tune's core runs beside the list instead of beside a picture. A tune or a
    `.TXT` opens with the music on; anything else ends it. Its screen saver: a picture at random, silent if nothing plays, and the first key or stick only ends it.
    The old menu stays in the ROM until the new one has run on the user's machines, then goes.
-   Begun in v0.4.2.14 (`list.c`): the folder's list and the text reader, opened from the music player.
+   Begun in v0.4.2.14 (`list.c`): the folder's list and the text reader, opened from the music player. v0.4.2.15: the screen saver, over the old menu (a session
+   without a tune, command $0F; the ROM starts again after it and asks where its bar goes).
+   Found on the way: a session ends with a restart of the Atari, so a program or cartridge picked in a menu of the layer starts about as much later as a RESET takes (not measured).
 2. **Videos on the mixed loop.** `video_run` becomes a program like the music: a frame of the file to the lines, its sound to `cv.snd`. `vplayer.asm` and the second loop go. Proof: the simulator's
    video runs, picture and sound to the byte, as now.
-3. **Playlists** (`.M3U`).
+3. **Playlists** (`.M3U`): done in v0.4.2.15, from the old menu too (`>`, `<`).
 4. **Plug-ins,** if they still pay (below).
 
 ## Plug-ins (`.a8p`): the numbers

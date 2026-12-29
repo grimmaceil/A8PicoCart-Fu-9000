@@ -543,6 +543,60 @@ static void menus_saver(void)
 	start("", 600 * 60 + 91, 0, ""), mu.page = 3, mus_main();
 	CHECK(mu.roll == 4 && anys == 1 && fr == last, "ten minutes on: %d lines up, %d pictures", mu.roll, anys);
 }
+static int add(const char *path) { char s[300]; return lst_add(strcpy(s, path)); }
+static const char *bytes(const char *path)
+{
+	static char t[600];
+	FIL f;
+	UINT n = 0;
+	f_open(&f, path, FA_READ), f_read(&f, t, sizeof t - 1, &n), t[n] = 0, f_close(&f);
+	return t;
+}
+// a playlist: its lines in turn, both ways and round, over what isn't there, is refused or is no tune; the list (ESC) is on it
+static void playlists(void)
+{
+	static const char *const want[] = {"/PL/one.mod", "/PL/Sub/A long tune name.mod", "/A/a.mod", "/LIST/ABC/ONE.MOD"};
+	char dir[256], alt[13], show[37];
+	f_mkdir("/PL"), f_mkdir("/PL/Sub"), file("/PL/one.mod", "A"), file("/PL/Sub/A long tune name.mod", "A"), file("/PL/bad.mod", "X"), file("/PL/b.txt", "A"), file("/PL/z.mod", "A");
+	file("/PL/MIX.M3U", "#EXTM3U\r\n#EXTINF:1,One\r\none.mod\r\n\r\nSub\\A long tune name.mod\r\nmissing.mod\r\nNoFolder/x.mod\r\nbad.mod\r\nb.txt\r\nMIX.M3U\r\nE:\\A\\a.mod\n../LIST/ABC/ONE.MOD");
+	strcpy(mu.path, "/PL/MIX.M3U"), mu.base = (uintptr_t)disk;
+	const char *m = mus_open();
+	CHECK(!m && !strcasecmp(mu.path, want[0]) && !strcmp(mu.name, "one.mod"), "opened: %s, %s", m, mu.path);
+	for (int dir = 1; dir >= -1; dir -= 2)
+		for (int i = 1; i < 9; i++) {
+			do mus_step(dir); while (tune_open());
+			CHECK(!strcasecmp(mu.path, want[(40 + dir * i) % 4]), "step %d of %d: %s", i, dir, mu.path);
+		}
+	run("/PL/MIX.M3U", 60, 0, "10:p=20 20:p=0 30:p=20 40:p=0");		// two back from the first
+	CHECK(opens == 3 && !strcasecmp(mu.path, want[2]), "in the player: %d opens, %s", opens, mu.path);
+	look = rows, run("/PL/MIX.M3U", 60, 0, "10:p=10 20:p=0 30:k=1C");
+	CHECK(!strcmp(bar, "MIX.M3U") && !strcmp(page[0], "/PL/") && strstr(page[19], "A long tune name.mod") && opens == 2, "the list: on \"%s\" in %s, plays \"%s\"", bar, page[0], page[19]);
+	look = NULL, run("/PL/MIX.M3U", 60, 0, "30:k=1C 50:k=1C");
+	CHECK(mus_end(dir, alt, show) == 1 && !strcmp(dir, "/PL") && !strcmp(alt, "MIX.M3U"), "to the menu: %s %s", dir, alt);
+	look = rows, run("/PL/MIX.M3U", 200, 0, "10:k=1C 30:p=80 31:p=0 40:p=80 41:p=0 50:p=1 51:p=0 80:p=10 81:p=0");		// a tune of the folder picked: the folder's order again
+	CHECK(!mu.page && opens == 3 && !strcasecmp(mu.path, "/PL/one.mod"), "a tune instead: %d opens, page %d, %s", opens, mu.page, mu.path);
+	look = NULL;
+	run("/PL/z.mod", 40, 0, "10:p=10 20:p=0");
+	CHECK(opens == 2 && !strcasecmp(mu.path, "/PL/one.mod"), "a folder's order has no playlist in it: %s", mu.path);
+
+	for (int i = 0; i < 3; i++) {		// none that plays: an answer, no endless round
+		file("/PL/NONE.M3U", i ? i > 1 ? "missing.mod\r\nbad.mod\r\n" : "#EXTM3U\r\n" : "");
+		strcpy(mu.path, "/PL/NONE.M3U"), m = mus_open();
+		CHECK(m && !strcmp(m, "No tune of this playlist plays"), "playlist %d: %s", i, m);
+	}
+	// '>' in the menu: a line more; '<': the last off, the file with its last. A line that wasn't ended is
+	f_unlink("/PLAYLIST.M3U");
+	CHECK(lst_add(NULL) == 0 && add("/A/a.mod") == 1 && add("/PL/one.mod") == 2 && add("/PL/Sub/ALONGT~1.MOD") == 3 && lst_add(NULL) == 2, "lines");
+	CHECK(!strcmp(bytes("/PLAYLIST.M3U"), "/A/a.mod\r\n/PL/one.mod\r\n"), "\"%s\"", bytes("/PLAYLIST.M3U"));
+	strcpy(mu.path, "/PLAYLIST.M3U"), m = mus_open(), mus_step(-1);
+	CHECK(!m && !strcasecmp(mu.path, "/PL/one.mod"), "its last: %s, %s", m, mu.path);
+	add("/PL/Sub/ALONGT~1.MOD");		// (by its long name, for a PC)
+	CHECK(!strcmp(bytes("/PLAYLIST.M3U"), "/A/a.mod\r\n/PL/one.mod\r\n/PL/Sub/A long tune name.mod\r\n"), "\"%s\"", bytes("/PLAYLIST.M3U"));
+	CHECK(lst_add(NULL) == 2 && lst_add(NULL) == 1 && lst_add(NULL) == 0 && f_stat("/PLAYLIST.M3U", &fno) == FR_NO_FILE, "the last off");
+	file("/PLAYLIST.M3U", "#EXTM3U\r\n/A/a.mod");
+	CHECK(add("/PL/one.mod") == 2, "after a line without an end");
+	CHECK(!strcmp(bytes("/PLAYLIST.M3U"), "#EXTM3U\r\n/A/a.mod\r\n/PL/one.mod\r\n"), "\"%s\"", bytes("/PLAYLIST.M3U"));
+}
 static void file_list(void)				// a file in pieces: written in turn with another
 {
 	static BYTE buf[512];
@@ -610,7 +664,7 @@ int main(void)
 	f_mkfs("", 0, work, sizeof work), f_mount(&fs, "", 1);
 	cv.top = win[0];
 	level_quiet(), level_never_clips(), baseline(), filters(), names(), notes(), by_alias(), file_list(), step_order(), changes(), pal_first_field();
-	panel(), saver(), seek(), loops(), pause_and_esc(), sliders(), lists(), menus_saver();
-	puts(bad ? "test_music: FAIL" : "test_music (levels, filters, names, notes, a file's list, the folder's order both ways, changes of tune, the panel, the screen saver, the time, the loop, the list, the menu's screen saver, a text, a pause, the sliders, PAL): PASS");
+	panel(), saver(), seek(), loops(), pause_and_esc(), sliders(), lists(), menus_saver(), playlists();
+	puts(bad ? "test_music: FAIL" : "test_music (levels, filters, names, notes, a file's list, the folder's order both ways, changes of tune, the panel, the screen saver, the time, the loop, the list, the menu's screen saver, playlists, a text, a pause, the sliders, PAL): PASS");
 	return !!bad;
 }

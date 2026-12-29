@@ -25,7 +25,7 @@ static const struct { char e[5]; uint8_t core; } mus_ext[] = {
 	{"SID", C_MOS}, {"PSID", C_MOS}, {"RSID", C_MOS}, {"SAP", C_MOS}, {"NSF", C_MOS}, {"NSFE", C_MOS},
 	{"CMC", C_MOS}, {"CM3", C_MOS}, {"CMR", C_MOS}, {"CMS", C_MOS}, {"DMC", C_MOS}, {"DLT", C_MOS}, {"MPT", C_MOS}, {"MPD", C_MOS}, {"MD1", C_MOS}, {"MD2", C_MOS}, {"RMT", C_MOS}, {"TMC", C_MOS}, {"TM8", C_MOS}, {"TM2", C_MOS}, {"FC", C_MOS},
 	{"VGM", C_VGM}, {"VGZ", C_VGM}, {"YM", C_AY}, {"VTX", C_AY}, {"PT3", C_AY}, {"AY", C_AY},
-	{"GBS", C_GBS}, {"SPC", C_SPC}, {"MP3", C_MP3},
+	{"GBS", C_GBS}, {"SPC", C_SPC}, {"MP3", C_MP3}, {"M3U", MUS_LIST}, {"M3U8", MUS_LIST},
 };
 int is_music_file(const char *name)
 {
@@ -117,7 +117,7 @@ void mus_entry(char *path)
 // mu.path's file: its list, its core, its fields. The volume is mounted since OPEN_ITEM (game_open's FatFs); the file is open only in here.
 // Sector k by a seek one byte into it, which with FF_FS_TINY only follows the cluster chain (the volume's window reads the FAT, not the
 // file) and leaves its place in f.sect
-const char *mus_open(void)
+static const char *tune_open(void)
 {
 	FIL f;
 	mus_entry(mu.path);
@@ -125,6 +125,8 @@ const char *mus_open(void)
 	mu.core = is_music_file(fno.fname);
 	if (f_open(&f, mu.path, FA_READ) != FR_OK)
 		return "Can't open file";
+	if (!mu.core || mu.core == MUS_LIST)		// (a playlist's line may name anything)
+		return "Not a tune";
 	mu.size = f_size(&f);
 	// (an MP3 over 2 MB: a list of 2 KB pieces, each its FAT sector, the rest from the drive's map: mp3_at. A drive's clusters hold one, or it is refused)
 	unsigned n = mu.core == C_MP3 && mu.size > MU_SECTORS * 512 && f.obj.fs->csize >= 4 ? 4 : 1;
@@ -162,12 +164,48 @@ int mus_before(const mus_name_t *a, const mus_name_t *b)
 	c = c ? c : strcasecmp(a->show, b->show);
 	return c ? c : strcasecmp(a->alt, b->alt);
 }
+// A playlist's (mu.list's) next entry or the one before, round its ends, into mu.path: a line that isn't empty and no # one. Its path as PC programs write
+// it: \ or /, from the playlist's folder, or from the root, with or without a drive's letter
+static void m3u(int dir)
+{
+	FIL f;
+	char s[256];
+	f_open(&f, mu.list, FA_READ);
+	for (int want = mu.line + dir, n = 0; ; want = n = 0, f_rewind(&f)) {
+		while ((want < 0 || n <= want) && f_gets(s, sizeof s, &f)) {
+			char *p = s;
+			for (; (uint8_t)*p >= ' '; p++)
+				if (*p == '\\')
+					*p = '/';
+			*p = 0, p = s;
+			if (!*p || *p == '#')
+				continue;
+			mu.line = n++;
+			char *e = strrchr(strcpy(mu.path, mu.list), '/');
+			if (p[1] == ':')
+				p += 2;
+			if (*p == '/')
+				p++, e = mu.path;
+			for (; *p == '.' && (p[1] == '/' || !strncmp(p + 1, "./", 2)); p = strchr(p, '/') + 1)
+				if (p[1] == '.')
+					while (e > mu.path && *--e != '/')
+						;
+			snprintf(e, mu.path + sizeof mu.path - e, "/%s", p);
+		}
+		if (want < n || !want)			// (past its last: from the first)
+			return;
+	}
+}
 // The next (dir 1) or previous (-1) tune of mu.path's folder, round its ends, into mu.path. One pass (mus_entry) finds this one's shown name, one the
 // nearest beyond it and, for the way round, the first of all from the other end. 132 sector reads for 300 files, about 8 ms
 static void mus_step(int dir)
 {
 	mus_name_t me = {.file = 1}, near, far, f;
 	DIR d;
+	if (mu.list[0]) {
+		m3u(dir);
+		return;
+	}
 	char *base = strrchr(mu.path, '/');
 	near.alt[0] = far.alt[0] = 0;
 	mus_entry(mu.path);
@@ -176,7 +214,7 @@ static void mus_step(int dir)
 	f_opendir(&d, mu.path);
 	*base = '/';
 	while (mus_next(&d, &fno, &f)) {
-		if (!f.file || !is_music_file(fno.fname))
+		if (!f.file || !is_music_file(fno.fname) || is_music_file(fno.fname) == MUS_LIST)
 			continue;
 		if (dir * mus_before(&f, &me) > 0 && (!near.alt[0] || dir * mus_before(&f, &near) < 0))
 			near = f;
@@ -184,6 +222,21 @@ static void mus_step(int dir)
 			far = f;
 	}
 	strcpy(base + 1, near.alt[0] ? near.alt : far.alt);
+}
+const char *mus_open(void)				// mu.path as it was picked: a tune, or a playlist: the first of it that plays
+{
+	mus_entry(mu.path);
+	mu.list[0] = 0;
+	if (is_music_file(fno.fname) != MUS_LIST)
+		return tune_open();
+	strcpy(mu.list, mu.path), mu.line = -1;
+	int was;
+	do {
+		was = mu.line, m3u(1);
+		if (mu.line <= was)
+			return "No tune of this playlist plays";
+	} while (tune_open());
+	return NULL;
 }
 
 // The filters: the high pass, the equalizer's seven, the low pass, one kind: Andrew Simper's state variable filter (Cytomic, "SVF, trapezoidal"),
@@ -521,7 +574,7 @@ void mus_main(void)
 					vis_next(1);
 			}
 			if (k == 0x1C)					// ESC: the list, on this tune, which goes on
-				mu.look = vis_look(), mu.page = 2, strcpy(lst_at, mu.path), lst_open();
+				mu.look = vis_look(), mu.page = 2, strcpy(lst_at, mus_from()), lst_open();
 		}
 		// The end: the file's next, after its last the folder's; looping, only a tune that fell silent begins again. A tune gets 3 seconds at least
 		// (a file of short sounds would run through the folder)
@@ -551,7 +604,7 @@ void mus_main(void)
 		} else if (dir) {
 			do			// (a refused file: the one after it; this one, which played, at the latest)
 				mus_step(dir);
-			while (mus_open());
+			while (tune_open());
 			if (mu.songs < 2 && mu.sel == K_TUNE)
 				mu.sel = K_TRACK;
 			if (mu.page > 1)

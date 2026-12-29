@@ -6,19 +6,20 @@ picture; the Atari shows them, and the sound comes from its own TV or monitor.
 
 At a tune's end the file's next tune starts, where it has more than one;
 after its last the next file in the folder, and after the last file the
-first: a folder of tunes is a playlist. With **Loop** on, the tune goes round instead.
+first: a folder of tunes is a playlist, and [a playlist](#playlists) of your own picks them from all over the drive. With **Loop** on, the tune
+goes round instead.
 
 ## The controls
 
 (In the release, v0.4.2, left and right change the file, up and down the tune in it, there are six pictures and `Esc` ends the
-music; the controls, the equalizer, the filters, the screen saver and the list are newer.)
+music; the controls, the equalizer, the filters, the screen saver, the list and playlists are newer.)
 
 Seven lines under the picture say what plays (the file's name, title, author, kind and time) and hold the controls. **Up and
 down pick one, left and right change it:** the stick, or the cursor keys with or without CONTROL.
 
 | Control | Left and right |
 |---|---|
-| Track, the file's name | The folder's previous and next file |
+| Track, the file's name | The previous and next file of the folder or the playlist |
 | Time | 10 seconds back and on; held, on and on. Back plays the tune from its start, unheard, so late in a long tune it takes a while |
 | Tune | The file's previous and next tune, where it has more than one |
 | Loop | On: this tune again and again |
@@ -53,6 +54,17 @@ and `B` do what they do in the menu.
 - After a minute without a key one of the pictures comes as a screen saver. The next key or stick only takes it away.
 
 RESET and the cart's button do what they do in a [console's game](Console-Games.md). Remember doesn't keep a tune.
+
+## Playlists
+
+**On the Atari:** `>` on a tune in the menu adds it to `PLAYLIST.M3U` in the drive's first folder, `<` takes the last one off again; `#3` beside
+the name says how many it has now. RETURN on `PLAYLIST.M3U` plays them in that order, then from the first again. For more than one,
+rename the file on a PC; the next `>` begins a new one.
+
+**From a PC:** any `.M3U` or `.M3U8`, a text file with a tune's name on each line. A name counts from the playlist's folder, or, with `\` or `/`
+(or a drive's letter) in front, from the drive's first folder. Lines that begin with `#` are notes. A tune that isn't there or can't be played is passed over.
+
+`Esc` in the player shows the playlist's folder. A tune started from there leaves the playlist.
 
 ## The pictures
 
@@ -103,7 +115,7 @@ change by themselves after 64 beats; `C` changes them at once.
   drums or voices: unpack it on a PC first (it is a gzip file) and name it `.VGM`.
 - An `.MD1` or `.MD2` takes its samples from the `.D15` or `.D8` of the same
   name beside it; without that file it plays without them.
-- A file the cart can't play is passed over when it is the next in the folder;
+- A file the cart can't play is passed over when it is the next in the folder or the playlist;
   picked in the menu, it says why ([Messages](Troubleshooting.md#messages)).
 
 Whose work the players are, with links: [Credits](Credits.md#the-music-player).

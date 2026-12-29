@@ -11,7 +11,9 @@
 #include "list.h"
 #include "reader.h"
 
+extern FILINFO fno;			// atari_cart.c's: in the arena's last bytes, a core's while one plays, free between two
 #define LAST	255
+#define LST_FILE	"/PLAYLIST.M3U"
 #define LST_N	18						// entries a page, rows 1 to 18 of 21, 9 lines each
 typedef struct {
 	uint8_t fresh, text;				// fields to draw all in (three buffers); 1: a text, 0: the list
@@ -108,6 +110,7 @@ void lst_field(void)
 			return;
 		}
 		memset(mu_row(0), 0, MU_ROWS * 40);
+		const char *from = mus_from();
 		char *base = lst_base, was = *base;
 		*base = 0, mu_put(2, 0, 36, mu_walk(lst_at), 0);
 		for (int i = 0; i < l->n && !l->scan; i++) {
@@ -115,7 +118,7 @@ void lst_field(void)
 			mu_put(y, 0, 36, l->e[i].show, i == l->cur);
 			if (!l->e[i].file)
 				mu_put(y, -2, 1, "/", 0);
-			else if (mu.core && !strcasecmp(strrchr(mu.path, '/') + 1, l->e[i].alt) && !strncasecmp(mu.path, lst_at, base - lst_at))
+			else if (mu.core && !strcasecmp(strrchr(from, '/') + 1, l->e[i].alt) && !strncasecmp(from, lst_at, base - lst_at))
 				mu_put(y, -2, 1, "*", 0);
 		}
 		*base = was;
@@ -180,6 +183,30 @@ int lst_key(uint8_t down, uint8_t k)
 	} else
 		return mu.go = 1, 2;
 	return 0;
+}
+
+// atari_cart.c's, in the menu: /PLAYLIST.M3U with path as one line more or, path NULL, its last off (the file with the last one); its entries then
+int lst_add(char *path)
+{
+	FIL f;
+	char s[256];
+	int n = 0;
+	bool ended = 1;
+	uint32_t at, last = 0;
+	if (f_open(&f, LST_FILE, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
+		return 0;
+	for (; at = f_tell(&f), f_gets(s, sizeof s, &f); ended = strchr(s, '\n') != NULL)
+		if (*s != '#' && (uint8_t)*s > ' ')
+			last = at, n++;
+	if (path)
+		mus_entry(path), strrchr(path, '/')[1] = 0,		// (by its long name, for a PC)
+		f_puts(ended ? "" : "\r\n", &f), f_puts(path, &f), f_puts(fno.fname, &f), n += f_puts("\r\n", &f) > 0;		// (a PC's last line may have no end)
+	else if (n)
+		n--, f_lseek(&f, last), f_truncate(&f);
+	f_close(&f);
+	if (!n)
+		f_unlink(LST_FILE);
+	return n;
 }
 
 // atari_cart.c's, after any session: 0: not one that was left from the list; 3: the menu's screen saver; else its folder to dir, the entry's names to alt

@@ -759,19 +759,15 @@ boot_atr
 ; the drive list (kept by the cartridge): '>' (or INSERT) makes the
 ; highlighted ATR or XFD the next disk (D1: to D4:, then disks 5 to 9 and 0,
 ; ten in all: those aren't drives, D1: gets them in turn), '<' (or CLEAR)
-; removes the last one. $D501 = 1 if
+; removes the last one. On a tune they are the playlist's (/PLAYLIST.M3U). $D501 = 1 if
 ; the list changed: the page is listed again, for the tags left of the names
 add_drive_pressed
-	lda num_dir_entries
-	beq drive_same
-	ldx cur_item
 	lda #CART_CMD_ADD_DRIVE
-	jsr wait_for_cart_p
-	jmp drive_done
+	dta $2C			; (BIT abs: over the next lda)
 remove_drive_pressed
 	lda #CART_CMD_REMOVE_DRIVE
-	jsr wait_for_cart
-drive_done
+	ldx cur_item
+	jsr wait_for_cart_p
 	lda $D501
 	beq drive_same
 	jmp display_directory

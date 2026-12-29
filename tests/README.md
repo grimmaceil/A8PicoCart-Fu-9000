@@ -23,7 +23,7 @@ Build first: `./build.sh` (Linux/WSL, Pico SDK 1.5.1) puts `build/a8_pico_cart.u
 | Test cartridges and disks for the real machines | [big carts](#test-cartridges-over-128k-mkbigtestpy), [disks](#quick-test-disks-for-the-drive-list-mkdisktestpy) |
 
 v0.4.2.12's counts, 0 unexpected in each: `sim` 534 runs (60 of them must fail), the bench's `video` list 105 runs,
-`altirra` 212 cases.
+`altirra` 213 cases.
 
 One thing here is not a test of the build: `tests/margin/`, a program for the RAM of a real Pico on USB, shows how far
 that Pico is from failing at the cart's clock, and plays the Master System's, Game Boy's and 2600's cores on it
@@ -819,7 +819,7 @@ hold.
 - **`test_music.c`** (`music.c`, the session on core 0), with a made-up core and made-up pictures over the firmware's
   own FatFs on a volume in memory: a core's memory cleared before each open, the levels, the names and notes, the songs
   of a file, the folder's order both ways, a tune its core refuses, the changes of tune, PAL; the filters' curves (all off:
-  the levels as without them), every control by its keys, the seek, the loop, a pause, the screen saver and its roll.
+  the levels as without them), every control by its keys, the seek, the loop, a pause, the screen saver and its roll; the list and a text, the menu's screen saver, playlists.
 - **`test_vis.c`** (`vis.c`, the pictures), under the address and undefined sanitizers: each picture with each palette,
   on NTSC and PAL, at 128 and 192 lines, with the beat known and found, over 600 fields of a made-up mix: every row and its words written and
   nothing beside them, three flashes a second at most, the state within its room. A second argument: that picture alone (`run_tests.sh` runs them side by side).

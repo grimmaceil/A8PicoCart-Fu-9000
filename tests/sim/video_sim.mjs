@@ -1071,6 +1071,21 @@ function* play(pc, reset) {		// the player (from the OS, after RESET), then the 
 		if (flashed !== saves) err('the screen saver wrote to the flash');
 		yield* command(0x01);
 		if ((yield 0xd501) !== 0 || (yield 0xd504) !== 2) err(`READ_CUR_DIR after the screen saver: the bar on ${mcu.sram[S.cart_d5xx + 4]}, want 2`);
+		// '>' on that tune, '<': /PLAYLIST.M3U there with one entry, then gone; "#1" and "#0" left of the name
+		let bar = 2;
+		const files = yield 0xd502;
+		for (const [cmd, tag, more] of [[0x07, '#1', 1], [0x08, '#0', 0]]) {
+			yield wr(0xd500, bar);
+			yield* command(cmd);
+			const did = yield 0xd501;
+			yield wr(0xd500, bar);
+			yield* command(0x02);
+			let s = '';
+			for (let a = 0xd528, c; (c = yield a); a++) s += String.fromCharCode(c);
+			yield* command(0x01);
+			if (did !== 1 || s !== tag || (yield 0xd502) !== files + more) err(`command $0${cmd} on a tune: $D501 ${did}, "${s}", ${mcu.sram[S.cart_d5xx + 2]} files (${files} before)`);
+			bar = yield 0xd504;
+		}
 	}
 	if (SAVED) { yield* command(0x31); if (!XL) yield* command(0x32); }		// RAM_PROBE, RAM_REPORT (no probe here): the line in /CART.LOG
 	for (let n = 0; SAVED && n < 2; n++) {		// the menu's first READ_CUR_DIR shows a message, then it asks again

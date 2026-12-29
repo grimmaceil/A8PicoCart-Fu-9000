@@ -24,8 +24,9 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 1. **v0.4.2.13, the music player's controls** ([design](superpowers/specs/2026-12-29-music-controls-design.md)): built and tested, not flashed. The loudness stays as it is (the user:
    "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
    **v0.4.2.14** adds the folder's list with the music going on, the dance floor and the fine scopes ([TEST-LOG.md](TEST-LOG.md)): the list is the new menu's first piece.
-   Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu** with a screen saver of
-   its own, **videos onto the shared layer** (the second player and loop go), **playlists**, and only then whether consoles as `.a8p` files on the drive pay.
+   **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists.
+   Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
+   **videos onto the shared layer** (the second player and loop go), and only then whether consoles as `.a8p` files on the drive pay.
 2. **The next release**, when the user calls a test build good: its name and the push are their word. Then: the version, the UF2 into `firmware/`, the README's table and the manual's
    list "After v0.4.2", `tools/mkmenupics.py`, the PDF, `CITATION.cff`, the release page with `LICENSE` and `NOTICE`. `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
 3. Then the [open list](#open).
@@ -34,7 +35,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 Saved up while they are away; ask them together when they are at the PC.
 
-1. May v0.4.2.13 go on cart 3, and v0.4.2.14 after it?
+1. May v0.4.2.15 go on cart 3 (it has all of .13 and .14)?
 2. **The next release:** is v0.4.2.12 or .13 good enough, what is it called, and may it be pushed?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?

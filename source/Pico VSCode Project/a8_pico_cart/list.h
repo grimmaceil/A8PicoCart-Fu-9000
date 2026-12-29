@@ -14,6 +14,7 @@ int mus_before(const mus_name_t *a, const mus_name_t *b);
 void mu_put(int y, int c, int w, const char *s, bool on);
 const char *mu_walk(const char *s);
 char *mus_time(char *p, unsigned s);
+static inline const char *mus_from(void) { return mu.list[0] ? mu.list : mu.path; }		// the entry that was picked: the playlist, or the tune
 
 // The list (list.c)
 #define lst_at		((char *)cv.snd[1])		// the path of the entry in hand (of cv.snd the second half is the 2600's alone: it stays while a picture has mu.vis)

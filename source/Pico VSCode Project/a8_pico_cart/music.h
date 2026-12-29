@@ -77,7 +77,9 @@ typedef struct {
 	uint8_t core, quiet, held, whole;	// the core loaded; silent fields in a row; the pad's bits last field; 1: wave[0] is the whole mix
 	uint8_t fps, sel, page, rep;	// fields a second; the control in hand; 1: the sliders, 2: the list, 3: the menu's screen saver, no tune; fields a direction is held (255: no more till it is let go)
 	uint8_t seek, hold, on, last, fast;	// on the way to mu.to; paused; the last field sounded; its last level; fields in which the gain comes back quickly
-	char path[256], name[100];		// the file's: folder and 8.3 name; its long name
+	char path[256], name[100];		// the file's: folder and 8.3 name (a playlist's: as it is written there); its long name
+	char list[256];					// the playlist's path, or "": the folder's order
+	int16_t line;					// ... its entry that plays, from 0
 	uint16_t look;					// the picture and the palette while the list has their place (vis_look)
 	uint8_t go;						// left from the list: 1: the menu opens lst_at
 } mu_t;

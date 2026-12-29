@@ -43,8 +43,8 @@ nothing. CAPS doesn't matter.
 | `b` | Up one folder (from search results or the type list: back to the folder) |
 | `Esc` | Search ([below](#search)); in the type list: back to the folder |
 | `x` | X=Boot: start the Atari with no cartridge image ([Disks and Tapes](Disks-and-Tapes.md#xboot-no-cartridge)) |
-| `>` (or INSERT) | Add the highlighted disk image to the drive list |
-| `<` (or CLEAR) | Take the last disk off the drive list |
+| `>` (or INSERT) | Add the highlighted disk image to the drive list; a tune to [the playlist](Music.md#playlists) |
+| `<` (or CLEAR) | Take the last disk off the drive list; on a tune, the playlist's last |
 | OPTION (a tap) | BASIC on/off |
 | `p` | The printer on/off |
 | `r` | Remember on/off |
@@ -66,6 +66,13 @@ and 4 aren't read).
 | left on a list's first entry, first page | In a folder, a search's results or the type list: as `b` (back) |
 | fire | As RETURN (on the press) |
 
+Back in the menu, the highlight is on the file opened last, and out of a folder on that folder. (Not in the release, v0.4.2.)
+
+## The screen saver
+
+After two minutes without a key or the stick, one of the [music's pictures](Music.md#the-pictures) comes by chance, without a sound. Any key, the
+stick or fire only ends it: the menu starts again, the highlight where it was. Not over a search's results or the type list. (Not in the release.)
+
 ## What RETURN does
 
 | File | What happens |
@@ -78,6 +85,7 @@ and 4 aren't read).
 | `.TXT` | Opens the text reader ([Printer, Text and Videos](Printer-Text-and-Videos.md#the-text-reader)) |
 | `.A8V` | Plays the video ([Printer, Text and Videos](Printer-Text-and-Videos.md#videos)) |
 | `.SAP` `.SID` `.MOD` `.MP3` and the other music files | Plays the tune, then the file's other tunes and the folder's next; `Esc` there shows this list with the music going on ([Music](Music.md#the-list)) |
+| `.M3U` `.M3U8` | Plays the tunes of [the playlist](Music.md#playlists) |
 | `.A78` `.A52` `.A26` `.NES` `.GB` `.GBC` `.SMS` | Plays the Atari 7800, Atari 5200, Atari 2600, NES, Game Boy or Master System game ([Games of Other Consoles](Console-Games.md)) |
 
 ## Search

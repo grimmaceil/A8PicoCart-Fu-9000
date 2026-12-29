@@ -51,6 +51,8 @@ void banner_chunk(unsigned char *d5);	// banner.c: the menu's banner, chunk d5[0
 int is_game_file(char *filename);			// session.c: a console's game, by its name (the menu's list, OPEN_ITEM)
 int is_valid_file(char *name), is_text_file(char *name);		// by the name: shown in the menu; a text
 int mus_end(char *dir, char *alt, char *show);		// list.c: after a session
+#define MUS_LIST	9	// a playlist (.M3U)
+int lst_add(char *path);		// list.c: /PLAYLIST.M3U with path (its 8.3 name; cut to its folder) as its last line, or (NULL) without its last; its entries then
 int is_music_file(const char *name);		// music.c: a tune, by its long name or as the menu shows it: its core's number, from 1
 int game_open(char *path, char *msg);	// ... OPEN_ITEM on it: 0, or -1 with the menu's message in msg
 bool game_run(void);						// ... ACTIVATE after it: the session, back at its QUIT; false: not saved, errorBuf says why

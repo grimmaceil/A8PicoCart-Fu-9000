@@ -114,6 +114,7 @@ fire, to go on).
 | `Not saved: .SAV is read-only` | The game's `.SAV` has the read-only attribute from a PC: take it off over USB (Properties) |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |
+| `No tune of this playlist plays` | The `.M3U` is empty, or its tunes aren't where it says ([Playlists](Music.md#playlists)) |
 | `Can't open file`, `Can't read file`, `Can't read directory`, `Can't read flash memory`, `Problem searching flash` | The cart's drive is damaged: copy your files off, then a [flash reset](USB-Drive-and-Firmware.md#the-flash-reset) |
 | `Pico fault ...`, `Pico stalled in cmd ...` | The firmware crashed and restarted. Please report it, with the message |
 
