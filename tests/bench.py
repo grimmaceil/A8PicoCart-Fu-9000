@@ -131,7 +131,7 @@ def main():
         fw = [(a.uf2, 'fw/fw.uf2'), (a.map or a.uf2[:-4] + '.elf.map', 'fw/fw.elf.map')]
         if not os.path.exists(fw[1][0]):
             sys.exit('bench: no map %s: give --map' % fw[1][0])
-    if a.suite == 'video':	# (its files by the run's and the argument's number: a game keeps its extension, host='s pair its names)
+    if a.suite == 'video':	# (its files by the run's and the argument's number: a game keeps its extension, one with a save, saved=, and host='s pair their names)
         if not a.runs:
             ap.error('video needs --runs')
         names = [l.split('\t') for l in open(a.runs, encoding='utf-8').read().splitlines() if l]
@@ -141,7 +141,7 @@ def main():
             for k, x in enumerate(r):
                 pre, f = ('host=', x[5:]) if x.startswith('host=') else ('', x)
                 if os.path.exists(f):
-                    to = 'fw/v/%d/%s' % (i, os.path.basename(f) if pre else '%d%s' % (k, os.path.splitext(f)[1]))
+                    to = 'fw/v/%d/%s' % (i, os.path.basename(f) if pre or any(y.startswith('saved=') for y in r) else '%d%s' % (k, os.path.splitext(f)[1]))
                     fw += [(f, to)] + [(f[:-6] + '-b.pgm', to[:-6] + '-b.pgm')] * f.endswith('-a.pgm') + [(f[:-3] + 'expect', to[:-3] + 'expect')] * f.endswith('.A8V')
                     snd = os.path.join(os.path.dirname(f), 'snd.raw')	# (nes_host's samples: video_sim.mjs holds a .NES's line levels to them)
                     fw += [(snd, os.path.dirname(to) + '/snd.raw')] * (f.endswith('-a.pgm') and os.path.exists(snd))
