@@ -62,7 +62,7 @@ GHDL = (('ntsc', 155000), ('pal', 150000))	# the ghdl suite's jobs, the longest 
 def ghdl_sh(h, std=None, cycles=0):	# host h's sh script: the scratch copy and the build (no std), or a run and its check
     g = h['root'] + '/ghdl'	# (the cart's own: nothing is written outside it; ghdl_core is cd'd into and tar'd, no more)
     env = '. "%s"\n' % h['ghdl_env'] if h.get('ghdl_env') else ''
-    py = 'A8_LLVM_WORK="%s/llvm" python3 run_vplayer.py' % g	# (after env: the build's folder is ours whatever env says)
+    py = 'GHDL_BACKEND=llvm A8_LLVM_WORK="%s/llvm" python3 run_vplayer.py' % g	# (after env: the build's folder is ours whatever env says; Debian's ghdl takes mcode where both are)
     if std is None:
         return env + 'set -e\ntest -f "%s/sim/core/run_core.py"\nrm -rf "%s/core"\nmkdir -p "%s/core" "%s/out"\n' % (h['ghdl_core'], g, g, g) + (
             '(cd "%s" && tar cf - --exclude=./sim/core_llvm_sim --exclude=./.git .) | (cd "%s/core" && tar xf -)\n' % (h['ghdl_core'], g)

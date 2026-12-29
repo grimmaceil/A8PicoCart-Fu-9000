@@ -328,6 +328,7 @@ const PLH = CV ? 'cplayer.h' : 'nplayer.h', vph = fw(PLH);		// (its labels as VP
 const VP = Object.fromEntries([...vph.matchAll(new RegExp(`#define\\s+${CV || 'NP'}_(\\w+)\\s+(0x[0-9A-Fa-f]+|\\d+)`, 'g'))].map((m) => ['VP_' + m[1], Number(m[2])]));
 const [vplayer, vimg] = (MUS ? [5, 6] : CV === 'AP' ? [3, 4] : [1, 2]).map((i) => [...vph.split('{')[i].split('}')[0].matchAll(/0x([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16)));
 if (vplayer.length !== VP.VP_LEN || vimg.length !== 512) throw new Error(PLH);
+if (CLIP) vimg.splice(0, 4, 0, 20, 202, 226);		// (session.c puts a clip's borders in)
 const SW_LEN = 33;		// a step's bytes to its last write (AUDC4): nplayer's 11 instructions
 const inStep = (pc) => [VP.VP_STEPA, VP.VP_STEPB, VP.VP_STEP].some((a) => pc >= a && pc < a + SW_LEN);
 const TOT = [...fw('video.c').split('vid_total[64] = {')[1].split('}')[0].matchAll(/\d+/g)].map(Number);		// a level's total, what AUDC1-4 add up to (video.c; tests/test_video.c holds it to POKEY's curve)
@@ -413,7 +414,7 @@ const syst1 = (a, v) => {
 pico();
 const mapText = readFileSync(mapPath, 'utf8');
 const symbolAt = (name) => { const m = mapText.match(new RegExp(`^\\s+0x([0-9a-f]+)\\s+${name}(\\s*=.*)?\\s*$`, 'm')); if (!m) throw new Error(`symbol ${name} not in ${mapPath}`); return parseInt(m[1], 16) - 0x20000000; };
-const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ready', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd'].map((n) => [n, symbolAt(n)]));
+const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd'].map((n) => [n, symbolAt(n)]));
 const sectionAt = (n) => parseInt((mapText.match(new RegExp(`^ \\.bss\\.${n}\\s+0x([0-9a-f]+)`, 'm')) ?? fatal(`.bss.${n} not in the map`))[1], 16) - 0x20000000;	// (a static: its section)
 const AR_VID_STREAM = 44352;	// arena.h: the stream's place in cart_ram (vid_s)
 Object.assign(S, CV ? { cv: symbolAt('cv') } : SMS ? { pad: S.cart_ram + 44352 + 571 } : { pad1: symbolAt('PAD1_Latch'), pad2: symbolAt('PAD2_Latch') }, { ns_n: sectionAt('ns_n'), ns_bot: sectionAt('ns_bot') });	// (InfoNES's pads; arena.h's AR_NES_HEAP, sms_t's pad, 0 down; cv_t; the fields made; the bottom views)
@@ -635,8 +636,8 @@ const blockWrite = (a, v, c) => {		// (blk: the step's line, its record's: the o
 // shows (cycles 24-103) is an error of its own. cf: the field, till its last line, where the 6502 has already taken core 1 to the next
 const chip = new Uint8Array(0x300), pfb = new Uint8Array(LB), cvRows = new Set();		// GTIA's and POKEY's registers as written ($D000 on); this line's bytes
 // what cplayer sets once: four black players in front, quad width, over the borders; no missile, no GTIA mode. (The Game Boy's white is a field's: the pixels say it)
-// (a tune's PRIOR is a line's; its text COLPF1 on COLPF2)
-const ONCE = Object.entries({ 0: 16, 1: 208, 2: 16, 3: 208, 8: 255, 9: 255, 10: 255, 11: 255, 13: 255, 14: 255, 15: 255, 16: 255, 17: 0, 18: 0, 19: 0, 20: 0, 21: 0, ...(MUS ? { 23: 14, 24: 0 } : { 27: 1 }) });
+// (a tune's PRIOR is a line's; its text COLPF1 on COLPF2; a clip's players are over the picture's margin columns too, 0-1 and 77-79)
+const ONCE = Object.entries({ ...(CLIP ? { 0: 0, 1: 20, 2: 202, 3: 226 } : { 0: 16, 1: 208, 2: 16, 3: 208 }), 8: 255, 9: 255, 10: 255, 11: 255, 13: 255, 14: 255, 15: 255, 16: 255, 17: 0, 18: 0, 19: 0, 20: 0, 21: 0, ...(MUS ? { 23: 14, 24: 0 } : { 27: 1 }) });
 let pfc = 0, cf = null, cvLit = 0, topWas = 0;		// this line's bytes so far; the pixels compared that aren't black
 const cvLine = () => {
 	if (line < LN - 1) cf = field();
@@ -816,7 +817,7 @@ const step = (v) => { const r = gen.next(v); if (r.done) done = true; else pend 
 // in reset until it's let go; a 400/800's is only ANTIC's RNMI (antic())
 const press = (k) => {
 	rs.at = bc; rs.until = bc + Math.round(HOLD * 1e6 / T); rs.acc = accepted; rs.us = k * T / 1000;		// (us: the Pico's timer then)
-	ev.push(`frame ${frames} line ${line} cycle ${col}: RESET down for ${HOLD} ms, the 6502 at $${opPC.toString(16)}${running ? ` (field ${u32(S.vid_seq)}, block ${blk})` : ''}, vid_ready ${u32(S.vid_ready)}`);
+	ev.push(`frame ${frames} line ${line} cycle ${col}: RESET down for ${HOLD} ms, the 6502 at $${opPC.toString(16)}${running ? ` (field ${u32(S.vid_seq)}, block ${blk})` : ''}, fields made ${u32(S.ns_n)}`);
 	if (!XL) return;
 	held = rs.until - bc; rs.hit = true; running = false; os = true; dmactl = nmien = 0; nmi = aOn = aMode = false; line = col = 0; orb = ddrb = pbctl = 0;
 };
@@ -1358,7 +1359,7 @@ const TN = CLIP ? 'A8V' : MUS ? 'tune' : CV === 'GP' ? 'GB' : CV ? 'A26' : SMS ?
 for (const n of notes) if (OWN && OWN.test(n) && !own++) ownFirst = n;
 const ok = !error && done && errors === 0 && !notes.length && failures.length === 0;
 const w = (r) => writes[r] ?? 0;
-console.log(`${clipPath.split(/[\\/]/).pop()} (${CV || SMS ? `${TN}, ${clip.length >> 10}K` : NES ? `NES, ${clip[4] * 16}K program` : `${fpal ? 'PAL' : 'NTSC'} file`}) on a machine of ${mpal ? 'PAL' : 'NTSC'} ANTIC, ${gpal ? 'PAL' : 'NTSC'} GTIA${CTL ? ` [control ${CTL}]` : ''}: ${MISS >= 0 ? `the marker missed in frame ${MISS} (VID_QUIT with no VID_STOP), ` : ''}${done ? 'back to the menu' : 'NOT back'}, ${seq} fields played (${frames} frames${NES ? '' : `, the file round ${wraps} times`}), ${snds} sound lines checked, ${NES ? `a stamp at most ${stampWorst.toFixed(2)} us from its write` : `the measured field ${measured.toFixed(2)} us (the machine's ${period.toFixed(2)}; a stamp at most ${stampWorst.toFixed(2)} us from its write), the firmware's step the rule's in ${stepsCmp - stepsBad} of ${stepsCmp} fields, ${lastStep}/65536 at the end (the machine's ratio ${ratio.toFixed(2)})`}, VID_START ${starts} time${starts === 1 ? '' : 's'} (${accepted} accepted, data $${MACH.toString(16).padStart(2, '0')}), underruns ${underruns}, PRIOR writes ${priorW}, late WSYNC ${lateWsync}, errors ${errors}; ${bus.reads} cart reads checked on the bus, wrong ${bus.bad}, contention ${bus.contention}`);
+console.log(`${clipPath.split(/[\\/]/).pop()} (${CLIP ? `${fpal ? 'PAL' : 'NTSC'} file` : CV || SMS ? `${TN}, ${clip.length >> 10}K` : `NES, ${clip[4] * 16}K program`}) on a machine of ${mpal ? 'PAL' : 'NTSC'} ANTIC, ${gpal ? 'PAL' : 'NTSC'} GTIA${CTL ? ` [control ${CTL}]` : ''}: ${MISS >= 0 ? `the marker missed in frame ${MISS} (VID_QUIT with no VID_STOP), ` : ''}${done ? 'back to the menu' : 'NOT back'}, ${seq} fields played (${frames} frames${CLIP ? `, the file round ${wraps} times` : ''}), ${snds} sound lines checked, ${!CLIP ? `a stamp at most ${stampWorst.toFixed(2)} us from its write` : `the measured field ${measured.toFixed(2)} us (the machine's ${period.toFixed(2)}; a stamp at most ${stampWorst.toFixed(2)} us from its write), the firmware's step the rule's in ${stepsCmp - stepsBad} of ${stepsCmp} fields, ${lastStep}/65536 at the end (the machine's ratio ${ratio.toFixed(2)})`}, VID_START ${starts} time${starts === 1 ? '' : 's'} (${accepted} accepted, data $${MACH.toString(16).padStart(2, '0')}), underruns ${underruns}, PRIOR writes ${priorW}, late WSYNC ${lateWsync}, errors ${errors}; ${bus.reads} cart reads checked on the bus, wrong ${bus.bad}, contention ${bus.contention}`);
 console.log(`  cart accesses in the 3 bus cycles after a write the cart works on: ANTIC's playfield fetches after ${w(WSYNC)} WSYNC writes ${near[0] + near[1] + near[2]} (1, 2, 3 cycles after: ${near.join(', ')}), allowed; after ${w(REG_IMG)} VID_IMG, ${w(REG_FIELD)} VID_FIELD, ${w(REG_START)} VID_START, ${w(REG_STOP)} VID_STOP, ${w(REG_QUIT)} VID_QUIT writes, and the CPU's after any, none allowed`);
 const c1k = c1r && Math.floor(c1r.t / T);
 console.log(`  pins: OE ever set on GPIO ${set(pins.ever)}; D0-D7 made outputs in ${pins.d} bus cycles, ${pins.dBad} of them not a cart read; RD5 high and RD4 low checked on ${pins.sess} cycles of the session; ${c1r ? `core 1 reset ${((c1r.t - qk * T) / 1000).toFixed(0)} us after VID_QUIT, D0-D7 ${c1r.oe ? 'outputs' : 'inputs'} then, ${next.k - c1k} cycles checked after it${menuK ? ` (the menu's ROM read from ${menuK - 24 - c1k} cycles after it, then ${next.k - menuK} more)` : ''}` : BTN ? 'the Pico reset whole (the button)' : 'core 1 not reset after VID_QUIT'}`);
@@ -1371,7 +1372,7 @@ console.log(`  ${((sim.clock.nanos + tOff) / 1e6).toFixed(1)} ms of the Pico's t
 if (SAVED) console.log('  ' + ev.pop());
 if (RST || BTN) {		// what RESET or the button did, in order; where everything was at the end
 	for (const e of ev) console.log('  ' + e);
-	console.log(`  at the end: frame ${frames} line ${line}, the 6502 at $${opPC.toString(16)}${os ? ' (in the OS)' : ''}, last PCs ${pcs.map((p) => p.toString(16)).join(' ')}; vid_seq ${seq}, vid_ready ${u32(S.vid_ready)}, vid_mstd $${mcu.sram[S.vid_mstd].toString(16)}, stop ${mcu.sram[S.vid_stop_req]}; core 0 $${mcu.core.PC.toString(16)}${mcu.core.waiting ? ' (waiting)' : ''}, core 1 $${mcu.core1.PC.toString(16)}; NMIEN $${nmien.toString(16)} DMACTL $${dmactl.toString(16)} DLIST $${dlistReg.toString(16)} PORTB $${portb().toString(16)}; $A000-$BFFF writes ${s5w}`);
+	console.log(`  at the end: frame ${frames} line ${line}, the 6502 at $${opPC.toString(16)}${os ? ' (in the OS)' : ''}, last PCs ${pcs.map((p) => p.toString(16)).join(' ')}; vid_seq ${seq}, fields made ${u32(S.ns_n)}, vid_mstd $${mcu.sram[S.vid_mstd].toString(16)}, stop ${mcu.sram[S.vid_stop_req]}; core 0 $${mcu.core.PC.toString(16)}${mcu.core.waiting ? ' (waiting)' : ''}, core 1 $${mcu.core1.PC.toString(16)}; NMIEN $${nmien.toString(16)} DMACTL $${dmactl.toString(16)} DLIST $${dlistReg.toString(16)} PORTB $${portb().toString(16)}; $A000-$BFFF writes ${s5w}`);
 }
 for (const n of notes) console.log('  ' + n);
 for (const f of failures) console.log('    ' + f);
