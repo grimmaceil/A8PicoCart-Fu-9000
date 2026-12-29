@@ -249,21 +249,21 @@ void NOINL a78_field(fld_t *f)
 	static const u8 rr[16] = { 26, 22, 23, 24, 18, 19, 20, 21, 0, 1, 2, 3, 8, 9, 10, 11 }, once[][2] = { {32,0x3E}, {33,0}, {36,0}, {37,0}, {27,1}, {29,2}, {12,0}, {17,0}, {4,0}, {5,0}, {6,0}, {7,0}, {56,0}, {63,3} };
 	S.f = f; N.en = 0; S.lp = f->win; S.chore = 0; S.oc = 0; S.o = f->str; S.oe = S.o + 256; S.line = -1; S.en = 0; S.xj = 0; S.car = 0; S.chp = 0;
 	EM(0xA2); EM(0); S.sx += 2; S.rv[1] = 0; S.rv[0] = S.rv[2] = -1;		/* (stream52.h: X is 0, for STA abs,X) */
-	/* a field starts at the end of line 0: line 1's levels, whole as all here: this field may come twice, or after another one than was thought. (Every line of the 262 is a step of the voices'
-	   two: line 0's only that, line 261's levels are the field's last writes. A PAL game's other 50 lines are never heard: its tones are right, its music is 6/5 as fast) */
-	S.lv[0] = S.lv[1] = 255; for (int i = 0; i < 4; i++) tick(i & 1);
+	/* a field starts at the end of line 0: line 1's levels, whole as all here: this field may come twice, or after another one than was thought. (The voices step
+	   in every line of the 262: line 0's levels are the last writes of the field before. A PAL game's other 50 lines are never heard: its tones are right, its music is 6/5 as fast) */
+	S.lv[0] = S.lv[1] = 255;
 	if (!S.all) sound(0), sets(N.ev, N.en);
 	/* the colours and places the lines count on */
 	for (int i = 0; i < 16; i++) set(rr[i], preg[i]);
 	if (S.all) { S.all = 0; for (u32 i = 0; i < sizeof once / 2; i++) set(once[i][0], once[i][1]); S.lv[0] = S.lv[1] = 255; S.vo[0] = S.vo[1] = 9; S.pkn = S.type & (B_P4000 | B_P450) ? 0x1FF : 0xAA; }		/* the start, a RESET, a pause's field: everything */
 	voices();
 	S.rv[0] = -1;
-	for (int y = 0; y < 261; y++) line(y);
+	for (int y = 0; y < 262; y++) line(y);
 	N.en = 0; sound(0); S.room = 24; emit_line(); sets(N.ev, N.en);
 	*S.lp++ = 0x41; *S.lp++ = 0; *S.lp++ = 0x80;
 	if (S.nl > 262) for (int i = 262; i < S.nl; i++) mline(0);			/* a PAL game's 50 lines more: nothing is shown of them */
 	if (!(S.oc & 1)) hop();												/* (the end as a52.c's a52_field: the last piece an odd one, then the wait for line 0) */
-	EM(0x4C); EM(0xC0 + 46); EM(0xBF); mline(0); S.sx = 97; S.wm = -99; S.car = 0;
+	EM(0x4C); EM(0xC0 + 46); EM(0xBF); S.sx = 97; S.wm = -99; S.car = 0;
 	f->win[0x1FFC] = 1;													/* $9FFC: a 400/800's OS takes a 0 there for a right slot cartridge */
 }
 void a78_init(const u16 *l, uintptr_t b, u32 size)
