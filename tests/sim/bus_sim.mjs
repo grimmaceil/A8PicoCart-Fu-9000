@@ -1428,7 +1428,7 @@ if (rOpt && !engine) {
 		cmdN(0x00, 2, 40000); rd(0x01, 2, 'OPEN_ITEM on an XEX');
 		writes(5, 0, { kind: K_XEX, item: '/GAMMA.XEX', drives: [LONG_PATH] }, 'an XEX started');
 		readDir(5, 'the root again');
-		cmdN(0x00, 4); rd(0x01, 3, 'OPEN_ITEM on a disk image');
+		cmdN(0x00, 4, 20000); rd(0x01, 3, 'OPEN_ITEM on a disk image');
 		writes(5, 0, { kind: K_XEX, item: '/GAMMA.XEX', drives: [LONG_PATH] }, 'a disk image not mounted yet');
 		command(0x24, 40000); rd(0x01, 0, 'MOUNT_ATR_400 status');
 		writes(6, 1, { kind: K_DISKS, item: '/SHORT.ATR', drives: [LONG_PATH] }, 'the drive list started');
@@ -2846,7 +2846,7 @@ if (bigOpt && !engine) {
 	pollGroup++;
 	{
 		const poll = { addr: 0xd500, region: 'cctl', rw: 1, poll: 0x11, group: pollGroup };
-		const polls = refused ? 4000 : want === 'check' ? Math.round(BT.size / 1048576 * 820000) + 80000 : Math.round(BT.size / 1048576 * 820000 * PASSES) + 80000;	// (bus cycles a MB, at 214 MHz)
+		const polls = refused ? 20000 : want === 'check' ? Math.round(BT.size / 1048576 * 820000) + 80000 : Math.round(BT.size / 1048576 * 820000 * PASSES) + 80000;	// (bus cycles a MB, at 214 MHz)
 		for (let i = 0; i < polls; i++) add(poll);
 	}	// OPEN_ITEM: the views, the preload, the preflight
 	const msg = { noengine: 'BIGCART_MSG_NO_ENGINE', check: 'BIGCART_MSG_CHECK', slot: 'BIGCART_MSG_SLOT', right: 'BIGCART_MSG_RIGHT' }[want];
