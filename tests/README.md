@@ -555,9 +555,9 @@ out. `test_cas.c`, `test_tape.c` and the bus simulation's `tapetest` have them; 
 
     tests/video/run_vsim.sh FILE.A8V [FRAMES] [OPTIONS]          # by hand; run_tests.sh builds it the same way
 
-The real 6502 player (`vplayer.h`: it runs from the Atari's RAM) on a small 6502 with the scan line's timing (WSYNC,
-mode F's DMA, the display list's fetches, refresh), against core 1's engine and core 0's loop (copies of `emulate_video`
-and `video_run`, which need the Pico) with the real `video.c` and `inflate.c` and a model of the Pico's 1 MHz timer.
+The real 6502 player (`cplayer.h`'s for music and videos: it runs from the Atari's RAM) on a small 6502 with the scan line's timing
+(WSYNC, mode F's DMA, the display list's fetches, refresh), against a copy of core 1's engine (`emulate_video` needs the Pico) with the
+real `session.h`, `cvideo.c`, `video.c` and `inflate.c` and a model of the Pico's 1 MHz timer.
 ANTIC (`machine=`: 262 or 312 lines, VCOUNT) and GTIA (`gtia=`: `$D014`, the hues, the bus cycle) are each NTSC or PAL,
 the two mixed machines too; `period=US` makes the machine's field that long.
 
@@ -588,11 +588,11 @@ written after the mute, and the cold start come with the menu served within 8 fi
 field, NTSC and PAL, each way back, with and without `fdma`. `floatcyc=N`: a glitch of N CPU cycles instead, errors only
 in its frame and the next.
 
-What it can't do: core 0 and core 1 are copies of the firmware's loops here, and the Pico's own timing isn't modelled.
+What it can't do: core 1 is a copy of the firmware's loop here, and the Pico's own timing isn't modelled.
 The real UF2 is the next section's.
 
 **The consoles' sessions:** a game in the clip's place, the cart's own `session.h` with the machine's real core, and its
-6502 player (`nplayer.h`, `cplayer.h`) in `vplayer`'s. The core itself takes no Atari time (`slow=US` gives it some).
+6502 player (`nplayer.h`, `cplayer.h`). The core itself takes no Atari time (`slow=US` gives it some).
 
     run_vsim.sh GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [set=KEYS[@FRAME]] [as source=nes, but enc=]
     run_vsim.sh GAME.SMS [FRAMES] source=sms [as source=nes]
@@ -904,7 +904,7 @@ testbench's build the first time. A host needs GHDL's LLVM backend, the fault co
 python3 and node. Each makes, all in `<root>/ghdl`: `core`, a fresh copy of `ghdl_core`; `llvm`, the build, kept from
 run to run; `out/<std>`, a run's files and traces, which stay there. The checker's text comes back, in
 `build/bench/ghdl/1.txt` (PAL) and `2.txt` (NTSC), or GHDL's last five lines if the run failed. The player's bytes are
-the committed `vplayer.h`'s. `--dry` prints the plan with no ssh and without touching the log.
+the committed `cplayer.h`'s. `--dry` prints the plan with no ssh and without touching the log.
 
 **The line.** Every session on the PC shares these machines through `~/.atari-bench/dispatch.py`, first come first served.
 `bench.py` hands it its own command: when the turn comes the line runs that again with `DISPATCH_HOSTS`, the machines it

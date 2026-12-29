@@ -1296,7 +1296,7 @@ for (let N = 0; N < fx.length; N++) {
 if (stepsBad) notes.push(`the firmware's step isn't the rule's in ${stepsBad} of ${stepsCmp} fields`);
 if (CLIP && stepsCmp < played - 2) notes.push(`the firmware's step compared in ${stepsCmp} fields of ${played}`);
 // what the firmware measured: the stamps' mean field period against this machine's, and the last step against the file's rate x the machine's line time
-const sN = stamps.length - 1, g = rs.acc && rs.fseq < sN ? 1 : 0, gap = g && stamps[rs.fseq + 1] - stamps[rs.fseq];		// (reset=: less the field time RESET took)
+const sN = stamps.length - 1, f0 = rs.fseq >> 1, g = rs.acc && f0 < sN ? 1 + (oddN > 0) : 0, gap = g && stamps[f0 + g] - stamps[f0];		// (reset=: less the field time RESET took, and odd's resync; fseq: slots)
 const measured = sN > 1 + g ? ((stamps[sN] - stamps[1] - gap) >>> 0) / (sN - 1 - g) : 0, period = T * 114 * LN / 1000;
 const lastStep = (fx.filter((f) => f.snd).pop() ?? {}).step ?? 0, ratio = RATE * period * 65536 / (LN * 1e9);
 if (CLIP && !(Math.abs(measured / period - 1) < 1e-4)) notes.push(`the stamps' field period ${measured.toFixed(2)} us, the machine's ${period.toFixed(2)}`);

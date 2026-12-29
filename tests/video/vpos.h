@@ -16,12 +16,12 @@
 // dropped.
 // The step is the machine's, measured: each field but the first is stamped
 // when it starts (microseconds, the Pico's 1 MHz timer), and core 0, making
-// field N while N - 3 plays, takes the stamp of field N - 4 (fields 5 on). A
+// field N while N - 1 plays, takes the stamp of field N - 2 (fields 3 on). A
 // stamp less the one before is a field's time. The last 16 field times that
 // fit are kept; with 16 kept the step is
 //   rate (mHz) x their sum x 65536 / (16 x lines x 1e9)
 // to the nearest (the file's samples in the time of 16 fields, a line), and
-// before that what it was: 1.0 at first, so field 21's is the first measured.
+// before that what it was: 1.0 at first, so field 19's is the first measured.
 // A field time fits when it is under 65,536 us and, if any are kept, within
 // 1/8 of their mean (|n x d - sum| <= sum / 8, whole numbers); the first
 // stamp has none before it and gives no field time (it counts as one that

@@ -5,7 +5,7 @@
 # with PAL's), each on an NTSC and a PAL machine; the two mixed machines (an
 # NTSC ANTIC with a PAL GTIA, and the other way round); a clip on a machine
 # 1% slow and one on a machine 1% fast; a clip of 5 pictures (0.2 s) that
-# must go round twice, on a PAL machine (its step not 1.0 from field 21); a
+# must go round twice, on a PAL machine (its step not 1.0 from field 19); a
 # clip with the sound packed (29.97 pictures a second: records of 523 and 524
 # samples) and a mode 2 clip (hi-res grey, PAL, packed), each on an NTSC and a
 # PAL machine; and a packed clip of 5 pictures that must go round twice (its
@@ -55,7 +55,7 @@
 # bottom slot, the cart's button:
 #   [NES_ROM=GAME.NES [NES_ROM2=GAME2.NES] [NES_ROM3=BANKED.NES] [NES_ROM4=MMC1.NES] [NES_ROM5=MMC3.NES]] [GB_ROM=GAME.GB] [A26_ROM=GAME.A26] [SMS_ROM=GAME.SMS] tests/sim/video_run.sh [FIELDS] [FIRMWARE.uf2]
 # FIELDS: the frame the key goes down (default 30: the firmware's own measure of
-# the machine sets the sound's rate from field 21 on, so a run must go past
+# the machine sets the sound's rate from field 19 on, so a run must go past
 # that; a run is a minute or two, rp2040js runs ~100 s per simulated second).
 # JOBS=N (default 4) runs go at once, a node of ~0.5 GB each; a run's lines are printed whole as it ends.
 # LIST=FILE: no run here, their arguments to FILE, a line each, for the bench (tests/bench.py video --runs FILE; from
@@ -277,8 +277,9 @@ run clipp machine=pal period=19855 fields="$FIELDS"
 # the file's end, twice: from its first record again, the sound's position and fraction back to 0
 run c5 machine=pal fields="$FIELDS" loops=2
 run k5 machine=ntsc fields="$FIELDS" loops=2
-# RESET at frame 8, held 150 ms: the player back from the OS's warm start, the field it was in again
-run clip machine=ntsc fields="$FIELDS" reset=8
+# RESET at frame 8, held 150 ms: the player back from the OS's warm start, the field it was in again (odd: core 1 on its bottom slot, so a
+# resync more)
+run clip machine=ntsc fields="$FIELDS" reset=8 odd
 run clip machine=ntsc xl fields="$FIELDS" reset=8
 # the cart's button in mid-picture (60 ms; on PAL 300 ms at a blank line): the menu back by the real OS's cold start
 run clip machine=ntsc button=12:150:37 hold=60
@@ -320,14 +321,17 @@ cvruns cvrun
 # time for 6 fields, 0.26 s for 8, 0.58 s for 24; checked 2026-12-18):
 # core 0's lines a field (PAL ANTIC told NTSC; a mixed machine's lines from its
 # GTIA: v0.3.1's rule), a mixed machine's hues from its ANTIC, the display
-# list, a picture byte, the checks' expected sound, WSYNC released early, a file of the
+# list, a picture byte, a line's mode, a line's level, WSYNC released early, a file of the
 # other standard expected unmapped; the firmware's step a bit off (fields 5-20:
 # no sample moves, only the step check sees it); the first field's sound
 # expected unfaded; a packed file's flag cleared in the firmware's RAM (its
 # sound read a byte a sample); a mode 2 file's mode made 1 there (played as
 # APAC: lines swapped, mode 11)
-for ctl in pal262 dlist badpic snd wsync nofade; do
+for ctl in pal262 dlist wsync nofade; do
 	run clipp machine=pal fields=6 maxms=400 ctl=$ctl
+done
+for ctl in cvpic cvcol cvsnd; do
+	run clipp machine=pal fields=12 maxms=600 ctl=$ctl
 done
 run k30 machine=ntsc fields=6 maxms=400 ctl=unpacked
 run g25p machine=pal fields=6 maxms=400 ctl=swapped
@@ -339,7 +343,7 @@ run clipp machine=pal fields=8 maxms=500 ctl=step
 # the sound's rate must be the machine's, measured: expected a sample a line
 # (a file of the other standard), or at the standard's nominal rate (a machine
 # 1% off): the sound is a sample off within a field of the measure coming in
-# (field 21), so 24 fields show it
+# (field 19), so 24 fields show it
 run clip machine=pal fields=24 maxms=900 ctl=norate
 run c30p machine=ntsc fields=24 maxms=900 ctl=norate
 run c25 machine=ntsc period=16855 fields=24 maxms=900 ctl=nominal
