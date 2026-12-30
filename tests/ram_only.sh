@@ -46,7 +46,7 @@
 # take up after the fall, the fill put aside: 76, 84, 88, 96). No literal is
 # a flash address, the SSI or any other peripheral. Their control: bc_leave,
 # which calls and keeps a stack, must fail both.
-# A session's core 1 (SESSION: the consoles', the videos', the 5200's loops) keeps to the first rules too: the pause's Save now writes
+# A session's core 1 (SESSION: the consoles', the videos', the 5200's loops) keeps to the first rules too: the pause's Save prefs writes
 # the flash beside it. (To v0.4.2.24 the XL/XE's emulate_video took its registers' branches from a table in flash.)
 # Run ./build.sh first.
 # Usage (Linux/WSL):  tests/ram_only.sh [this-build.elf]

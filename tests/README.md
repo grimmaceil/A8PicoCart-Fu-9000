@@ -126,7 +126,7 @@ It also makes what the bus simulation reads: the flash images `tests/sim/flashfs
 - **`test_save.c`** (`save.c`, a console game's `.SAV`) on a volume with every disk write counted: no file yet, saved,
   read back, only looked at (no write at all), one byte changed, no battery, a longer file's tail kept, a shorter file,
   names, a short name that is another save's too, a read-only file, a full drive (a new save leaves nothing, a shorter
-  one stays as it was, a whole one is written); Save now, then the end of the game: written once, and again after a change.
+  one stays as it was, a whole one is written); Save prefs, then the end of the game: written once, and again after a change.
 - **`test_savekey.c`** (`savekey.c`), the memory card's chip by a console's side of its two lines: bytes and pages written and read, the address that goes
   on, a page's end, what isn't acknowledged, the card out.
 - **`test_runlog.c`** (`runlog.c`, `/CART.LOG`): every way a run ends as its line (power on, the button, a fault, a
@@ -740,7 +740,7 @@ they must show from the consoles' documents, not from the core.
   high and low pass and the equalizer by a sine through them, a boost turned down instead of cut off.
 - **`test_osd.c`** (`osd.c`), the pause's menu: each console's lines read back out of the picture by the font, stick, fire and
   keys, every kind of value, the bands' lines that come and go, a list longer than the band. In `vsim`: `pause=FRAME` with
-  `.fire` (Go on), `.esc`, `.end` (End the game). Save now on the whole cart, core 1 beside the flash writes, and a 2600's memory card: `video_run.sh`'s `savenow=`, `saved=card`.
+  `.fire` (Go on), `.esc`, `.end` (End the game). Save prefs on the whole cart, core 1 beside the flash writes, and a 2600's memory card: `video_run.sh`'s `savenow=`, `saved=card`.
 - **`test_cplayer.py`** (`cplayer.h`, the 6502's side of a Game Boy, 2600 or music session), cycle by cycle with ANTIC's
   DMA: each of the six registers once a line, on its cycle; every WSYNC by cycle 103; the split, the inputs, the end,
   the mute. 20 runs (the three players, NTSC and PAL, each machine's two pictures and the music's one, both WSYNC

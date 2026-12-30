@@ -54,7 +54,7 @@ In the test builds, the newest is v0.4.2.25 (29 December 2026). The release, v0.
   and a screen saver: [Music](Music.md#the-controls).
 - **The folder's list with the music going on**, and **playlists** (not tried yet): [Music](Music.md#the-list).
 - **A screen saver in the menu**, and the highlight comes back to where it was (not tried yet): [The Menu](The-Menu.md#the-screen-saver).
-- **A memory card** for the 2600 and 7800 games that know one, and **Save now** (not tried yet): [The memory card](Console-Games.md#the-memory-card).
+- **A memory card** for the 2600 and 7800 games that know one, and **Save prefs** in the pause's menu, which writes game, card and settings (not tried yet): [The memory card](Console-Games.md#the-memory-card).
 - **A menu in a game's pause**, with the music player's equalizer and filters, and settings kept with the power off (not tried yet):
   [The pause's menu](Console-Games.md#the-pauses-menu).
 - **Trackers in better sound**, the Amiga's tunes brighter (not tried yet).

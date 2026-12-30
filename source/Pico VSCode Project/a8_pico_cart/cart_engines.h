@@ -224,7 +224,7 @@ void __ram_deferred_func(ENGINE(emulate_atr400))() {
  * stack (a 400/800's byte 76 cycles after the fall at worst by critical_path,
  * v0.4's 57); -O1's are 49, and an XL/XE's 20 (22).
  */
-// (no-jump-tables: the compiler's would be in flash, and the pause's Save now writes the flash beside this loop: tests/ram_only.sh)
+// (no-jump-tables: the compiler's would be in flash, and the pause's Save prefs writes the flash beside this loop: tests/ram_only.sh)
 void __attribute__((optimize("O1", "no-jump-tables"))) __ram_deferred_func(ENGINE(emulate_video))() {
 	RD4_LOW;
 	RD5_HIGH;

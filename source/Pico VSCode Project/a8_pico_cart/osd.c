@@ -30,7 +30,7 @@ static const struct { uint8_t m, kind, n, sh, *v; const char *name, *word; } ite
 	{NES, DEV, 3, 1, 0, "Port 2", "Stick\0Trak-ball\0Driving"},
 	{NES, SPEED, 8, 1, 0, "Speed 2", "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8"},
 	{ALL, PORTS, 2, 0, 0, "Ports", "1 2\0" "2 1"},
-	{ALL ^ A52, SAVE, 1, 0, 0, "Save now", ""},		// (the game's, the memory card, the settings: what a session's end writes)
+	{ALL ^ A52, SAVE, 1, 0, 0, "Save prefs", ""},		// (the game's, the memory card, the settings: what a session's end writes)
 	{ALL, END, 1, 0, 0, "End the game", ""},
 };
 #define ITEMS	(int)(sizeof item / sizeof *item)
@@ -101,7 +101,7 @@ int osd_field(osd_t *o, int m, vpad_t p[2], const uint8_t *in)
 			change(i, to, p);
 	} else if (fire && item[i].kind == SAVE) {
 		const char *a = save_close(), *b = set_save();
-		o->said = a || b ? "Not saved" : "Done";
+		o->said = a || b ? "Failed" : "Done";
 	} else if (fire && item[i].n == 1)
 		return item[i].kind == GO ? 1 : 2;
 	else if (down & 3)

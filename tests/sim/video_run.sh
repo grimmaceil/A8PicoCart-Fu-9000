@@ -170,7 +170,7 @@ cvruns() {
 	# Master System's of 8K becomes 16K; no battery: the drive isn't touched; a full drive: the menu's message, and all as it was
 	$1 save.gb 28 "" machine=ntsc key=shift fields=20 saved=32768:239:32816
 	$1 save.sms 43 "" machine=ntsc xl key=select fields=46 saved=16384:239
-	$1 save.gb 48 "" machine=ntsc xl key=shift fields=86 savenow=17 saved=32768:239:32816		# (the pause's Save now, in the session: core 1 beside the flash writes, both loops)
+	$1 save.gb 48 "" machine=ntsc xl key=shift fields=86 savenow=17 saved=32768:239:32816		# (the pause's Save prefs, in the session: core 1 beside the flash writes, both loops)
 	$1 save.gb 48 "" machine=ntsc key=shift fields=86 savenow=17 saved=32768:239:32816
 	$1 card.a26 20 "" machine=ntsc xl key=fire fields=14 saved=card		# (the 2600's memory card: a new /SAVEKEY.SAV, one byte of it written)
 	$1 nosave.gb 20 "" machine=pal key=shift fields=12 saved=none

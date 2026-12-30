@@ -231,7 +231,7 @@ and 800XL: 0 underruns, a frame 3.2 ms on average (Game Boy) and 7.1 (2600), of 
   isn't edited; `cplayer.asm` on the 6502 writes six registers a line. One
   console frame a field, one field ahead. A game is read in place from the
   flash, sector by sector through a list.
-- **Saves:** `FW/save.c`/`.h`, `NAME.SAV` ([the design](superpowers/specs/2026-12-28-game-saves-design.md)), written in a session too (Save now: nothing core 1 uses may be in flash, `tests/ram_only.sh`); the 2600's and 7800's memory
+- **Saves:** `FW/save.c`/`.h`, `NAME.SAV` ([the design](superpowers/specs/2026-12-28-game-saves-design.md)), written in a session too (the menu's Save prefs: nothing core 1 uses may be in flash, `tests/ram_only.sh`); the 2600's and 7800's memory
   card: `FW/savekey.c`/`.h`; the pause's menu: `FW/osd.c`/`.h` ([the design](superpowers/specs/2026-12-29-console-menu-design.md)); **the log:** `FW/runlog.c`/`.h`, `/CART.LOG` ([the design](superpowers/specs/2026-12-28-short-log-design.md)).
 - **Where:** `FW/session.c`/`.h` (the session of all the consoles: open,
   the field loop, pause, `ESC`), `FW/cvideo.c`/`.h` (what the

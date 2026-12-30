@@ -136,7 +136,7 @@
  *   keys=F:KEY,...     (a console's) more keys, 2 frames each: key (Z), minus, equals, l, r, c, space or any of the above
  *   saver=N            (a tune's folder) no tune: the menu's screen saver by the chance N, the bar on entry 2; any key ends it
  *   pause=F            (a console's) P down at frame F for 4 frames, then at F + 7 for 2: a pause and its end
- *   savenow=F          (a console's, with saved=) P at frame F, up twice, fire: the menu's Save now; P again 16 frames after the last flash write.
+ *   savenow=F          (a console's, with saved=) P at frame F, up twice, fire: the menu's Save prefs; P again 16 frames after the last flash write.
  *                      An erase of 4K takes 45 ms, of 64K 150, a page 0.4: core 0 stands still, core 1 goes on and may not touch the flash
  *   loops=N            the file must have gone round N times (default 0)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
@@ -556,11 +556,11 @@ const nAt = [], pubAt = [], winOf = [], paused = (f) => f > 1 && nAt[f] === nAt[
 let fadeSeq = -1;
 // The pause's menu (osd.c), as this file's own idea of it: ten rows a line of text round row 120, the letters font8.h's in ANTIC E's codes 0 and 3, the first line inverse.
 // MENU.px: a byte a pixel, 1: lit. A paused field shows it; the NES's last two show the picture again (its pair of buffers is free then)
-// savenow=: MENUS, the four it goes through (the first line in hand, the last, Save now, its answer), each once; MENU: the one in the window as the field starts
+// savenow=: MENUS, the four it goes through (the first line in hand, the last, Save prefs, its answer), each once; MENU: the one in the window as the field starts
 const SAVFILE = (MUS ? 'SETTINGS' : SAVED === 'card' ? 'SAVEKEY' : clipPath.split(/[\\/]/).pop().replace(/\..*/, '').toUpperCase()).padEnd(8) + 'SAV';
 const menuPic = (up, said) => {
 	const all = [...(CV === 'GP' ? ['Go on', 'View|Full', 'Brightness|4', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Ports|1 2'] : CV ? ['Go on', 'Picture|Color', 'Left difficulty|B', 'Right difficulty|B', 'Memory card|In', 'Ports|1 2']
-		: ['Go on', 'Picture|Smooth', 'View|Full', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Port 1|Stick', 'Speed 1|8', 'Port 2|Stick', 'Speed 2|8', 'Ports|1 2']), 'Save now' + (said ? '|' + said : ''), 'End the game'];
+		: ['Go on', 'Picture|Smooth', 'View|Full', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Port 1|Stick', 'Speed 1|8', 'Port 2|Stick', 'Speed 2|8', 'Ports|1 2']), 'Save prefs' + (said ? '|' + said : ''), 'End the game'];
 	const t = all.slice(up ? -8 : 0, up ? undefined : 8), sel = up && t.length - up;
 	const font = [...fw('font8.h').matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)), n = 10 * t.length, px = new Uint8Array(160 * n);
 	t.forEach((s, r) => {
@@ -1256,7 +1256,7 @@ try {
 		if (btn.state === 2 || !vid || quit || SAVENOW >= 0) {		// flash erases and programs out of a session (the log's at OPEN_ITEM, a save's, the second Pico's start): done here at their SDK calls
 			const pc = mcu.core.PC & ~1, r = mcu.core.registers;
 			flashed += (pc === er || pc === pr) && !btn.state;
-			if ((pc === er || pc === pr) && vid && !quit)		// (Save now)
+			if ((pc === er || pc === pr) && vid && !quit)		// (Save prefs)
 				now.n++, now.end = frames, now.ops += pc === pr ? 'p' : 'E', now.busy = sim.clock.nanos + tOff + (pc === pr ? r[2] / 256 * 0.4e6 : r[1] > 4096 ? 150e6 : 45e6);
 			if (pc === er) { mcu.flash.fill(0xff, r[0], r[0] + r[1]); mcu.core.PC = mcu.core.LR & ~1; }
 			else if (pc === pr) { for (let i = 0; i < r[2]; i++) mcu.flash[r[0] + i] &= mcu.sram[r[1] - 0x20000000 + i]; mcu.core.PC = mcu.core.LR & ~1; }
@@ -1366,7 +1366,7 @@ for (let f = 2; !CLIP && f < u32(S.ns_n); f++) if (paused(f)) { pz.n++; if (!pau
 if (SAVENOW >= 0) {
 	const to = pz.to - now.end - 16;
 	if (!now.n || !now.f || menuI !== 3 || pz.runs !== 1 || to < 1 || to > 3 + 2 * !CV) notes.push(`savenow=: ${now.n} flash calls in the session, ${now.f ? now.f.length + ' bytes' : 'no file'} at its end, the menu's picture ${menuI + 1} of 4, ${pz.runs} pauses, on ${to} frames after P`);
-	ev.push(`Save now: ${now.n} flash calls (${now.ops}), the last in frame ${now.end}`);
+	ev.push(`Save prefs: ${now.n} flash calls (${now.ops}), the last in frame ${now.end}`);
 }
 if (MENU && SAVENOW < 0 && menuN !== Math.max(0, pz.n - (CV ? 0 : 2 * pz.runs))) notes.push(`the pause's menu in ${menuN} of ${pz.n} paused fields`);
 if (SAVENOW < 0 && (pz.runs !== +(PAUSE >= 0) || (PAUSE >= 0 && !(pz.from - PAUSE >= 1 && pz.from - PAUSE <= 3 && pz.to - PAUSE >= 8 + 2 * !CV && pz.to - PAUSE <= 10 + 2 * !CV))))

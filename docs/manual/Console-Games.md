@@ -30,13 +30,13 @@ game goes on where it was (in simulation; on a real Atari tried only in a video)
 ## The pause's menu
 
 `P` stops the game and shows a menu across the middle: the console's settings, the same ones the keys
-below change, and what the console has of these: **Memory card** ([2600 and 7800](#the-memory-card)), **Ports** (as `S`), **Save now** ([Saved games](#saved-games)). (Tried in simulation only.)
+below change, and what the console has of these: **Memory card** ([2600 and 7800](#the-memory-card)), **Ports** (as `S`), **Save prefs** ([Saved games](#saved-games)). (Tried in simulation only.)
 
 | | |
 |---|---|
 | Up, down | Another line: either joystick, or the arrow keys (with CONTROL or without) |
 | Left, right | Changes it |
-| Fire, RETURN, SPACE | The next value. On **Go on:** the game goes on as you let go; on **Save now:** `Done`, or `Not saved`; on **End the game:** the menu, as by `ESC` |
+| Fire, RETURN, SPACE | The next value. On **Go on:** the game goes on as you let go; on **Save prefs:** `Done`, or `Failed`; on **End the game:** the menu, as by `ESC` |
 | `P` | The game goes on |
 
 **The sound** (NES, Master System, Game Boy): the [music player's](Music.md#the-controls) equalizer and its two filters, the same settings, so what suits
@@ -117,7 +117,7 @@ real Atari so far a Game Boy game's.)
 
 - **Save in the game as it wants it, then leave with `ESC`:** that is when the cart writes the save, and the next start of the game has it.
   **Switch the Atari off or press the cart's button in the game, and what it saved since its start is lost.**
-- **Or without leaving:** `P`, then **Save now.** The menu stands still while the cart writes, up to some seconds; `Done`, and it is on the drive.
+- **Or without leaving:** `P`, then **Save prefs:** it writes the game's save and the memory card as well as the settings. The menu stands still while the cart writes, up to some seconds; `Done`, and it is on the drive.
 - **After `ESC`, wait for the menu before you switch off.** The screen stays black while the save is written: mostly a moment, the first save
   of a big game up to some seconds.
 - **The file is `NAME.SAV` beside the game,** 8K for most, 32K at most. The menu doesn't list it. It is made only when the game has written something. To start
@@ -133,7 +133,7 @@ Some 2600 and 7800 games, most of them homebrews, keep high scores and settings 
 (the AtariVox has the same memory). The cart has one, always plugged in: a game that knows the card finds it by itself, the others never see it, and a joystick in port 2
 plays beside it.
 
-- **One card for all games,** as a real one: `SAVEKEY.SAV` in the drive's first folder, 32K, made when a game first writes to it; written as the saves above, by `ESC` or **Save now.**
+- **One card for all games,** as a real one: `SAVEKEY.SAV` in the drive's first folder, 32K, made when a game first writes to it; written as the saves above, by `ESC` or **Save prefs.**
 - **Memory card: Out** in [the pause's menu](#the-pauses-menu) unplugs it, for every game until you plug it in again. A game mostly looks for the card as it starts.
 - A new card is empty: delete the file over USB. The AtariVox's voice isn't there, nor a real card in the Atari's own port.
 

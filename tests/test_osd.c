@@ -66,7 +66,7 @@ int main(void)
 	start(CV_GB);
 	in[RAW_TRIG0] = 0, osd_open(&o, m), osd_field(&o, m, p, in), in[RAW_TRIG0] = 1;
 	CHECK(!osd_field(&o, m, p, in), "fire was down as it opened");
-	is((const char *[]){"* Go on", " View          Full", " Brightness       4", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Ports          1 2", " Save now", " End the game"}, 9);
+	is((const char *[]){"* Go on", " View          Full", " Brightness       4", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Ports          1 2", " Save prefs", " End the game"}, 9);
 	for (int y = 0; y < 239; y++)
 		CHECK((cv_row(y)[0] == 0x5A) == (y < o.y || y >= o.y + o.n), "row %d", y);
 	CHECK(press(FIRE, -1) == 1, "fire on Go on");
@@ -110,18 +110,18 @@ int main(void)
 	press(LEFT, -1);
 	CHECK(!set.mus.on && !strcmp(line(&o, 0), " View          Full") && !strcmp(line(&o, 2), "* Equalizer      Off") && !strcmp(line(&o, 7), " End the game"), "the list short again: %s, %s", line(&o, 0), line(&o, 7));
 	memset(&set.mus, 0, sizeof set.mus);
-	// Save now: the game's and the settings, once a fire, the menu stays; left and right are nothing to it
+	// Save prefs: the game's and the settings, once a fire, the menu stays; left and right are nothing to it
 	for (int i = 0; i < 4; i++) press(DOWN, -1);
 	press(RIGHT, -1);
-	CHECK(!saves && !strcmp(line(&o, 6), "* Save now"), "%d %s", saves, line(&o, 6));
-	CHECK(!press(FIRE, -1) && saves == 17 && !strcmp(line(&o, 6), "* Save now      Done"), "%d %s", saves, line(&o, 6));
+	CHECK(!saves && !strcmp(line(&o, 6), "* Save prefs"), "%d %s", saves, line(&o, 6));
+	CHECK(!press(FIRE, -1) && saves == 17 && !strcmp(line(&o, 6), "* Save prefs    Done"), "%d %s", saves, line(&o, 6));
 	no = "Drive full: not saved", press(0, 0x0C);
-	CHECK(saves == 34 && !strcmp(line(&o, 6), "* Save now Not saved"), "%d %s", saves, line(&o, 6));
+	CHECK(saves == 34 && !strcmp(line(&o, 6), "* Save prefs  Failed"), "%d %s", saves, line(&o, 6));
 	no = 0;
 
 	// the 2600: its switches, both sticks move the menu; the ports by the key the core must see
 	start(CV_VCS);
-	is((const char *[]){"* Go on", " Picture      Color", " Left difficulty  B", " Right difficulty B", " Memory card     In", " Ports          1 2", " Save now", " End the game"}, 8);
+	is((const char *[]){"* Go on", " Picture      Color", " Left difficulty  B", " Right difficulty B", " Memory card     In", " Ports          1 2", " Save prefs", " End the game"}, 8);
 	press(DOWN << 4, -1), press(LEFT << 4, -1), press(DOWN, -1), press(RIGHT, -1);
 	CHECK(cv.sw == (0x3F ^ 8 ^ 0x40) && !strcmp(line(&o, 1), " Picture      B & W") && !strcmp(line(&o, 2), "* Left difficulty  A"), "$%02X", cv.sw);
 	press(DOWN, -1), press(DOWN, -1), press(FIRE, -1);
@@ -136,7 +136,7 @@ int main(void)
 
 	// the 7800 and the 5200: the same table (their field: test_a78.c, test_a52.c)
 	start(CV_A78);
-	is((const char *[]){"* Go on", " Picture      Color", " Memory card     In", " Ports          1 2", " Save now", " End the game"}, 6);
+	is((const char *[]){"* Go on", " Picture      Color", " Memory card     In", " Ports          1 2", " Save prefs", " End the game"}, 6);
 	press(DOWN, -1), press(RIGHT, -1), press(DOWN, -1), press(RIGHT, -1);
 	CHECK(set.grey == 1 && set.nocard == 1 && !strcmp(line(&o, 1), " Picture       Grey") && !strcmp(line(&o, 2), "* Memory card    Out"), "%s", line(&o, 1));
 	set.grey = set.nocard = 0;

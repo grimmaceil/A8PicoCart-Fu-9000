@@ -38,7 +38,7 @@ The 2600, 7800 and 5200 have no such stage: their volumes go to POKEY as they ar
 A **SaveKey** (AtariVox's memory: a 24LC256, 32K, on port 2's lines) always plugged in: games that know it (homebrew, high scores) keep their data, the
 others never see it: it answers only what the console itself drives. A stick in port 2 works beside it. One card for all games, `/SAVEKEY.SAV`, by
 `save.c`. NES, Game Boy, Master System: their cartridges' own saves, as now. The 7800's High Score Cartridge: no, its ROM is Atari's.
-**"Save now"** in the menu, for every save, written while the game is paused. The flash answers nothing meanwhile: all that core 1 runs and reads in a session is in RAM
+**"Save prefs"** (the user's name for it, 2026-12-29; "Save now" in v0.4.2.25) in the menu, for every save, written while the game is paused. The flash answers nothing meanwhile: all that core 1 runs and reads in a session is in RAM
 (`tests/ram_only.sh` holds it; a jump table of the XL's loop wasn't), core 0 stands still with its interrupts off, and the same field is shown again.
 
 ## Steps, each a test build

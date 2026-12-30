@@ -13,7 +13,7 @@ extern uint32_t save_n;		// the RAM's bytes, 0: this session keeps none (set to 
 // save_close: the save's own from here on. name: the game's long name
 void save_open(char *path, const char *name, uint8_t *ram, uint32_t n);
 
-// The session is over, or paused (the menu's Save now: core 1 goes on beside the flash write, all it runs and reads is in RAM): the RAM into the file, if it isn't as save_open or
+// The session is over, or paused (the menu's Save prefs: core 1 goes on beside the flash write, all it runs and reads is in RAM): the RAM into the file, if it isn't as save_open or
 // the last save_close left it. 0, or the menu's message (30
 // characters at most): not saved, all as it was
 const char *save_close(void);

@@ -326,7 +326,7 @@ static vid_field_t *vid_ring;
 static const uint8_t *vid_img, *vid_bin = mplayer_bin;		// the RAM image's 2 pages (page 0: the sign-in page, WAIT at +7), the window's part
 static uint32_t vid_seq, vid_ready, vid_underruns;
 static uint8_t vid_stop_req, vid_quit_req, vid_mstd;
-const char *save_close(void) { return 0; }		// (Save now: test_osd.c, test_save.c and video_sim.mjs's)
+const char *save_close(void) { return 0; }		// (Save prefs: test_osd.c, test_save.c and video_sim.mjs's)
 const char *set_save(void) { return 0; }
 
 // core 1's pushes (a write it has no use for, into the FIFO) as vid_in_irq keeps them (core 0 takes each at once here):
