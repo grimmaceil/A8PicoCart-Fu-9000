@@ -124,6 +124,7 @@ static void person(const pt_t *p, int y, int h)
 		limb(p + FTL + s, &toe, 2 * u, boots());
 		if (i) {						// (between the far arm and the near one)
 			pt_t hem = {(p[NECK].x + 3 * p[HIP].x) / 4, (p[NECK].y + 3 * p[HIP].y) / 4, 0};		// (over the hips, whose moves show)
+			limb(p + SHL, p + SHR, 2 * u, hue(SHIRT));		// (his shoulders, a pixel or two past the shirt: the arms hang on them)
 			limb(p + NECK, &hem, h * 3 / 10, hue(SHIRT)), limb(p + HIP, p + HIP, h * 3 / 10, hue(JEANS));
 			int x = (p[HEAD].x + p[NECK].x) >> 5, top = (p[HEAD].y >> 4) - n * 2 / 3, lean = p[HEAD].x - p[NECK].x;
 			bool back = facing(p) == AWAY, song = v->e.ph < 26000;			// (he sings on the beat)

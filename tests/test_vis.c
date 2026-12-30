@@ -16,6 +16,7 @@
 //   even               the static is only that: as dense in every 8 lines of every field, no band, and new in each
 //   feet               in every dance a foot is on the floor, 2 rows over it at most, for a third of the loop, and none goes 3 under it, nor the seat of a squat
 //   hips               standing, his trousers are at the hips no more than 2 pixels wider than his shirt, and no shirt is seen under them
+//   arms               his arms begin at his shirt: from each shoulder to the neck no gap, in every dance
 //   head               the dancer's head is on his neck, not before his chest, in every dance, and all of it in the picture
 // test_vis FOLDER [PICTURE]    the palettes' (tools/a8video); one picture's fields alone (run_tests.sh runs them side by side; 0: and the rest)
 #include <math.h>
@@ -289,7 +290,7 @@ static void hips(void)
 				if (p[KNL].y - p[HIP].y < h * 3 || p[KNR].y - p[HIP].y < h * 3)		// (a knee up: a thigh is where it must be)
 					continue;
 				person(p, R - 5, h), stood++;
-				for (int y = p[NECK].y >> 4; y <= hip + h / 20; y++) {
+				for (int y = (p[NECK].y >> 4) + 3; y <= hip + h / 20; y++) {		// (under his shoulders)
 					int a[2] = {80, 80}, b[2] = {0, 0};
 					for (int x = 0; x < 80; x++)
 						for (int i = 0; i < 2; i++)
@@ -300,6 +301,24 @@ static void hips(void)
 				CHECK(shirt && legs <= shirt + 2, "hips: %d rows, dance %d at %d/64: the legs start %d pixels wide, the shirt is %d", rows, d, k, legs, shirt);
 			}
 	CHECK(stood > 400, "hips: he stood in %d", stood);
+}
+static void arms(void)
+{
+	for (int rows = 128; rows <= 192; rows += 64)
+		for (int d = 0; d < N_DANCES; d++)
+			for (int k = 0; k < 256 * 3; k++) {			// (the view as it swings: at either end, and between)
+				pt_t p[JOINTS];
+				int R = rows >> 1, h = R * 5 / 8, gap = 0;
+				start(VIS_DANCE, 0, 0, rows), memset(win, 0xFF, sizeof win);		// (no colour of his)
+				pose(p, d, k / 3 << 8, 2 * dances[d].yaw + (k % 3 - 1) * 31, 40, R - 5, h), person(p, R - 5, h);
+				for (int s = 0; s < 2; s++)
+					for (int i = 0; i <= 16; i++) {
+						pt_t *a = p + (s ? SHR : SHL);
+						int x = (a->x * (16 - i) + p[NECK].x * i) >> 8, y = (a->y * (16 - i) + p[NECK].y * i) >> 8;
+						gap += (px(x, 2 * y) & px(x, 2 * y + 1)) == 15;
+					}
+				CHECK(gap < 2, "arms: %d rows, dance %d at %d/256: a gap of %d/16 between an arm and the shirt", rows, d, k / 3, gap);
+			}
 }
 static void head(void)
 {
@@ -373,7 +392,7 @@ int main(int c, char **a)
 		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
 	}
 	if (only < 1)
-		scopes(), sliders(), nothing(), turned(), crack(), even(), feet(), hips(), head();
+		scopes(), sliders(), nothing(), turned(), crack(), even(), feet(), hips(), arms(), head();
 	if (only < 0 || only == VIS_N)
 		alone();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);
