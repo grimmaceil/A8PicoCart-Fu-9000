@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.27: a trak-ball in every menu, Save prefs
 
-**Not flashed yet.** Commit `45d3b12`, md5 `75f5e65b6120876773806e3a2aee78cc`. The user, on v0.4.2.25: "The trackball doesn't work in the cart menus and as soon as it is selected you lose control"; ""Save State" in osd should be
+**On cart 2** since 2026-12-29 (369 files the same after it), not tried yet. Commit `45d3b12`, md5 `75f5e65b6120876773806e3a2aee78cc`. The user, on v0.4.2.25: "The trackball doesn't work in the cart menus and as soon as it is selected you lose control"; ""Save State" in osd should be
 "save Prefs"". The pause's menu left out a port set to Trak-ball, its button too; the cart's menu took the ball's lines for a stick's. Now a ball shows itself (its motion line changes while its direction's is down: no stick), in the
 cart's menu, the pause's, the player and the games but the 2600's, whose games get the lines; what is in the port counts, not what it is set to. The menu's line is **Save prefs**, its answer Done or Failed; it writes game, card and settings as before.
 **Suites:** the bus simulation 534 runs and the simulated Atari's players 152, 0 unexpected; Altirra 6 parts, 0 failures; `run_tests` rc 0, with `test_menu_stick`, new.
