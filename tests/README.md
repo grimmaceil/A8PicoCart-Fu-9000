@@ -126,7 +126,9 @@ It also makes what the bus simulation reads: the flash images `tests/sim/flashfs
 - **`test_save.c`** (`save.c`, a console game's `.SAV`) on a volume with every disk write counted: no file yet, saved,
   read back, only looked at (no write at all), one byte changed, no battery, a longer file's tail kept, a shorter file,
   names, a short name that is another save's too, a read-only file, a full drive (a new save leaves nothing, a shorter
-  one stays as it was, a whole one is written).
+  one stays as it was, a whole one is written); Save now, then the end of the game: written once, and again after a change.
+- **`test_savekey.c`** (`savekey.c`), the memory card's chip by a console's side of its two lines: bytes and pages written and read, the address that goes
+  on, a page's end, what isn't acknowledged, the card out.
 - **`test_runlog.c`** (`runlog.c`, `/CART.LOG`): every way a run ends as its line (power on, the button, a fault, a
   stalled command, ESC with its fields and late ones, a tape's records; a line the menu's own fault leaves waiting for
   the next file); RAM without a whole record of the last run; an XL/XE's line; 100 of the longest paths, the file never
@@ -679,13 +681,14 @@ In `run_tests.sh`. Made-up games, a card and a wait stood in for (`a52shim/`), c
 
 - **`test_a52.c`** (`a5200/`): the sizes taken and refused, the `.CAR` header, where 8K lands; the game's colours in the
   field's stream at their lines; the button, a key, S (the ports changed over), SHIFT and SPACE (the top buttons); P:
-  one silent field for as long as the pause lasts; a stick on the pots, and 228 with their power off; ESC; a second
+  the menu's field, silent, for as long as the pause lasts (`a52shim/menu.h` walks its display list); a stick on the pots, and 228 with their power off; ESC; a second
   session starts afresh. Then the Atari's side: a 6502 runs the stream as core 1 serves it into a register file: a write
-  carried over a field's end, CHBASE in the last line, every register again after a RESET, `$9FFC`, a screen line past
+  carried over a field's end, CHBASE in the last line, every register again after a RESET, the menu's field (after a RESET too) and the
+  game's registers after it, `$9FFC`, a screen line past
   `$FFFF`, players right of the screen.
 - **`test_a78.c`** (`a7800/`): every board by its header and by its size, the headers that are wrong, a file without
   one, PAL; a sprite's bytes and colours in the window and the stream; two sticks with two buttons, RESET, SELECT,
-  PAUSE, S; G (grey); P; a late core 0 leaves a picture out, not the game; ESC. The lines from a blank's end to the next
+  PAUSE, S; the memory card on port 2; G (grey); P: the menu, grey by it; a late core 0 leaves a picture out, not the game; ESC. The lines from a blank's end to the next
   (242, PAL 292: Robotron waits for them); the zones' interrupts, a line that MARIA builds shown in the next one's
   colours; no interrupt lost to a program that looks for the blank (Xenophobe's way); the TIA's voices stepped in all
   262 lines, both volumes first in the field. And the planner alone (`a78_pic.c`), eight made-up lines: a player moved
@@ -733,7 +736,11 @@ they must show from the consoles' documents, not from the core.
   pictures, and mooneye's MBC1, MBC2 and MBC5 tests to 2 MB. Then the gate: two worst cases, the free games, and the
   user's in `GB_DIR` (read only). `gate`: that alone.
 - **`test_cvideo.c`** (`cvideo.c`): what the two share: the four display lists and the record of every scan line,
-  against bytes written out by hand.
+  against bytes written out by hand; the sound of the consoles: without a filter the levels of v0.4.2.23 to the bit, the
+  high and low pass and the equalizer by a sine through them, a boost turned down instead of cut off.
+- **`test_osd.c`** (`osd.c`), the pause's menu: each console's lines read back out of the picture by the font, stick, fire and
+  keys, every kind of value, the bands' lines that come and go, a list longer than the band. In `vsim`: `pause=FRAME` with
+  `.fire` (Go on), `.esc`, `.end` (End the game). Save now on the whole cart, core 1 beside the flash writes, and a 2600's memory card: `video_run.sh`'s `savenow=`, `saved=card`.
 - **`test_cplayer.py`** (`cplayer.h`, the 6502's side of a Game Boy, 2600 or music session), cycle by cycle with ANTIC's
   DMA: each of the six registers once a line, on its cycle; every WSYNC by cycle 103; the split, the inputs, the end,
   the mute. 20 runs (the three players, NTSC and PAL, each machine's two pictures and the music's one, both WSYNC
@@ -845,6 +852,8 @@ hold.
   of them (`SAME`) have every voice's sample, volume, period and place as the untouched libxmp, fewer is a fail; every
   tune comes to its end. `cut`. `med4`, a made-up MED 4 whose synth sound's waveforms are held tick by tick to what
   MED's own player does with command E (the waveform list goes on from that line, for a note too; libxmp leaves it out).
+  `alias`, a made-up saw at 978 Hz: what folds back from over the Atari's 7,850 Hz lies 40 dB under it (mixed at one time
+  the rate: 18). `steps`, the same saw at 259 Hz: its overtones to 6 kHz within 1.5 dB of an Amiga's held samples.
   `tempo`, a made-up IT of a click a row for 180 s, every click within 2 ms. And the generated files are `trk/mk.py`'s.
 - **`SCRIPT arm`** (not in `run_tests.sh`, and not for `run_mod6.sh`): the core alone as Cortex-M0+ code at 250 MHz over
   a flash at 62.5: a tune's average and longest field and the stack; a field over its time fails. `run_trk.sh vis`: the pictures, the sliders,

@@ -16,7 +16,6 @@
 mu_t __attribute__((section(".mu_state"))) mu;						// (memmap_custom.ld: AR_NES_HEAP)
 uint16_t __attribute__((section(".mu_list"))) mu_list[MU_SECTORS];	// (AR_CV_SEC)
 extern FILINFO fno;			// atari_cart.c's: in the arena's last bytes, a core's while one plays, free between two
-mus_set_t mus_set;			// (.bss, not the arena: it outlives the session)
 
 // The cores, and the names that are theirs. AMI: an Amiga's file, whose format may stand first ("mod.echoing"). Names are long ones, or as the
 // menu shows them (head and extension whole); an alias's extension has three characters
@@ -241,66 +240,14 @@ const char *mus_open(void)				// mu.path as it was picked: a tune, or a playlist
 	return NULL;
 }
 
-// The filters: the high pass, the equalizer's seven, the low pass, one kind: Andrew Simper's state variable filter (Cytomic, "SVF, trapezoidal"),
-// stable at any corner and, in 32-bit integers, quiet at 62 Hz, where a biquad isn't. b is its band pass, l its low pass; m0-m2 mix the kind
-// wanted. The samples have 4 bits of fraction in here. Off or flat: a1 0, not run, so the levels stay what they are without
-#define MUL(a, c)	(((a) >> 15) * (c) * 2 + (((a) & 0x7FFF) * (c) >> 14))
-static void svf_run(mus_svf_t *f, int32_t *p, int n)
-{
-	int a1 = f->a1, a2 = f->a2, g = f->g, s1 = f->s1, s2 = f->s2;
-	for (; n--; p++) {
-		int x = *p, d = x - s2, b = MUL(d, a2) + MUL(s1, a1), l = s2 + MUL(b, g);
-		s1 = 2 * b - s1, s2 = 2 * l - s2;
-		*p = MUL(x, f->m0) + MUL(b, f->m1) + MUL(l, f->m2);
-	}
-	f->s1 = s1, f->s2 = s2;
-}
-static void svf_set(mus_svf_t *f, float g, float k, float m0, float m1, float m2)
-{
-	float a = 16384 / (1 + g * (g + k));
-	if (!f->a1)
-		f->s1 = f->s2 = 0;
-	f->a1 = a, f->a2 = a * g, f->g = g * 16384, f->m0 = m0 * 16384, f->m1 = m1 * 16384, f->m2 = m2 * 16384;
-}
-// the factors from mus_set. The corners as tan(pi f / rate), worked out by the compiler (NTSC's rate: on PAL they are 1% low); a level's
-// A is 10^(dB / 40). The outer two bands are shelves, for all below and above
-#define TAN(f)	((float)__builtin_tan(3.14159265 * (f) / 15700))
-#define DB(d)	((float)__builtin_pow(10, (d) / 40.0))
-static const char high_name[9][6] = {"Off", "40Hz", "60Hz", "90Hz", "130Hz", "180Hz", "250Hz", "350Hz", "500Hz"}, low_name[8][5] = {"Off", "6kHz", "5kHz", "4kHz", "3kHz", "2kHz", "1.5k", "1kHz"};
-static void mus_filters(void)
-{
-	static const float high[9] = {0, TAN(40), TAN(60), TAN(90), TAN(130), TAN(180), TAN(250), TAN(350), TAN(500)},
-		low[8] = {0, TAN(6000), TAN(5000), TAN(4000), TAN(3000), TAN(2000), TAN(1500), TAN(1000)},
-		band[MU_BANDS] = {TAN(90), TAN(125), TAN(250), TAN(500), TAN(1000), TAN(2000), TAN(2800)},
-		amp[13] = {DB(-12), DB(-10), DB(-8), DB(-6), DB(-4), DB(-2), 1, DB(2), DB(4), DB(6), DB(8), DB(10), DB(12)},
-		root[13] = {DB(-6), DB(-5), DB(-4), DB(-3), DB(-2), DB(-1), 1, DB(1), DB(2), DB(3), DB(4), DB(5), DB(6)};
-	mus_svf_t *f = mu.f;
-	mus_set.high ? svf_set(f, high[mus_set.high], 1.4142f, 1, -1.4142f, -1) : (void)(f->a1 = 0);
-	for (int i = 0; i < MU_BANDS; i++) {
-		int e = mus_set.eq[i] + 6;
-		float A = amp[e], g = band[i];
-		f++;
-		if (e == 6 || !mus_set.on)
-			f->a1 = 0;
-		else if (!i)
-			svf_set(f, g / root[e], 1.4142f, 1, 1.4142f * (A - 1), A * A - 1);
-		else if (i == MU_BANDS - 1)
-			svf_set(f, g * root[e], 1.4142f, A * A, 1.4142f * (1 - A) * A, 1 - A * A);
-		else
-			svf_set(f, g, .7071f / A, 1, .7071f * (A - 1 / A), 0);
-	}
-	mus_set.low ? svf_set(f + 1, low[mus_set.low], 1.4142f, 0, 0, 1) : (void)(f[1].a1 = 0);
-	mu.fast = 120;
-}
+static void mus_filters(void) { tone_set(mu.f), mu.fast = 120; }
 
-// mu.mix to levels 0-60: less its running mean (a high-pass at 10 Hz: a chip's output has an offset, and rest must be level 30), through the
-// filters, then by the loudest output so far, which sinks by 1/1024 a field (1/128 for two seconds after a filter is turned: what it takes
-// away comes back as gain), so a quiet tune fills the 60 levels too. Never louder than 60 levels: the peak is the field's own before it is
-// used. (No error carried on to the next: it costs 3 dB of noise.) quiet: fields 54 dB down
+// mu.mix less its running mean (a high-pass at 10 Hz: a chip's output has an offset, and rest must be level 30) to levels (cvideo.c's tone_out), by the loudest
+// output so far, which sinks by 1/1024 a field (1/128 for two seconds after a filter is turned: what it takes away comes back as gain), so a quiet
+// tune fills the 60 levels too; under -36 dB a tune's rest stays a rest. quiet: fields 54 dB down
 static __attribute__((noinline)) void mus_level(void)		// (a name of its own: run_trk.sh vis times it)
 {
-	int32_t m = mu.peak ? mu.mean : mu.mix[0] << 8, top = 0, p = mu.peak - (mu.peak >> (mu.fast ? 7 : 10));	// (a tune's first: no step from 0 to its offset)
-	int on = 0;
+	int32_t m = mu.peak ? mu.mean : mu.mix[0] << 8, top = 0;	// (a tune's first: no step from 0 to its offset)
 	for (int i = 0; i < mu.lines; i++) {
 		int32_t x = mu.mix[i] - (m >> 8);
 		m += x;
@@ -308,29 +255,10 @@ static __attribute__((noinline)) void mus_level(void)		// (a name of its own: ru
 		x = x < 0 ? -x : x;
 		top = x > top ? x : top;
 	}
-	mu.mean = m, mu.fast -= mu.fast > 0;
+	mu.mean = m;
 	mu.quiet = top < 64 ? mu.quiet + 1 : 0;
-	for (int k = 0; k < MU_BANDS + 2; k++)
-		if (mu.f[k].a1) {
-			for (int i = 0; !on && i < mu.lines; i++) {		// (2^18: eight times full scale, room for the boosts)
-				int32_t x = mu.mix[i];
-				mu.mix[i] = (x > 1 << 18 ? 1 << 18 : x < -(1 << 18) ? -(1 << 18) : x) * 16;
-			}
-			on = 1, svf_run(mu.f + k, mu.mix, mu.lines);
-		}
-	if (on)
-		top = 0;
-	for (int i = 0; on && i < mu.lines; i++) {
-		int32_t x = mu.mix[i] >>= 4;
-		x = x < 0 ? -x : x;
-		top = x > top ? x : top;
-	}
-	p = p < 512 ? 512 : p;		// (-36 dB: under it a tune's rest stays a rest)
-	mu.peak = p = top > p ? top : p;
-	int s = p >> 15 ? 17 - __builtin_clz(p) : 0, g = (30 << 16) / (p >> s);		// (p >> s: 15 bits at most, so x * g fits)
-	for (int i = 0; i < mu.lines; i++)
-		cv.snd[0][i] = 30 + (((mu.mix[i] >> s) * g + 0x8000) >> 16);
-	cv.k = mu.lines;
+	tone_out(mu.f, mu.mix, mu.lines, &mu.peak, 512, mu.fast ? 7 : 10);
+	mu.fast -= mu.fast > 0, cv.k = mu.lines;
 }
 
 // the voices' loudness and beginnings, for the pictures; the mix as a voice where the core has none
@@ -417,7 +345,7 @@ static void mus_panel(void)
 				mus_num(p + (mu.song > 98 ? 2 : mu.song > 8), mu.song + 1), p += strlen(p), *p = '/';
 				mus_num(p + (mu.songs > 99 ? 3 : mu.songs > 9 ? 2 : 1), mu.songs);
 			} else
-				strcpy(p, i == K_HIGH ? high_name[mus_set.high] : i == K_LOW ? low_name[mus_set.low] : i >= K_PIC ? vis_name(i == K_COL) : (i == K_EQ ? mus_set.on : i == K_LOOP ? mus_set.loop : !mus_set.still) ? "On" : "Off");
+				strcpy(p, i == K_HIGH ? cv_word(tone_high, mus_set.high) : i == K_LOW ? cv_word(tone_low, mus_set.low) : i >= K_PIC ? vis_name(i == K_COL) : (i == K_EQ ? mus_set.on : i == K_LOOP ? mus_set.loop : !mus_set.still) ? "On" : "Off");
 		}
 		mu_put(y + 9 * it[i].row, it[i].col, it[i].w, s, i == mu.sel && !mu.page);
 	}
@@ -480,7 +408,6 @@ void mus_main(void)
 	bool pal = cv.mach & VID_M_PAL_ANTIC;
 	mu.lines = pal ? VID_LINES_PAL : VID_LINES_NTSC, mu.rate = pal ? 15557 : 15700, mu.fps = pal ? 50 : 60;
 	cv.y0 = 24, cv.ny = 192, cv.own = 1, mu.on = 1;
-	save_open(strcpy(mu.save, "/"), "PLAYER", &mus_set.still, 1);		// (game_run's save_close writes it, if the switch was turned)
 	vis_open(0), mus_filters();
 	for (core_song(); ; ) {
 		int wait = mu.page > 2 ? 0 : mu.page > 1 ? 60 : 10;		// (seconds to the screen saver: a list is read)

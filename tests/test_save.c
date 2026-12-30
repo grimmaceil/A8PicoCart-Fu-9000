@@ -9,6 +9,7 @@
 #include "ff.h"
 #include "diskio.h"
 #include "save.h"
+set_t set = SET_FIRST;			// (cvideo.c's)
 
 #define SECTORS	4096	// 2 MB
 static uint8_t disk[SECTORS][512];
@@ -112,6 +113,11 @@ int main(void)
 	start(menu, zelda, 8192);
 	ram[8191] ^= 1;
 	CHECK(!save_close() && get(sav) == 8192 && !memcmp(was, ram, 8192), "one byte");
+	// ... the pause's Save now, then the session's end: written once; changed after it: again
+	int now = writes;
+	CHECK(!save_close() && writes == now, "saved twice: %d writes more", writes - now);
+	ram[0] ^= 1;
+	CHECK(!save_close() && writes > now && get(sav) == 8192 && !memcmp(was, ram, 8192), "saved again");
 	// no battery (0 bytes): the file there is left alone, whatever the RAM does
 	start(menu, zelda, 0);
 	CHECK(ram[0] == 0xFF, "no battery, and a file read");
@@ -132,6 +138,31 @@ int main(void)
 	CHECK(!memcmp(ram, was, 2048) && ram[2048] == 0xFF, "a shorter file");
 	play(2, 8192);
 	CHECK(!save_close() && get("/Short.SAV") == 8192 && !memcmp(was, ram, 8192), "a shorter file, saved");
+
+	// what the user has set: none made while all is as it was at first; one block, whole; read back; written only if it differs; cut short, changed or a longer one's: as none
+	const set_t first = set;
+	writes = 0;
+	set_load();
+	CHECK(!set_save() && !writes && f_stat("/SETTINGS.SAV", 0) == FR_NO_FILE && !memcmp(&set, &first, sizeof set), "settings nobody changed: %d writes", writes);
+	set.gb_light = 1, set.grey = 1, set.mus.eq[6] = -5;
+	const set_t mine = set;
+	const int len = (sizeof set + 3) / 4 * 4 + 4;		// (the CRC on a word's)
+	CHECK(!set_save() && get("/SETTINGS.SAV") == len && !memcmp(was, &mine, sizeof set), "settings: %d bytes", get("/SETTINGS.SAV"));
+	set = first, set_load(), writes = 0;
+	CHECK(!memcmp(&set, &mine, sizeof set) && !set_save() && !writes, "settings read back: %d writes", writes);
+	for (int k = 0; k < 3; k++) {
+		int n = get("/SETTINGS.SAV"), m = n - !k + (k == 2);
+		was[1] ^= k == 1;
+		FIL f; UINT u;
+		CHECK(f_open(&f, "/SETTINGS.SAV", FA_CREATE_ALWAYS | FA_WRITE) == FR_OK && f_write(&f, was, m, &u) == FR_OK && f_close(&f) == FR_OK, "a settings' file");
+		set = first, set_load();
+		CHECK(k == 2 || !memcmp(&set, &first, sizeof set), "bad settings taken, %d", k);
+		set = mine;
+		CHECK(!set_save() && get("/SETTINGS.SAV") == len + (k == 2), "bad settings mended, %d: %d bytes", k, get("/SETTINGS.SAV"));
+	}
+	set = first;
+	CHECK(!set_save() && (set = mine, set_load(), !memcmp(&set, &first, sizeof set)), "back to the first");
+	f_unlink("/SETTINGS.SAV");
 
 	// names: no extension, dots, MBC2's 512 bytes, 32K; a path with no room for the name: no save, and no wrong file
 	start("/GAME", "game", 512);

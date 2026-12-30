@@ -24,6 +24,9 @@
 
 #include <string.h>
 #include "cvideo.h"
+extern "C" {
+#include "savekey.h"
+}
 
 #define INL		inline __attribute__((always_inline))
 #define NOINL	__attribute__((noinline))
@@ -84,8 +87,9 @@ struct vcs_t {
 	uint32_t dump;						// when VBLANK let the paddles' capacitors go
 	struct snd_t { uint8_t c, f, v, n, b, p4, p5, d3, d31; uint16_t p9; } ch[2];	// AUDCx, Fx, Vx; the divider, the output, the shift registers
 	// the RIOT: ports A and B (output, direction), port B's switches, the timer (its write, its shift, when)
-	uint8_t oa, da, ob, db, sw, tval, tsh, tq;		// (tq: by the cycle from the start)
+	uint8_t oa, da, ob, db, tval, tsh, tq;		// (tq: by the cycle from the start)
 	uint32_t tst;
+	skey_t card;						// the memory card on port 2
 	// the 6507 between frames
 	uint8_t a, x, y, sp, p;
 	uint16_t pc;
@@ -234,9 +238,9 @@ struct vcs_t {
 		}
 		uint32_t in = cv.raw[RAW_PORTA];
 		switch (a & 3) {
-		case 0: return (in << 4 | in >> 4) & 255 & (oa | ~da);		// SWCHA: the pins, so a stick pulls an output low too; player 1's high
+		case 0: return (in << 4 | in >> 4) & (oa | ~da) & card.out;		// SWCHA: the pins, so a stick, or the memory card, pulls an output low too; player 1's high
 		case 1: return da;
-		case 2: return (ob & db) | (((sw & 0xFC) | (cv.raw[RAW_CONSOL] & 3)) & ~db);	// SWCHB: START is RESET, SELECT SELECT: CONSOL's own bits
+		case 2: return (ob & db) | (((cv.sw & 0xFC) | (cv.raw[RAW_CONSOL] & 3)) & ~db);	// SWCHB: START is RESET, SELECT SELECT: CONSOL's own bits
 		default: return db;
 		}
 	}
@@ -252,11 +256,12 @@ struct vcs_t {
 			return;
 		}
 		switch (a & 3) {
-		case 0: oa = d; return;
-		case 1: da = d; return;
+		case 0: oa = d; break;
+		case 1: da = d; break;
 		case 2: ob = d; return;			// (games keep flags in the bits without a switch)
-		default: db = d;
+		default: db = d; return;
 		}
+		skey_pins(&card, oa | (uint8_t)~da);
 	}
 
 	// ---- the TIA's masks: an object's pixels in a line, made when it changed

@@ -136,11 +136,13 @@
  *   keys=F:KEY,...     (a console's) more keys, 2 frames each: key (Z), minus, equals, l, r, c, space or any of the above
  *   saver=N            (a tune's folder) no tune: the menu's screen saver by the chance N, the bar on entry 2; any key ends it
  *   pause=F            (a console's) P down at frame F for 4 frames, then at F + 7 for 2: a pause and its end
+ *   savenow=F          (a console's, with saved=) P at frame F, up twice, fire: the menu's Save now; P again 16 frames after the last flash write.
+ *                      An erase of 4K takes 45 ms, of 64K 150, a page 0.4: core 0 stands still, core 1 goes on and may not touch the flash
  *   loops=N            the file must have gone round N times (default 0)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
  *   saved=B:F[:L]      (a made-up game that fills its battery RAM: mkgb.py's save.gb) after the session the drive's root has the game's
- *                      name with .SAV (a tune: PLAYER.SAV): B bytes, byte i F + i + (i >> 8), L in all (default B) with $EE behind B; and the menu's
- *                      READ_CUR_DIR answers as ever. saved=none: nothing was written to flash. saved=full: its answer is "Drive full: not
+ *                      name with .SAV (a tune: SETTINGS.SAV, B unused, F the phosphor saver's switch): B bytes, byte i F + i + (i >> 8), L in all (default B) with $EE behind B; and the menu's
+ *                      READ_CUR_DIR answers as ever. saved=card: /SAVEKEY.SAV instead, mka26.py's card.a26: 32K of $FF but $21 at $1234. saved=none: nothing was written to flash. saved=full: its answer is "Drive full: not
  *                      saved", the next one the folder, and no .SAV. In all three /CART.LOG has the file and the session's end. The flash's erases and programs are done at the SDK's calls
  *   button=F[:L[:C]]   the cart's button at frame F (from the player's start),
  *   hold=MS            line L, cycle C: the Pico held in reset MS ms (default
@@ -195,7 +197,7 @@
  *                      its NMI is in line 248). The player then steps to the next top and resyncs, once, a field with DMA off and no
  *                      sound (cplayer.asm, resync; in v0.4 too): those lines aren't compared, LN at most. Without it all are
  */
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 // rp2040js 1.4.3 with a second core (PR #112) and this repo's fixes: vendor/rp2040js/README.md
 import { Simulator, ConsoleLogger, LogLevel } from './vendor/rp2040js/dist/esm/index.js';
 
@@ -224,7 +226,8 @@ const PORT = { up: 0, down: 1, left: 2, right: 3, fire: 4, shift: 5, joy2: 5, up
 const JOY = KEY.startsWith('joy') ? 1 << +(KEY[4] === 'b') : 0;	// key=joy*: a Joy2B+ in that port (bit p) from the start
 if (!(KEY in PADS || KEY in KB)) fatal(`key=${KEY}?`);
 const LIST_AT = KEY === 'esc' || CLIP ? KEY_AT : KEY_AT + KEY_FRAMES, SAVER = opt('saver'), ESC_AT = LIST_AT + 9 * (MUS && !CLIP && !SAVER), PAUSE = +opt('pause', -1);	// (a console's: ESC ends it, after any other key; a tune's: the list, and 9 fields on the end; a clip: KEY does)
-const KEYS = opt('keys', '').split(',').filter((k) => k).map((k) => k.split(':'));	// (keys=: more presses, 2 frames each)
+const SAVENOW = +opt('savenow', -1), now = { n: 0, end: 1e9, busy: 0, ops: '', f: undefined };		// (now: the flash calls in the session, the frame of the last, till when it is deaf, their row, the file at QUIT)
+const KEYS = (opt('keys', '') + (SAVENOW < 0 ? '' : [[0, 'p'], [5, 'up'], [8, 'up'], [11, 'fire']].map(([f, k]) => `,${SAVENOW + f}:${k}`).join(''))).split(',').filter((k) => k).map((k) => k.split(':'));	// (keys=: more presses, 2 frames each)
 if (CLIP && PAUSE >= 0) fatal("pause=: vsim.c has a clip's");
 if (!CLIP && !HOST && !CVH) fatal(`a console's run compares pictures: host=${MUS ? "FILE, tests/music/run.sh's OUT" : CV ? "DIR, tests/cores/run.sh's OUTDIR" : 'fNNN-a.pgm'}`);
 const XL = opts.includes('xl'), RST = opt('reset', '') && [...opt('reset').split(':').map(Number), 0, 0].slice(0, 3), HOLD = +opt('hold', 150);
@@ -292,11 +295,11 @@ const hostPic = HOST && hostOf(HOST.path, 17), hostB = HOST && hostOf(HOST.path.
 // before its key). nesLev[f]: field f's levels as session.h makes them: nes_level (nes_video.c: its mean from 0, a 64th of the way a sample), the frame's
 // last held to the field's end (the first frame's; a PAL ANTIC's 312 lines), field 0 up from silence (video.c's vid_fade_in). Left out since the first NES
 // run (918dad2: one host picture, no sound to compare with), not for a reason that holds
-const nesLev = [];
+const nesLev = [], levRaw = HOST && !SMS && HOST.path.replace(/f\d+-a\.pgm$/, 'lev.raw'), eqLev = levRaw && existsSync(levRaw) && readFileSync(levRaw);		// (eq.nes, the filters on: the levels nes_host made with the firmware's cvideo.c)
 if (HOST && !SMS) for (let b = readFileSync(HOST.path.replace(/f\d+-a\.pgm$/, 'snd.raw')), i = 0, n = b.length / 2 - 262 * HOST.n, m = 0; n > 0 && n <= 262 && 2 * (i + n) <= b.length; i += n, n = 262) {
 	const lv = new Uint8Array(LN), up = !nesLev.length;
 	for (let k = 0; k < LN; k++) {
-		const d = k < n ? b.readInt16LE(2 * (i + k)) - (m >> 6) : 0, v = k < n ? Math.max(0, Math.min(60, 30 + (d * 5 >> 9))) : lv[n - 1];
+		const d = k < n ? b.readInt16LE(2 * (i + k)) - (m >> 6) : 0, v = k >= n ? lv[n - 1] : eqLev ? eqLev[i + k] : Math.max(0, Math.min(60, 30 + (d * 5 >> 9)));
 		m += d; lv[k] = v;
 	}
 	nesLev.push(up ? lv.map((v, k) => Math.floor(v * k / (LN - 1))) : lv);
@@ -404,6 +407,10 @@ const pico = (from) => {
 	mcu.setCore1Reset = (held) => { if (held && quit && !BTN && !c1r) c1r = { t: sim.clock.nanos + tOff, oe: driven().oe }; reset1(held); };
 	const read32 = mcu.readUint32.bind(mcu), write32 = mcu.writeUint32.bind(mcu);
 	mcu.readUint32 = (a) => ((a >>>= 0), isSyst(a) ? syst1(a) : read32(a));
+	if (SAVENOW >= 0) for (const k of ['readUint32', 'readUint16', 'readUint8']) {		// (core 1 and the flash while it is written)
+		const was = mcu[k].bind(mcu);
+		mcu[k] = (a) => { if (c1.cur && a >>> 26 === 4 && c1.t + tOff < now.busy) err(`core 1 at $${(c1.core.PC >>> 0).toString(16)} read the flash ($${(a >>> 0).toString(16)}) while it was written`); return was(a); };
+	}
 	mcu.writeUint32 = (a, v) => { a >>>= 0; if (isSyst(a)) syst1(a, v >>> 0); else write32(a, v); };
 };
 const isSyst = (a) => c1.cur && a >= 0xe000e010 && a <= 0xe000e01c;
@@ -486,6 +493,7 @@ const setKeys = () => {		// every key up, then those down this frame: KEY; a con
 	if (frames >= KEY_AT && frames < KEY_AT + KEY_FRAMES) keyDown(KEY);
 	for (const f of [LIST_AT, ESC_AT]) if (!CLIP && frames >= f && frames < f + KEY_FRAMES) keyDown('esc');
 	for (const [f, k] of KEYS) if (frames >= +f && frames < +f + 2) keyDown(k);
+	if (frames >= now.end + 16 && frames < now.end + 18) keyDown('p');
 	if (PAUSE >= 0 && ((frames >= PAUSE && frames < PAUSE + 4) || (frames >= PAUSE + 7 && frames < PAUSE + 9))) keyDown('p');
 };
 
@@ -546,6 +554,27 @@ let fcache = { seq: -1, dl: NDL }, hostSeen = [];		// (hostSeen[d]: a .NES's fie
 // too, the field after its frame's: field() knows it by its missing marker)
 const nAt = [], pubAt = [], winOf = [], paused = (f) => f > 1 && nAt[f] === nAt[f - 1] && f !== fadeSeq;
 let fadeSeq = -1;
+// The pause's menu (osd.c), as this file's own idea of it: ten rows a line of text round row 120, the letters font8.h's in ANTIC E's codes 0 and 3, the first line inverse.
+// MENU.px: a byte a pixel, 1: lit. A paused field shows it; the NES's last two show the picture again (its pair of buffers is free then)
+// savenow=: MENUS, the four it goes through (the first line in hand, the last, Save now, its answer), each once; MENU: the one in the window as the field starts
+const SAVFILE = (MUS ? 'SETTINGS' : SAVED === 'card' ? 'SAVEKEY' : clipPath.split(/[\\/]/).pop().replace(/\..*/, '').toUpperCase()).padEnd(8) + 'SAV';
+const menuPic = (up, said) => {
+	const all = [...(CV === 'GP' ? ['Go on', 'View|Full', 'Brightness|4', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Ports|1 2'] : CV ? ['Go on', 'Picture|Color', 'Left difficulty|B', 'Right difficulty|B', 'Memory card|In', 'Ports|1 2']
+		: ['Go on', 'Picture|Smooth', 'View|Full', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Port 1|Stick', 'Speed 1|8', 'Port 2|Stick', 'Speed 2|8', 'Ports|1 2']), 'Save now' + (said ? '|' + said : ''), 'End the game'];
+	const t = all.slice(up ? -8 : 0, up ? undefined : 8), sel = up && t.length - up;
+	const font = [...fw('font8.h').matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)), n = 10 * t.length, px = new Uint8Array(160 * n);
+	t.forEach((s, r) => {
+		const [a, b = ''] = s.split('|'), line = (' ' + a).padEnd(19 - b.length) + b + ' ';
+		for (let y = 0; y < 10; y++) for (let x = 0; x < 160; x++) px[(10 * r + y) * 160 + x] = +(r === sel) ^ (y && y < 9 ? font[8 * ((line.charCodeAt(x >> 3) || 32) - 32) + y - 1] >> (7 - (x & 7)) & 1 : 0);
+	});
+	return { y: 120 - n / 2, n, px };
+};
+const MENUS = CLIP || MUS ? [] : SAVENOW < 0 ? [menuPic(0)] : [menuPic(0), menuPic(1), menuPic(2), menuPic(2, 'Done')];
+let MENU = MENUS[0], menuI = 0;
+const menuBad = (pic, M) => M.px.findIndex((v, i) => (pic[(M.y + 8 - FIRST) * LB + (i >> 2)] >> (6 - 2 * (i & 3)) & 3) !== 3 * v);
+const menuNow = (pic) => { for (let i = menuI; i < MENUS.length; i++) if (menuBad(pic, MENUS[i]) < 0) { MENU = MENUS[menuI = i]; return; } };
+let menuN = 0;
+const menus = new Set(), menuAt = (f) => menus.has(f);		// (a .NES's fields with the menu)
 // ring slot i's place (vid_field_t: code[CODE], u16 lines, win, next, u32 t; its size: where ring[0]'s next is)
 const slotAt = (i) => { const ring = u32(S.vid_ring), base = ring - 0x20000000; return base + i * (u32(base + CODE + 8) - ring); };
 // Core 1's seq counts slots, two a field. The slot it entered at a VID_FIELD: the one stamped within 2 us of the write
@@ -559,10 +588,12 @@ let cur = 0, curF = 0, splits = 0, afterStart = false;
 // levels down to 0 from the field before's last (video.h's fades). fcache: that frame, its display list, the field's levels
 let sndWas = [];		// (the field before's levels)
 const cvField = (f) => {
-	const h = cvHost(nAt[f]), again = (n) => n > 0 && nAt[n] === nAt[n - 1], w = (nAt[f] + 1) % 3;
+	const h = cvHost(nAt[f]), again = (n) => n > 0 && nAt[n] === nAt[n - 1], menu = (n) => MENU && paused(n),
+		w = (nAt[f] + 1 + nAt.slice(0, f + 1).filter((_, n) => menu(n) && !menu(n - 1)).length) % 3;		// (a pause's menu is a picture of its own)
 	if (winOf[f] !== w) err(`field ${f}, frame ${nAt[f]}, shows picture ${winOf[f]}, want ${w}`);
 	if (again(f) || h.snd[0] === null) h.snd = sndWas.map((s) => s.map((_, k) => Math.floor(s[LN - 1] * (LN - 1 - k) / (LN - 1))));
 	else if ((!f && CTL !== 'nofade') || (f && again(f - 1))) h.snd = h.snd.map((s) => s.map((v, k) => Math.floor(v * k / (LN - 1))));
+	if (menu(f)) h.px = h.px.map((v, i) => MENU.px[i - 160 * (MENU.y - h.y0)] === undefined ? v : MENU.px[i - 160 * (MENU.y - h.y0)] * (CV === 'GP' ? 12 : 14)), menuN++;
 	cvRows.add(`${h.y0 + 8}-${h.y0 + 7 + h.ny}`);
 	return { h, g: nAt[f], dl: MUS ? NDL.map((b, i) => ((b & 15) !== 15 ? b : b & 0x40 | (h.col(i < 4 ? 0 : i - 5 - 2 * (i > 107)) >> 12 & 1 ? 14 : 15))) : dlOf(h.y0, h.ny, 14) };
 };
@@ -591,10 +622,17 @@ const nesField = (seq) => {
 	if (fcache.fade) fadeSeq = fld;
 	if (HOST && HOST.n - fld >= 0 && HOST.n - fld <= TWO) hostSeen[HOST.n - fld] = pic;
 	winOf[fld] = (tw - S.cart_ram) / 8192;		// HIP: field n window cur * 2 + (n & 1); a pause's the pair of the field before
+	if (SAVENOW >= 0 && paused(fld)) menuNow(pic);
 	if (CV) Object.assign(fcache, cvField(fld));
-	else if ((winOf[fld] & 1) !== (fld & 1)) err(`field ${fld} shows window ${winOf[fld]}`);
+	else if (MENU && paused(fld) && winOf[fld] >> 1 !== winOf[nAt.indexOf(nAt[fld])] >> 1) {		// (field A's window alone)
+		fcache.menu = MENU, fcache.dl = dlOf(MENU.y, MENU.n, 14), menuN++;
+		const i = menuBad(pic, MENU);
+		if (winOf[fld] & 1 || i >= 0) err(`field ${fld}, the pause's menu: window ${winOf[fld]}, row ${MENU.y + (i / 160 | 0)}, pixel ${i % 160}`);
+		if (paused(fld - 1) && !menuAt(fld - 1)) err(`field ${fld} shows the pause's menu again`);
+		menus.add(fld);
+	} else if ((winOf[fld] & 1) !== (fld & 1)) err(`field ${fld} shows window ${winOf[fld]}`);
 	if (bw !== u32(S.ns_bot + 4 * winOf[fld]) - 0x20000000) err(`field ${fld}: its bottom's view isn't ns_bot[${winOf[fld]}]`);
-	if (!CV && paused(fld) && fld && winOf[fld - 1] !== undefined && winOf[fld] >> 1 !== winOf[fld - 1] >> 1) err(`field ${fld}, paused, shows window ${winOf[fld]}, the field before ${winOf[fld - 1]}`);
+	if (!CV && !fcache.menu && paused(fld) && fld && winOf[fld - 1] !== undefined && !menuAt(fld - 1) && winOf[fld] >> 1 !== winOf[fld - 1] >> 1) err(`field ${fld}, paused, shows window ${winOf[fld]}, the field before ${winOf[fld - 1]}`);
 	if (fcache.fade && stopFrame < 0) { stopFrame = frames; if (frames < ESC_AT) err(`stopped before ${CLIP ? 'the key' : 'ESC'}`); }		// (the session's stop: its fade)
 	if (nt !== 200 || nb !== LN - 201) err(`field ${fld}: ${nt} and ${nb} lines built, the machine's ANTIC has ${LN} lines (200 and ${LN - 201} wanted)`);
 	return fcache;
@@ -662,7 +700,7 @@ const cvLine = () => {
 	} else for (let x = 0; x < 160; x++) {
 		const v = col[on ? pfb[x >> 2] >> (6 - 2 * (x & 3)) & 3 : 0], w = on ? h.px[y * 160 + x] : 0;
 		if (w) cvLit++;
-		if (v !== w) { err(`field ${f}, row ${y + h.y0}, pixel ${x} is $${v.toString(16)}, the harness's frame ${g} has $${w.toString(16)}`); break; }
+		if (v !== w && !(paused(f) && MENUS[menuI + 1]?.px[(y + h.y0 - MENU.y) * 160 + x] * (CV === 'GP' ? 12 : 14) === v)) { err(`field ${f}, row ${y + h.y0}, pixel ${x} is $${v.toString(16)}, the harness's frame ${g} has $${w.toString(16)}`); break; }
 	}
 	const au = [1, 3, 5, 7].map((r) => chip[0x200 + r]), lv = au.map((v) => v & 15), got = CV !== 'AP' ? [lv.reduce((a, v) => a + v)] : lv;
 	if (au.some((v) => v >> 4 !== 1)) err(`field ${f}, line ${line}: AUDC1-4 $${au.map((v) => v.toString(16)).join(' $')}, not volume only`);
@@ -726,7 +764,7 @@ const anticDone = (c) => {		// its byte is in
 		const m = b & 15;
 		if (m === 0) aBlank = (b >> 4) & 7;
 		else if (m === 1) { if (b !== 0x41) err(`display list: $${b.toString(16)}`); aAddr = aJvb = true; }
-		else if (m === (CV && !MUS ? 14 : 15) || (MUS && m === 14) || (m === 2 && dlStart !== VP.VP_DLIST)) { aH = m === 2 ? 8 : 1; if (b & 0x40) aAddr = true; else pfLine(); }		// (2: the OS's screen)
+		else if (m === ((CV && !MUS) || field().menu ? 14 : 15) || (MUS && m === 14) || (m === 2 && dlStart !== VP.VP_DLIST)) { aH = m === 2 ? 8 : 1; if (b & 0x40) aAddr = true; else pfLine(); }		// (2: the OS's screen)
 		else { err(`display list: $${b.toString(16)}`); aOn = false; }
 	} else if (c.kind === 'dx') {
 		dlp++;
@@ -737,7 +775,7 @@ const anticDone = (c) => {		// its byte is in
 		if (dlStart !== VP.VP_DLIST) return;
 		jvbs++;
 		if (ctr !== dlStart) err(`display list: JVB to $${ctr.toString(16)}, the list starts at $${dlStart.toString(16)}`);
-		const p0 = CV ? fcache.h.y0 + 8 : FIRST, pn = CV ? fcache.h.ny : ROWS;
+		const p0 = CV ? fcache.h.y0 + 8 : fcache.menu ? MENU.y + 8 : FIRST, pn = CV ? fcache.h.ny : fcache.menu ? MENU.n : ROWS;
 		if (pfFirst !== p0 || pfN !== pn || pfLast !== p0 + pn - 1) err(`display list: the picture's lines ${pfFirst}-${pfLast} (${pfN}), want ${p0}-${p0 + pn - 1}`);
 		if (c.line !== p0 + pn) err(`display list: the JVB on scan line ${c.line}, want ${p0 + pn}`);		// (240, 247: not mode F)
 	}
@@ -802,7 +840,7 @@ function settle() {		// the last cycle's result: the CPU gets its byte, its writ
 		else if (a === 0xd20b) { potgo = c.bc; potUp = 0; }		// POTGO (the player's, the OS's VBI): the pots' next scan
 		else if (vid && !CV && inStep(opPC)) blockWrite(a, v, c);
 		else if (!CV && a === 0xd01b && running && !btn.state) {		// nplayer's PRIOR, once a field after step 0 (record 32's +0): line 0, the field's
-			const seq = field().f, want = seq & 1 && CTL !== 'hip' ? 0x81 : 0x41;
+			const seq = field().f, want = fcache.menu ? 0 : seq & 1 && CTL !== 'hip' ? 0x81 : 0x41;
 			priorW++, pw++;
 			if (c.line !== 0) err(`field ${seq}: PRIOR written in line ${c.line}, not line 0`);
 			if (v !== want) err(`field ${seq}: PRIOR $${v.toString(16)} once a field, the field wants $${want.toString(16)}`);
@@ -849,7 +887,8 @@ function make(k) {
 				const f = field();
 				if (!c.i && (line !== pfFirst ? line === 200 && f.slot !== f.top + 1 : f.slot & 1))		// (a frame from its top; the split: NES 192 from the bottom)
 					err(line !== pfFirst ? `field ${f.f}'s scan line 200 not from its bottom view (slot ${f.slot})` : `field ${f.f}'s first display line (scan line ${line}) from a bottom view (slot ${f.slot})`);
-				c.exp = f.pic[j * LB + c.i];
+				const w = winOf[f.f], y = FIRST - 8 + j;		// (savenow=: the menu's next picture is drawn as its field starts, its answer in mid-field: the byte as it is; the pixels know which)
+				c.exp = SAVENOW < 0 || !paused(f.f) ? f.pic[j * LB + c.i] : mcu.sram[(y < 192 ? S.cart_ram + 8192 * w : u32(S.ns_bot + 4 * w) - 0x20000000) + nesAt(y) + c.i];
 			}
 			if (c.i === 39) ctr = (ctr & 0xf000) | ((ctr + LB) & 0xfff);
 		}
@@ -1213,9 +1252,12 @@ try {
 		}
 		const pc0 = mcu.core.PC & ~1;		// the core's frames: a call's first two instructions one after the other (an interrupt between them: once all the same)
 		calls += lastPc === frAt && pc0 === frAt + 2, lastPc = pc0;
-		if (btn.state === 2 || !vid || quit) {		// flash erases and programs out of a session (the log's at OPEN_ITEM, a save's, the second Pico's start): done here at their SDK calls
+		if (SAVENOW >= 0 && quit && now.f === undefined) now.f = driveFile(SAVFILE);
+		if (btn.state === 2 || !vid || quit || SAVENOW >= 0) {		// flash erases and programs out of a session (the log's at OPEN_ITEM, a save's, the second Pico's start): done here at their SDK calls
 			const pc = mcu.core.PC & ~1, r = mcu.core.registers;
 			flashed += (pc === er || pc === pr) && !btn.state;
+			if ((pc === er || pc === pr) && vid && !quit)		// (Save now)
+				now.n++, now.end = frames, now.ops += pc === pr ? 'p' : 'E', now.busy = sim.clock.nanos + tOff + (pc === pr ? r[2] / 256 * 0.4e6 : r[1] > 4096 ? 150e6 : 45e6);
 			if (pc === er) { mcu.flash.fill(0xff, r[0], r[0] + r[1]); mcu.core.PC = mcu.core.LR & ~1; }
 			else if (pc === pr) { for (let i = 0; i < r[2]; i++) mcu.flash[r[0] + i] &= mcu.sram[r[1] - 0x20000000 + i]; mcu.core.PC = mcu.core.LR & ~1; }
 		}
@@ -1234,7 +1276,8 @@ try {
 			if (f1.at >= 0 && frames > f1.frame + 3) break;		// fault1=: 3 fields on
 		}
 		if (CTL && !btn.state) control();
-		if (mcu.core.waiting) sim.clock.tick(Math.max(1, Math.min(sim.clock.nanosToNextAlarm, 10)));
+		if (now.busy > sim.clock.nanos + tOff) sim.clock.tick(200);		// (the flash is written: core 0 stands still)
+		else if (mcu.core.waiting) sim.clock.tick(Math.max(1, Math.min(sim.clock.nanosToNextAlarm, 10)));
 		else sim.clock.tick(mcu.core.executeInstruction() * 1e9 / mcu.clkSys);
 		const r = u32(S.ns_n);		// core 0 has made field r - 1: the core's frame; a clip's step (vid_stream_clock's, before the next field's)
 		if (r !== ready) { ready = r; nAt[r - 1] = calls - 1, pubAt[r - 1] = frames; if (CLIP) fwStep[r - 1] = u32(stepAt()); }
@@ -1320,14 +1363,20 @@ const picOk = notes.length === picNotes;
 // after the press that ends it (F + 7); none without. The pads: none before the key but keys='s (ORed), its buttons in its frames
 const pz = { n: 0, runs: 0, from: -1, to: -1 };
 for (let f = 2; !CLIP && f < u32(S.ns_n); f++) if (paused(f)) { pz.n++; if (!paused(f - 1) && !pz.runs++) pz.from = pubAt[f]; } else if (paused(f - 1) && pz.runs === 1 && pz.to < 0) pz.to = pubAt[f];
-if ((pz.runs !== +(PAUSE >= 0) || (PAUSE >= 0 && !(pz.from - PAUSE >= 1 && pz.from - PAUSE <= 3 && pz.to - PAUSE >= 8 && pz.to - PAUSE <= 10))))
+if (SAVENOW >= 0) {
+	const to = pz.to - now.end - 16;
+	if (!now.n || !now.f || menuI !== 3 || pz.runs !== 1 || to < 1 || to > 3 + 2 * !CV) notes.push(`savenow=: ${now.n} flash calls in the session, ${now.f ? now.f.length + ' bytes' : 'no file'} at its end, the menu's picture ${menuI + 1} of 4, ${pz.runs} pauses, on ${to} frames after P`);
+	ev.push(`Save now: ${now.n} flash calls (${now.ops}), the last in frame ${now.end}`);
+}
+if (MENU && SAVENOW < 0 && menuN !== Math.max(0, pz.n - (CV ? 0 : 2 * pz.runs))) notes.push(`the pause's menu in ${menuN} of ${pz.n} paused fields`);
+if (SAVENOW < 0 && (pz.runs !== +(PAUSE >= 0) || (PAUSE >= 0 && !(pz.from - PAUSE >= 1 && pz.from - PAUSE <= 3 && pz.to - PAUSE >= 8 + 2 * !CV && pz.to - PAUSE <= 10 + 2 * !CV))))
 	notes.push(`the pauses: ${pz.runs} (${pz.n} fields, the first made at frame ${pz.from}, the emulator on at ${pz.to}), want ${+(PAUSE >= 0)}${PAUSE >= 0 ? ` from P at frame ${PAUSE}, on at ${PAUSE + 7}` : ''}`);
 // (a Game Boy's: cv.pad, port 1's alone, its bits' order vpad_gb's; the 2600's pads are its own registers: its pictures show them)
 const padsOf = (k) => {
 	const b = PADS[k] ?? [0, 0], w = k in PORT ? 1 << PORT[k] : 0;
 	return SMS ? [w & 255, w >> 8] : CV ? [CV !== 'AP' ? [0, 1, 2, 3, 7, 6, 4, 5].reduce((a, j, i) => a | (b[0] >> j & 1) << i, 0) : 0, 0] : b;
 };
-const kp = padsOf(KEY), kw = CTL === 'pads' ? [kp[0] | 1, kp[1]] : kp, ki = KEYS.reduce((a, [, k]) => a | padsOf(k)[0] | padsOf(k)[1], 0);
+const kp = padsOf(KEY), kw = CTL === 'pads' ? [kp[0] | 1, kp[1]] : kp, ki = KEYS.filter(([f]) => SAVENOW < 0 || +f < SAVENOW).reduce((a, [, k]) => a | padsOf(k)[0] | padsOf(k)[1], 0);
 if (!CLIP && CV !== 'AP' && (pads.idle !== ki || (KEY_AT < 1e9 && (pads.key[0] !== kw[0] || pads.key[1] !== kw[1]))))		// (miss=: no key, the pads idle all along)
 	notes.push(`the pads: $${pads.idle.toString(16)} before the key (want $${ki.toString(16)}), $${pads.key[0].toString(16)} $${pads.key[1].toString(16)} in its frames, key=${KEY} wants $${kw[0].toString(16)} $${kw[1].toString(16)}`);
 // saved=: the game's .SAV in the drive's root (an 8.3 name), out of the Pico's flash as its next start reads it: flash_fs's map, the FAT. null: none
@@ -1346,12 +1395,14 @@ function driveFile(name) {
 	return null;
 }
 if (SAVED) {
-	const name = (MUS ? 'PLAYER' : clipPath.split(/[\\/]/).pop().replace(/\..*/, '').toUpperCase()).padEnd(8) + 'SAV', f = driveFile(name), [B, F, L = B] = SAVED.split(':').map(Number);
-	const bad = f ? f.findIndex((v, i) => v !== (i < B ? F + i + (i >> 8) & 255 : 0xee)) : -1;
-	if (SAVED === 'none' ? f || flashed : SAVED === 'full' ? f : !f || f.length !== L || bad >= 0 || !flashed)
+	const f = SAVENOW < 0 ? driveFile(SAVFILE) : now.f, [B, F, L = B] = SAVED === 'card' ? [32768, 0] : SAVED.split(':').map(Number);
+	let crc = -1;				// (a tune's: save.h's set_t, 18 bytes, and their CRC; the phosphor saver, byte 11, F)
+	if (MUS && f) for (const v of f.subarray(0, 18)) { crc ^= v; for (let i = 0; i < 8; i++) crc = crc >>> 1 ^ (crc & 1 ? 0xedb88320 : 0); }
+	const bad = MUS ? (f && f.length === 24 && f.readUInt32LE(20) === ~crc >>> 0 && f[11] === F ? -1 : 0) : f ? f.findIndex((v, i) => v !== (SAVED === 'card' ? i === 0x1234 ? 0x21 : 0xff : i < B ? F + i + (i >> 8) & 255 : 0xee)) : -1;
+	if (SAVED === 'none' ? f || flashed : SAVED === 'full' ? f : !f || (!MUS && f.length !== L) || bad >= 0 || !flashed)
 		notes.push(`saved=${SAVED}: ${f ? `${f.length} bytes, the first ${f[0]}${bad >= 0 ? `, byte ${bad} is ${f[bad]}` : ''}` : 'no file'}, ${flashed} flash calls`);
 	// /CART.LOG: the start (this menu sends no RAM_PROBE before OPEN_ITEM), the file, then the machine and the session's end with the fields made
-	const log = (driveFile('CART    LOG') ?? '').toString('latin1'), want = new RegExp(`^v\\S+ \\S+ s\\d+ \\| - \\| (power on|button)\\r\\n  /${clipPath.split(/[\\/]/).pop().toUpperCase().replace('.', '\\.')}\\r\\nv\\S+ ${XL ? 'X' : 'R'}\\d+/\\d+ s\\d+ \\| RAM:? [^|]+ \\| ESC, ${u32(S.ns_n)} fields, 0 late\\r\\n$`);
+	const log = (driveFile('CART    LOG') ?? '').toString('latin1'), want = new RegExp(`^v\\S+ \\S+ s\\d+ \\| - \\| (power on|button)\\r\\n  /${clipPath.split(/[\\/]/).pop().toUpperCase().replace('.', '\\.')}\\r\\nv\\S+ ${XL ? 'X' : 'R'}\\d+/\\d+ s\\d+ \\| RAM:? [^|]+ \\| ESC, ${u32(S.ns_n)} fields, ${SAVENOW < 0 ? 0 : '[01]'} late\\r\\n$`);
 	if (!want.test(log)) notes.push(`/CART.LOG: ${JSON.stringify(log)}`);
 	ev.push(`the save: ${f ? `${f.length} bytes` : 'no file'}, ${flashed} erases and programs; /CART.LOG ${JSON.stringify(log)}`);
 }

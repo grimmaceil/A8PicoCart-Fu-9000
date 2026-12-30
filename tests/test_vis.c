@@ -32,7 +32,7 @@ static uint8_t fill;
 
 cv_t cv;
 mu_t mu;
-mus_set_t mus_set;
+set_t set;
 #define N		600
 #define BLOCKS	(MU_ROWS / 4 * 20)
 static struct { uint8_t snd[VID_LINES], hit, beat; int8_t wave[4][MU_POINTS]; } mix[2][N];
@@ -170,11 +170,11 @@ static void scopes(void)
 }
 static void sliders(void)
 {
-	static const int8_t set[3][MU_BANDS] = {{0}, {6, -6, 3, -3, 1, -1, 0}, {-6, -6, 6, 6, 6, -6, -6}};
+	static const int8_t eqs[3][MU_BANDS] = {{0}, {6, -6, 3, -3, 1, -1, 0}, {-6, -6, 6, 6, 6, -6, -6}};
 	static uint8_t one[8192];
 	for (int s = 0; s < 3; s++)
 		for (mu.band = 0, start(0, s, 0, 128); mu.band < MU_BANDS; mu.band++) {
-			memcpy(mus_set.eq, set[s], MU_BANDS);
+			memcpy(mus_set.eq, eqs[s], MU_BANDS);
 			for (int t = 0; t < 40; t++) {
 				field(t, 0, 1);
 				mu_t m = mu;
@@ -184,9 +184,9 @@ static void sliders(void)
 			}
 			for (int i = 0; i < MU_BANDS; i++)
 				for (int y = 0; y < 112; y++) {
-					int k = y - (48 - 8 * set[s][i]), want = k < -1 || k > 8 ? -1 : k < 0 || k > 7 ? 0 : k == 3 || k == 4 ? 2 : i == mu.band ? 15 : 10;
+					int k = y - (48 - 8 * eqs[s][i]), want = k < -1 || k > 8 ? -1 : k < 0 || k > 7 ? 0 : k == 3 || k == 4 ? 2 : i == mu.band ? 15 : 10;
 					for (int x = 0; want >= 0 && x < 8; x++)
-						CHECK(px(3 + 10 * i + x, y) == (x && x < 7 ? want : 0), "sliders: band %d at %d: %d at %d, %d", i, set[s][i], px(3 + 10 * i + x, y), 3 + 10 * i + x, y);
+						CHECK(px(3 + 10 * i + x, y) == (x && x < 7 ? want : 0), "sliders: band %d at %d: %d at %d, %d", i, eqs[s][i], px(3 + 10 * i + x, y), 3 + 10 * i + x, y);
 				}
 			for (int y = 0; y < 112; y++)
 				CHECK(px(74, y) <= 7, "sliders: the spectrum is %d bright", px(74, y));

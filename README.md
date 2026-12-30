@@ -213,7 +213,7 @@ like the Atari's own, picture and sound, on every machine. The keys are the same
 | Key | What it does |
 |---|---|
 | `ESC` | Ends the game: the menu again |
-| `P` | Pause; `P` again goes on |
+| `P` | Pause; `P` again goes on. With a menu of the console's settings on the NES, Master System, Game Boy and 2600 (after v0.4.2) |
 | `S` | Swaps the two joystick ports, sticks and paddles alike: leave a joystick in one and paddles in the other, no plugging and unplugging |
 | START, SELECT | The console's Start (a 2600's and 7800's RESET) and Select (a 5200's PAUSE) |
 | `0`-`9` `*` `#`, OPTION | A 5200's keypad and RESET; OPTION is a 7800's PAUSE |

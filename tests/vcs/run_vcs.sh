@@ -2,7 +2,7 @@
 # The 2600 core (vcs/) in tests/cores' harness, on the PC and on the Cortex-M0+:
 #   - mka26.py's made-up cartridges, every pixel of their lines against what the TIA's rules give: a colour a line, NUSIZ, RESP0 in mid-picture,
 #     HMOVE, the playfield, the 15 collisions, the switches, the paddles, the second buttons, all of AUDC's tones, a bank's mark for each board; on the four
-#     Ataris; the 6507, the timer and the ports ("cpu"); how a PAL game is told; and what the rules leave open or was wrong here at first
+#     Ataris; the 6507, the timer and the ports ("cpu"); the memory card on port 2 ("card"); how a PAL game is told; and what the rules leave open or was wrong here at first
 #     ("odd"), as Stella 7.0 shows it (vcs/UPSTREAM.md: the comparison)
 #   - with A26_DIR (a folder of the user's own games, *.bin or *.a26, never in the repo; without it SKIP): the speed gate's games, known by
 #     their CRC-32, 300 frames of random play: all pictures and all sound as below, the same on both, and THE SPEED GATE
@@ -78,13 +78,19 @@ look back 15 first=46 hues=00FD2B4B5A697800
 look back 40
 look novs 9 at=90
 look novs 20 at=BE
+# the memory card: a new one (every byte $FF), then as the first run left it
+export CARD="$T/card.sav"
+look card 9
+look card 9 card=21
+[ "$(od -An -tx1 -j $((0x1233)) -N 3 "$CARD" | tr -d ' ')" = ff43ff ] || fail "card: the file"
+unset CARD
 # a size no board has
 head -c 8448 "$T/ef.a26" > "$T/tape"
 BIN="$T/host" bash "$RUN" vcs host "$T/tape" 1 > "$T/log" 2>&1 && fail "8448 bytes: played" || [ $? = 3 ] || fail "8448 bytes: not refused"
 
 ON="host arm"; [ "$1" != host ] || ON=host
 export SCRIPT="1:r=1"
-for n in tia odd cpu tone3 dpc e7 3f512k; do both $n "$T/$n.a26" 60; done
+for n in tia odd cpu card tone3 dpc e7 3f512k; do both $n "$T/$n.a26" 60; done
 
 # CRC-32, pictures, sound, whose
 GAMES="

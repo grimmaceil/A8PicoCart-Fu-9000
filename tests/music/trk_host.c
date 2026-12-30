@@ -73,6 +73,10 @@ void trk_loop(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n
 		*o++ += (x + ((y - x) * (int)(p & 0xffff) >> 16)) * vol;
 	}
 }
+void trk_steps(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n, uint32_t inv)
+{
+	for (; n--; ) { int i = p >> 16, x = (int8_t)b[i]; p += step; *o++ += (x + (p >> 16 == i ? 0 : ((int8_t)b[p >> 16] - x) * (int)((p & 0xffff) * inv >> 16) >> 16)) * vol; }
+}
 static uint8_t *file, *flash, *ram; static long size; static int arena, hvl, lines;
 #define FAIL(...) do { printf("FAIL " __VA_ARGS__), putchar('\n'), fflush(stdout), _exit(4); } while (0)
 static const char *put_open(const uint8_t *data, long n)		/* the file's sectors into the drive, then the core's open; its message checked */
@@ -104,11 +108,12 @@ static void field(FILE *o)		/* one field, and what music.h says of it */
 	beats += mu.beat & MU_BEAT, ends += mu.end;
 	int i, v;
 	for (i = 0; i < lines; i++) {
-		int x = mu.mix[i], sum = 0, cut = 0;		/* no voice beside those of wave: they add up to the mix */
+		int x = mu.mix[i], sum = 0, cut = 0;
 		if (x > 1 << 21 || x < -(1 << 21)) FAIL("an output of %d", x);
 		crc = (crc ^ x) * 16777619u + (crc >> 15);
 		if (abs(x) > most) most = abs(x);
 		if (i & 1) continue;
+		x = trk_two[TRK_PAST + 2 * i] >> 4;		/* no voice beside those of wave: they add up to the mix, before its filter */
 		for (v = 0; v < mu.voices; v++) sum += mu.wave[v][i / 2], cut |= abs(mu.wave[v][i / 2]) >= 127;
 		if (!cut && (hvl ? mu.kind[4] < '9' && mu.kind[5] == ' ' : ~trk_ctx->m.quirk & QUIRK_VIRTUAL && trk_ctx->m.mod.chn <= MU_V) && (sum > (x >> 6) + 1 || sum < (x >> 6) - 9)) FAIL("output %d: %d, the voices' sum %d", i, x >> 6, sum);
 	}
@@ -154,7 +159,7 @@ int main(int argc, char **argv)
 	if ((e = put_open(file, size))) return printf("refused: %s\n", e), 3;
 	if (mode == 's' || mode == 'p') {		/* (ticks of whole outputs, as libxmp's own) */
 		static int32_t t[65536];
-		song(0);
+		song(0), trk_ctx->s.freq = mu.rate;		/* (libxmp's own outputs, not the field's twice as many) */
 		for (i = 0; i < n && !xmp_play_frame((xmp_context)trk_ctx); i++) {
 			int d = trk_ctx->s.ticksize >> 16, at;
 			memset(t, 0, d * 4);

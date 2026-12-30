@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cvideo.h"
+#include "save.h"
 
 #ifdef DUMMY
 // Row y of frame n: the ROM's 40 bytes from n * 16K + y * 40, its colours the first four (the Game Boy's greys the second and
@@ -20,15 +21,13 @@ static uintptr_t base;
 static uint32_t size;
 static uint32_t rom(uint32_t a) { a &= size - 1; return *(const uint8_t *)(base + list[a >> 9] * 512 + (a & 511)); }
 #if VCS
-const char *vcs_open(void *heap, const uint16_t *l, uintptr_t b, uint32_t s)
+const char *vcs_open(void *heap, uint8_t *ram, const uint16_t *l, uintptr_t b, uint32_t s)
 #else
 const char *gb_open(void *heap, uint8_t *ram, const uint16_t *l, uintptr_t b, uint32_t s)
 #endif
 {
 	memset(heap, 0, CV_HEAP);
-#if !VCS
 	memset(ram, 0xFF, 32768);
-#endif
 	list = l, base = b, size = s;
 	return s & (s - 1) ? "Not a power of 2" : NULL;
 }
@@ -55,13 +54,16 @@ void gb_main(void)
 		memcpy(cv_row(cv.y0), cv.raw, RAW_REGS);
 		cv_row(cv.y0)[10] = cv.pad, cv_row(cv.y0)[11] = cv.key, cv_row(cv.y0)[12] = cv.mach;
 		for (; cv.k < 262; cv.k++)
-			cv.snd[0][cv.k] = rom((n << 14) + 1000 + cv.k) & 15, cv.snd[1][cv.k] = rom((n << 14) + 2000 + cv.k) & 15;
+			if (VCS)
+				cv.snd[0][cv.k] = rom((n << 14) + 1000 + cv.k) & 15, cv.snd[1][cv.k] = rom((n << 14) + 2000 + cv.k) & 15;
+			else
+				cv.smp[cv.k] = ((rom((n << 14) + 1000 + cv.k) & 15) - 30) * 128;
 		for (uint32_t i = (228 - cv.raw[RAW_POT0 + 3]) * 12500; i; i--)
 			__asm volatile("");
 		switch (cv.key) {
 		case 1: cv.k = VID_LINES + 1; break;
 		case 2: cv.ny--; break;
-		case 3: cv.snd[0][261] = VCS ? 16 : 61; break;
+		case 3: cv.snd[0][261] = 16; break;				// (2600: the Game Boy's samples are capped)
 		case 9: cv.snd[1][261] = 16; break;				// (2600)
 		case 4: *(uint8_t *)base = 0; break;			// the ROM
 		case 5: cv.top[NES_DL_AT] = 0; break;			// the display list's place
@@ -86,6 +88,7 @@ static uint8_t tops[3][VID_WIN_SIZE] __attribute__((aligned(8))), bots[3][NES_BO
 #define BOT(i)		((uint8_t *)((uintptr_t)bots[i] - NES_BOT_AT))	// a bottom view's start, as ns_bot's: before its block
 static uint8_t heap[CV_HEAP] __attribute__((aligned(8)));		// (the arena's, at a multiple of 4)
 static uint16_t list[SLOTS];
+static uint8_t ram[32768] __attribute__((aligned(8)));		// the Game Boy cartridge's; the 2600's memory card (a new one)
 static int fr, frames, over;		// the frame being drawn, from 0; how many; cv_frame has returned 1
 static uint32_t mach;				// VID_M_*
 static const char *script;
@@ -112,16 +115,19 @@ static const char *start(uintptr_t base, uint32_t size)
 	memset(list, 0xFF, sizeof list);	// (past the file: far outside the slots)
 	for (uint32_t k = 0; k * 512 < size; k++)
 		list[k] = SLOT(k);
-#if VCS
-	const char *e = vcs_open(heap, list, base, size);
-#else
-	static uint8_t ram[32768] __attribute__((aligned(8)));
-	memset(ram, 0xA5, sizeof ram);
-	const char *e = gb_open(heap, ram, list, base, size);
-#endif
+	memset(ram, VCS ? 0xFF : 0xA5, sizeof ram);
+	const char *e = (VCS ? vcs_open : gb_open)(heap, ram, list, base, size);
 	cv_start(tops[1], BOT(1));
 	stripes();
 	return e;
+}
+
+// the Game Boy's samples to levels (session.h), no filter on but by SETTINGS (below)
+static tone_t tone;
+static void levels(void)
+{
+	if (!VCS && cv.k <= VID_LINES)		// (more: drawn says so)
+		tone_frame(&tone);
 }
 
 // the frame the core has drawn: NULL, or the rule of cvideo.h it breaks; and into the hashes (a row whose four colours
@@ -231,6 +237,7 @@ static void picture(void)
 
 int cv_frame(void)
 {
+	levels();
 	const char *e = drawn();
 	if (e)
 		printf("FAIL frame %d: %s\n", fr, e), exit(1);
@@ -266,6 +273,12 @@ int main(int c, char **v)		// ROM FRAMES MACH SCRIPT SHOTS OUTDIR PALETTE (run.s
 	frames = atoi(v[2]), mach = strtol(v[3], NULL, 16), script = v[4], shots = v[5], out = v[6];
 	if (*out)
 		flog = make("host.txt"), fsnd = make("sound.bin");
+	if (getenv("SETTINGS") && *getenv("SETTINGS")) {		// (the cart's /SETTINGS.SAV: the filters)
+		FILE *s = fopen(getenv("SETTINGS"), "rb");
+		if (!s || fread(&set, sizeof set, 1, s) != 1)
+			perror("SETTINGS"), exit(2);
+		tone_set(tone.f);
+	}
 	alarm(5);
 	const char *e = start((uintptr_t)flash, size);
 	if (e) {
@@ -273,7 +286,12 @@ int main(int c, char **v)		// ROM FRAMES MACH SCRIPT SHOTS OUTDIR PALETTE (run.s
 		exit(strlen(e) > 30 ? 1 : 3);
 	}
 #if VCS
+	const char *card = getenv("CARD");		// (a file that is the memory card, made if it isn't there)
+	if (card && (f = fopen(card, "rb")))
+		n = fread(ram, 1, sizeof ram, f), fclose(f);
 	vcs_main();
+	if (card && (f = fopen(card, "wb")))
+		fwrite(ram, 1, sizeof ram, f), fclose(f);
 #else
 	if (getenv("BATTERY"))		// (the header alone, no frame)
 		return printf("battery %u\n", (unsigned)gb_battery()), 0;

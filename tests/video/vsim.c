@@ -326,6 +326,8 @@ static vid_field_t *vid_ring;
 static const uint8_t *vid_img, *vid_bin = mplayer_bin;		// the RAM image's 2 pages (page 0: the sign-in page, WAIT at +7), the window's part
 static uint32_t vid_seq, vid_ready, vid_underruns;
 static uint8_t vid_stop_req, vid_quit_req, vid_mstd;
+const char *save_close(void) { return 0; }		// (Save now: test_osd.c, test_save.c and video_sim.mjs's)
+const char *set_save(void) { return 0; }
 
 // core 1's pushes (a write it has no use for, into the FIFO) as vid_in_irq keeps them (core 0 takes each at once here):
 // nplayer's inputs ($D5E0-$D5E9) into vpad_irq through vpad_in, the firmware's own inline (the sticks a line, the record)
@@ -469,7 +471,9 @@ static void atari_line(void);
 #define __dmb()		((void)0)
 #define timer_hw	(&(struct { uint32_t timerawl; }){ timer_now() })	// TIMERAWL: the modelled timer
 static uint8_t vid_in[RAW_REGS];
+static tone_t ns_tone[1];
 #include "session.h"
+#include "font8.h"					// (osd.c's; music.c has it in the cart)
 static uint8_t lv[VID_LINES];		// this frame's levels so far
 static int32_t lvm;					// (nes_level's mean, the model's own)
 static bool rise = true;			// the next field up from silence: the first, the first after a pause
@@ -522,6 +526,8 @@ static long esc_at, stop_frame = -1;	// ESC down from frame esc_at for 10; the f
 static uint32_t xmade, paused;		// the fields whose picture and sound are set (xpic, xs); those a pause made
 static long pauses, pz_from = -1, pz_to = -1;	// the pauses; the first's frames: its first field made, nes_frame back after it
 static bool in_pause;
+static const char *pause_by = "p";	// what is pressed 120 frames into the pause: P, fire ("Go on"), esc; end: "End the game"'s fire
+static uint32_t pz_menu, pz_all, xown;	// this pause's fields with the menu, all of them; the frame's own picture
 // the fields ns_frame made past its frame's own (that one nes_frame sets): the stop's fade (its last record without
 // the marker) or a pause's, the same picture, the sound faded to 0 over the first from where the field before ended,
 // then none (vid_fade_audio's rule: from 0 the second time); the fade's levels are checked as such (block_write)
@@ -529,20 +535,38 @@ static bool in_pause;
 // a top's at line 8, a bottom's from line 200: a wrong one would pass the parse); source=gb, a26: the picture's own list, in its
 // two views
 static uint32_t vmade;
-static long dl_bad;
-static void made(void)
+static long dl_bad, menus;		// menus: the fields that showed the pause's menu (osd.c), and passed
+static bool menu[8];			// field n & 7 shows it: picture (npic + 4) & 7, as the session has it in cv.top, cv.bot. The NES's: the menu's rows alone, mode E, PRIOR 0
+static void made(bool in)		// in: within ns_frame, whose cv is still the menu's
 {
+	bool now = in_pause;
+	for (uint32_t n = xmade; n < ns_n; n++)		// (past the frame's own field: a pause's, all but the fade's without a pause before it)
+		now |= NS_TOP(n)[1].code[(LN - NES_SPLIT - 1) * VID_STRIDE + 7] != 0,
+		menu[n & 7] = now && (cvm || NS_TOP(n)->win == cv.top), pz_all += now, pz_menu += menu[n & 7];
+			// (the NES's last two: the picture again, the menu's pair free)
+	if (now && in) {
+		if (pz_all == 1)		// (once, in the first field: nothing sets it after the session's last look)
+			ns_tone->f[0].a1 = 1, ns_tone->f[0].m0 = 8192;		// (a filter from before, turned off in this menu: the game must go on without it, or its levels aren't the model's)
+		int q = (npic + 4) & 7;
+		osd_t o;
+		osd_open(&o, cvm);
+		xc[q].y0 = cvm ? cv.y0 : o.y, xc[q].ny = cvm ? cv.ny : o.n;
+		memcpy(xc[q].col, cv.col, sizeof cv.col);
+		for (int y = xc[q].y0; y < xc[q].y0 + xc[q].ny; y++)
+			memcpy(xp[q] + y * VID_LINE_BYTES, cv_row(y), VID_LINE_BYTES);
+		memcpy(xb[q], xp[q], sizeof *xb);
+	}
 	for (uint8_t d[NES_DL_MAX]; vmade < ns_n; vmade++) {
 		vfield[(vmade & 1) * 2] = vfield[(vmade & 1) * 2 + 1] = vmade;
-		int p = npic & 7, i = cvm ? xc[p].win = vid_cur : 0, e = cvm ? i + 1 : 4, bad = 0,
-			n = cvm == CV_VID ? memcpy(d, mplayer_bin, sizeof d), MP_START - MP_DLIST : cvm ? cv_dlist(d, xc[p].y0, xc[p].ny) : nes_dlist(d, mpal);		// (a video's is the player's own)
+		int mn = menu[vmade & 7], p = (npic + 4 * mn) & 7, i = cvm ? xc[p].win = vid_cur : now ? vid_cur * 2 : 0, e = cvm || mn ? i + 1 : now ? i + 2 : 4, bad = 0,	// (a pause's: the shown pair alone)
+			n = cvm == CV_VID ? memcpy(d, mplayer_bin, sizeof d), MP_START - MP_DLIST : cvm || mn ? cv_dlist(d, xc[p].y0, xc[p].ny) : nes_dlist(d, mpal);		// (a video's is the player's own)
 		for (; i < e; i++)
 			bad |= memcmp(vid_win[i] + NES_DL_AT, d, n) || memcmp(ns_bot[i] + NES_DL_AT, d, n);
 		if (bad)
 			dl_bad++, err("field %u published: a view's display list isn't %s's", vmade, cvm ? "cv_dlist" : "nes_dlist");
 	}
 	for (; xmade < ns_n; xmade++) {
-		xpic[xmade & 7] = xpic[(xmade - 1) & 7];
+		xpic[xmade & 7] = menu[xmade & 7] ? npic + 4 : xown;
 		for (int c = 0; c < 2; c++)
 			vid_fade_audio(xs[c][xmade & 7], xs[c][(xmade - 1) & 7][LN - 1], (int)LN);
 		if (!NS_TOP(xmade)[1].code[(LN - NES_SPLIT - 1) * VID_STRIDE + 7]) {	// (the bottom's last record)
@@ -591,8 +615,10 @@ void nes_sound(int raw)
 {
 	if (!nframes)		// frame 0 full scale, to the checks and the session alike: a game's first frame is silent, vid_fade_in's ramp would never show
 		raw = NES_RAW_FULL;
-	if (nlv < VID_LINES)
-		lv[nlv++] = nes_level(&lvm, raw);
+	if (nlv < VID_LINES) {			// (the model's own: nes_level, then tone_frame without a filter)
+		int d = raw - (lvm >> 6), v = 30 + (d * 5 >> 9);
+		lvm += d, lv[nlv++] = v < 0 ? 0 : v > 60 ? 60 : v;
+	}
 	ns_sound(raw);
 }
 static int frame(uint8_t pad[2], int drawn)		// every machine's
@@ -600,17 +626,22 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	for (uint32_t t = timer_now(); timer_now() - t < (uint32_t)slow; )	// slow=: the producer's frame that much longer
 		atari_line();
 	uint32_t n = ns_n;			// the field this frame makes (a stop's fade or a pause's after it: made())
-	int s = 0, nk = cvm ? cv.k : nlv;
+	if (cvm == CV_GB)			// (its samples as levels, before the session makes them so: the model's)
+		for (nlv = 0; nlv < cv.k; nlv++) {
+			int v = 30 + (cv.smp[nlv] >> 7);
+			lv[nlv] = v < 0 ? 0 : v > 60 ? 60 : v;
+		}
+	int s = 0, nk = cvm && cvm != CV_GB ? cv.k : nlv;
 	for (int c = 0; c <= (cvm == CV_VCS); c++)
 		for (long k = 0; k < LN; k++) {
-			const uint8_t *a = cvm ? cv.snd[c] : lv;
+			const uint8_t *a = cvm && cvm != CV_GB ? cv.snd[c] : lv;
 			int v = k < nk ? a[k] : nk ? a[nk - 1] : 0;
 			xs[c][n & 7][k] = (uint8_t)(rise ? v * k / (LN - 1) : v);
 			s |= v;
 		}
 	rise = false;
 	loud += s != 0;
-	xpic[n & 7] = npic - !drawn;
+	xpic[n & 7] = xown = npic - !drawn, menu[n & 7] = false;
 	xmade = n + 1;
 	nlv = 0;
 	if (nes && drawn) {			// the picture whole in one view, the keys'
@@ -619,11 +650,13 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 		zpics += views == 2, xpics += views == 4, views = 0;
 	}
 	int r = ns_frame(cvm, pad, drawn);
-	made();
+	made(false);
 	if (in_pause && !r) {		// (the press that ended it: the emulator on)
 		if (pauses == 1)
 			pz_to = frames;
-		in_pause = false, rise = true;
+		if (pz_menu != pz_all - 2 * nes)
+			err("a pause of %u fields showed the menu in %u", pz_all, pz_menu);
+		in_pause = false, rise = true, pz_all = pz_menu = 0;
 	}
 	if (ns_n == n && !vid_quit_req)		// (QUIT with no stop: none)
 		err("%s frame %ld made no field", who, nframes);
@@ -706,7 +739,7 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	}
 	key_on += !r && (kz ? vid_in[RAW_KBCODE] == 0x17 : kx ? ns_pad[kx - 1].x >> 1 & 1
 		: (kpad[0] | kpad[1]) && (ns_pad[0].b & kpad[0]) == kpad[0] && (ns_pad[1].b & kpad[1]) == kpad[1]);	// (the NES's pads, checked above)
-	for (int y = nes_y0; nes && drawn && y < nes_y0 + nes_ny; y++) {		// the pair the field shows: its lines as delivered, each in its view
+	for (int y = nes_y0; nes && drawn && !in_pause && y < nes_y0 + nes_ny; y++) {		// the pair the field shows: its lines as delivered, each in its view
 		uint8_t **v = y < 192 ? vid_win : ns_bot;
 		if (memcmp(v[vid_cur * 2] + NES_AT(y), xp[npic & 7] + y * VID_LINE_BYTES, VID_LINE_BYTES)
 				|| memcmp(v[vid_cur * 2 + 1] + NES_AT(y), xb[npic & 7] + y * VID_LINE_BYTES, VID_LINE_BYTES)) {
@@ -802,7 +835,8 @@ int cv_frame(void)
 	for (int y = cv.y0; y < cv.y0 + cv.ny; y++)
 		memcpy(xp[p] + y * VID_LINE_BYTES, row(y), VID_LINE_BYTES), xc[p].col[y] = cv.col[y];
 	if (!nframes && cvm != CV_VID)
-		memset(cv.snd, cvm == CV_GB ? 60 : 15, sizeof cv.snd);
+		for (int k = 0; k < VID_LINES; k++)
+			cvm == CV_GB ? (void)(cv.smp[k] = 30 * 128) : (void)(cv.snd[0][k] = cv.snd[1][k] = 15);
 	if (frame(pad, 1))
 		return 1;
 	int i = (int)((cv.top - cart_ram) / VID_WIN_SIZE);
@@ -873,11 +907,14 @@ static void antic_frame(void)
 		top8 = f1;
 		if (BOT || f1->code[6])
 			bot8++, err("field %u: the frame begins on a bottom view (slot %d)", FLD, (int)(f1 - vid_ring));
-		else if (nes && (win != f1->win || ((win - cart_ram) / VID_WIN_SIZE & 1) != (FLD & 1)))
+		else if (nes && (win != f1->win || ((win - cart_ram) / VID_WIN_SIZE & 1) != (FLD & 1 && !menu[FLD & 7])))
 			err("field %u shows window %d", FLD, (int)((win - cart_ram) / VID_WIN_SIZE));
 	}
-	if (cvm)		// (each picture's own rows)
+	if (cvm || menu[FLD & 7])		// (each picture's own rows)
 		pfirst = xc[xpic[FLD & 7] & 7].y0 + 8, prows = xc[xpic[FLD & 7] & 7].ny;
+	else if (nes)
+		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;
+	menus += menu[FLD & 7];
 	bool chk = must_show && dmactl == 0x22;		// (the checks: a picture due; the fetches: whenever ANTIC reads a list)
 	if (!(dmactl & 0x20) || dlist < 0xA000 || dlist >= 0xC000) {
 		if (chk)
@@ -897,7 +934,7 @@ static void antic_frame(void)
 			if (chk && (cart_byte(pc) | cart_byte(pc + 1) << 8) != top)		// the JVB: the list's own start
 				err("display list: JVB to $%04X, the list starts at $%04X", cart_byte(pc) | cart_byte(pc + 1) << 8, top);
 			break;
-		} else if ((ins & 0x0F) == (cvm && cvm != CV_VID ? 0x0E : 0x0F)) {
+		} else if ((ins & 0x0F) == ((cvm && cvm != CV_VID) || menu[FLD & 7] ? 0x0E : 0x0F)) {
 			if (ins & 0x40) { ctr = cart_byte(pc) | cart_byte(pc + 1) << 8; pc += 2; dl_f[l] = 3; }
 			dl_f[l] |= 4;
 			line_addr[l++] = ctr;
@@ -952,7 +989,7 @@ static void next_cycle(void)
 			err("field %u: scan line %d not from its bottom view (slot %d)", FLD, NES_SPLIT, (int)(f1 - vid_ring));	// (the split: NES 191 top, 192 bottom)
 		antic_line(line);
 		if (nes && line && line < LN - 1 && must_show && !quitting && !resetting && !floated) {	// nplayer: the field's PRIOR, blank lines too
-			if (gtia[0x1B] != (FLD & 1 ? 0x81 : 0x41))
+			if (gtia[0x1B] != (menu[FLD & 7] ? 0 : FLD & 1 ? 0x81 : 0x41))
 				err("field %u, line %ld: PRIOR $%02X, not the field's", FLD, line, gtia[0x1B]);
 			else
 				pblank += FLD & 1 && (line < pfirst || line >= pfirst + prows);
@@ -1019,7 +1056,7 @@ static void block_write(uint16_t a, uint8_t v)
 	long k = block_of();
 	if (k < 0) { err("a step's write to $%04X outside a field's records", a); return; }
 	if (a == 0xD01B || a == 0xD01A) { err("block %ld writes $%04X: nplayer's steps write AUDC1-4 alone", k, a); return; }
-	if (a == 0xD201 && acyc != (k == NES_SPLIT ? 2 : 108))
+	if (a == 0xD201 && acyc != (k == NES_SPLIT ? 2 - (nes && menu[FLD & 7]) : 108))
 		err("block %ld writes AUDC1 at cycle %ld (108, the split step's 2)", k, acyc);
 	if (a == 0xD201 && k != (acyc > 100 ? (aline + 1) % LN : aline))		// (the line it lands before: the split's at its line's 5)
 		err("block %ld's AUDC1 lands before line %ld", k, acyc > 100 ? (aline + 1) % LN : aline);
@@ -1233,7 +1270,7 @@ static void wr8(uint16_t a, uint8_t v)
 	}
 	if (nes && a == 0xD01B && !quitting && !floated) {	// nplayer's PRIOR, once a field after step 0 (record 32's +0): line 0, the field's
 		prior_writes++, pw++;
-		if (aline || v != (FLD & 1 ? 0x81 : 0x41))
+		if (aline || v != (menu[FLD & 7] ? 0 : FLD & 1 ? 0x81 : 0x41))
 			err("field %u: PRIOR $%02X in line %ld, the field's in line 0 wanted", FLD, v, aline);
 	}
 	if (a == 0xD400) dmactl = v, resetting &= !v;		// (s0's: the picture due from the next frame)
@@ -1360,7 +1397,7 @@ static const struct { char k[7]; uint8_t p[2]; } pk[16] = {{"up", {0x10, 0}}, {"
 // a 6502 instruction and the checks after it: 0, or the run's end (1 the OS's cold start, -1 stopped)
 static long release, quit_frame = -1, back_frame = -1;	// (back: source=nes, nes_main returned)
 static long reset_f = -1, reset_l, reset_at = -1;	// reset=: the frame and line asked for; the frame RESET came in
-static long pause_f = -1;				// pause=: P down there for 100 frames, then up 20 and down 10 (the press that resumes)
+static long pause_f = -1;				// pause=FRAME[.fire|.esc|.end]: P down there for 100 frames, then up 20 and down 10 (the press that resumes; or pause_by's)
 static uint32_t reset_seq;				// the field it hit
 static int atari_step(void)
 {
@@ -1388,10 +1425,12 @@ static int atari_step(void)
 	consol = 7; skstat = 0xFF; trig0 = trig1 = 1; porta = 0xFF; jdown = 0;		// every input up, then those down now
 	if ((frames >= key_at && frames < release) || (held && frames < 60))
 		press(key);
-	if ((cvm != CV_VID || !strcmp(key, "p")) && frames >= esc_at && frames < esc_at + 10)		// (a video's key ends it by itself, but P)
+	if ((cvm != CV_VID || !strcmp(key, "p")) && esc_at != pause_f + 120 && frames >= esc_at && frames < esc_at + 10)		// (a video's key ends it by itself, but P)
 		press("esc");
 	if (pause_f >= 0 && ((frames >= pause_f && frames < pause_f + 100) || (frames >= pause_f + 120 && frames < pause_f + 130)))
-		press("p");
+		press(frames < pause_f + 100 ? "p" : pause_by);
+	if (!strcmp(pause_by, "fire") && esc_at == pause_f + 120 && frames >= pause_f + 104 && frames < pause_f + 110)
+		skstat &= 0xFB, kbcode = 0x0E;		// (pause=FRAME.end: up from "Go on", then fire)
 	if (nes && frames >= 310 && frames < 320)
 		sms ? (trig0 = 0) : (consol &= 6);		// (the game's start: button 1, fire; NES Start: START, the Atari's)
 	if (frames >= set_at && (frames - set_at) / 10 < set_n)		// set=: a setting key down, 10 frames
@@ -1480,7 +1519,7 @@ static int ses_end(int r)
 	// a video: P is its own (vid_check has the sound; the holds here); the measured step the file's rate x the machine's line time
 	// (a clock counted twice ends its field a line early: a real field time, a line in 16 fields off: 16 of 65,536)
 	bool pok = cvm == CV_VID ? !pauses && holds == 2 * (pause_f >= 0) + !strcmp(key, "p") : pauses == (pause_f >= 0 || !strcmp(key, "p")) && (!pauses || (pz_from > pp && pz_from <= pp + 3
-		&& (pause_f >= 0 ? pz_to >= pp + 120 && pz_to <= pp + 122 : pz_to < 0)));
+		&& (pause_f >= 0 && esc_at != pause_f + 120 ? pz_to >= pp + 120 + 10 * (*pause_by == 'f') && pz_to <= pp + 122 + 2 * nes + 10 * (*pause_by == 'f') : pz_to < 0)));
 	// a press in the pads of the frame whose field is 2 or 3 after the one the 6502 wrote it in (ns_frame's wait: the
 	// field it makes the next core 1 plays), slow or not, underruns or not; slow=: underruns over a field's time only
 	bool aok = age_lo >= 2 && age_hi <= 3 + (rb > 0 || (sp && !strcmp(fault, "dupsplit"))) && (cvm || (st_lo >= 2 && st_hi <= 3 + (rb > 0 || (sp && !strcmp(fault, "dupsplit")))
@@ -1511,7 +1550,7 @@ static int ses_end(int r)
 		listed &= ((uint16_t *)vid_win[3])[k] == k;
 	bool ok = r == 1 && safety == 0 && fok && vok && (cvm ? landed && checked && nkeys == keys && listed : pblank && (sms || heap == NES_HEAP)) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
-		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? key_at - 3 - 2 * (rs + rb + sl + sp) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
+		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? (esc_at < key_at ? esc_at : key_at) - 3 - 2 * (rs + rb + sl + sp) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
 		&& kok && pok && aok && tok && eok;
 	char q[48] = "still in its session", rst[80] = "", pd[768];
 	if (back_frame >= 0)
@@ -1557,7 +1596,7 @@ static int ses_end(int r)
 // end ends the program with the report
 static void atari_line(void)
 {
-	made();
+	made(true);
 	for (long l = line; line == l; ) {
 		int r = atari_step();
 		if (r)
@@ -1636,7 +1675,7 @@ int main(int argc, char **argv)
 			reset_l = d ? atol(d + 1) : 0;
 		}
 		else if (!strncmp(argv[i], "pause=", 6))
-			pause_f = atol(argv[i] + 6);
+			pause_f = atol(argv[i] + 6), pause_by = strchr(argv[i], '.') ? strchr(argv[i], '.') + 1 : "p";
 		else if (!strncmp(argv[i], "enc=", 4) || !strncmp(argv[i], "enc2=", 5)) {		// t:X:Y[@F], d:R[@F]
 			struct enc_s *e = &enc[argv[i][3] == '2'];
 			const char *a = e->arg = strchr(argv[i], '=') + 1, *at = strchr(a, '@');
@@ -1701,6 +1740,8 @@ int main(int argc, char **argv)
 	cyc_us = period ? period / (LN * 114) : 2e6 / (gpal ? 3546895 : 3579545);	// (twice the CPU clocks, Hz)
 	release = key_at + 10;
 	esc_at = strcmp(key, "esc") && (cvm != CV_VID || !strcmp(key, "p")) ? release : key_at;		// (ESC after any other key; a video ends by any but P)
+	if (!strcmp(pause_by, "esc") || !strcmp(pause_by, "end"))		// (the pause's own end)
+		esc_at = pause_f + 120, pause_by = *pause_by == 'e' && pause_by[1] == 'n' ? "fire" : "esc";
 	uint8_t *bot = cart_ram + 4 * VID_WIN_SIZE + VID_RING * sizeof(vid_field_t);
 	const char *m = NULL;
 	expect = true;
@@ -1744,14 +1785,16 @@ int main(int argc, char **argv)
 		fpal = gpal;
 		pfirst = mpal ? 8 : 16, prows = mpal ? 239 : 224;		// (NES line y on scan line y + 8: NTSC 8-231, PAL 0-238)
 		core0_open(NULL);			// (vid_session_open's model: the windows, the ring, no field)
-		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv), nes_aspect = nes_narrow = 1;	// as a second session finds them: the last one's
+		memset(state, 0xA5, sizeof state), memset(cram, 0xA5, sizeof cram), memset(&cv, 0xA5, sizeof cv);	// as a second session finds them: the last one's
 		if (sms)
 			m = sms_open(state, cram, list, (uintptr_t)g, size);
 		if (cvm) {
 			uint16_t *l = (uint16_t *)(void *)vid_win[3];
 			for (int k = 0; k < VID_WIN_SIZE / 2; k++)
 				l[k] = k;
-			m = cvm == CV_GB ? gb_open(state, cram, l, (uintptr_t)g, size) : vcs_open(state, l, (uintptr_t)g, size);
+			m = cvm == CV_GB ? gb_open(state, cram, l, (uintptr_t)g, size) : vcs_open(state, cram, l, (uintptr_t)g, size);
+			if (cvm == CV_VCS)
+				memset(cram, 0xFF, sizeof cram);		// (session.c's: a new memory card)
 		}
 		if (m) { printf("%s: %s\n", file, m); return 2; }
 		ns_open(bot, vid_bin, cvm ? 3 : 4);

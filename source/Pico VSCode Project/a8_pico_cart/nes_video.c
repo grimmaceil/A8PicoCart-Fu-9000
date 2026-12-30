@@ -703,7 +703,6 @@ void NES_RAM(nes_pack)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])	// 
  is (sum + 6) >> 3, 8 -> 7. Any line of 256 greys in bits 0-3, 4-aligned: the Master System's too. From the right, so that the pair B
  shares with the byte after is at hand (black at first) and nothing past px is read. a and b 4-aligned: the black is four words
 */
-uint8_t nes_aspect;
 
 void NES_RAM(nes_pack2)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 {
@@ -736,7 +735,6 @@ void NES_RAM(nes_pack2)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
  cycles a byte pair (nes_pack: 35 + 56 = 91), a line 2,563 for 3,692. Never inlined: nes_pack's own loops keep their registers. The
  model's bytes (the study's hip.py) on 200,000 random lines (tests/test_nes.c)
 */
-uint8_t nes_narrow;
 
 __attribute__((noinline)) void NES_RAM(nes_pack3)(const uint16_t px[256], uint8_t a[40], uint8_t b[40])
 {
@@ -754,11 +752,11 @@ __attribute__((noinline)) void NES_RAM(nes_pack3)(const uint16_t px[256], uint8_
 }
 
 // nes_sound's value to the player's level (nes_video.h); a line's, so in RAM for a session
-uint8_t NES_RAM(nes_level)(int32_t *m, int raw)
+int16_t NES_RAM(nes_level)(int32_t *m, int raw)
 {
-	int d = raw - (*m >> 6), v = 30 + (d * 5 >> 9);		// (60 / NES_RAW_FULL)
+	int d = raw - (*m >> 6);
 	*m += d;
-	return v < 0 ? 0 : v > 60 ? 60 : v;
+	return d * 5 >> 2;		// (60 levels / NES_RAW_FULL, in 1/128; the chip's loudest, 17,067, fits)
 }
 
 // the iNES file the cart plays: "NES\x1A", a board of nes_types (the header's mapper), no trainer, its program's 16K

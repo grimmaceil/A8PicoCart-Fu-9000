@@ -224,6 +224,8 @@ gcc -O1 -w -I"$FW/fatfs" -o "$OUT/test_prn_files" "$OUT/test_prn_files.o" "$OUT/
 "$OUT/test_prn_files"
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" "$HERE/test_save.c" "$FW/save.c" "$FW/remember.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_save"
 "$OUT/test_save"
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$FW" "$HERE/test_savekey.c" "$FW/savekey.c" -o "$OUT/test_savekey"
+"$OUT/test_savekey"
 gcc -std=c11 -O1 -DA8_VERSION=\"v0\" -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" "$HERE/test_runlog.c" "$FW/runlog.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_runlog"
 "$OUT/test_runlog"
 # ATX (VAPI) images: the parser and the turning disk, on a made-up protected
@@ -300,6 +302,9 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_nes.c" "$FW/nes_video
 "$OUT/test_nes"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_vpad.c" "$FW/vpad.c" -o "$OUT/test_vpad"
 "$OUT/test_vpad"
+# the menu in a console game's pause (osd.c): its lines, stick, trigger and keys, the values, the band in the picture
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize=alignment -I"$FW" "$HERE/test_osd.c" "$FW/osd.c" "$FW/cvideo.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_osd"
+"$OUT/test_osd"
 # what the Game Boy and the 2600 share (cvideo.c: the lists, the records), their player (cplayer.asm: every write by value and
 # cycle), then the cores (FW/gb, FW/vcs) on the host and as Cortex-M0+ code in rp2040js, the speed gate too: made-up games against
 # models; the free test ROMs, the user's games (GB_DIR, A26_DIR): SKIP without them. The arm compiler and node: tests/cores/run.sh.
@@ -308,11 +313,11 @@ gcc -std=c11 -O2 -ffunction-sections -Wl,--gc-sections -Wall -Wextra -Werror -I"
 "$OUT/test_cvideo"
 # the Atari 5200's session with a made-up game: the sizes, the field's stream, the buttons, ESC (the core's dense style: two warnings off)
 gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a5200" -I"$FW" "$HERE/test_a52.c" \
-	"$FW/a5200/a52.c" "$FW/a5200/a52_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" -o "$OUT/test_a52"
+	"$FW/a5200/a52.c" "$FW/a5200/a52_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" "$FW/osd.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_a52"
 "$OUT/test_a52"
 # the 7800's the same way: boards and headers, a sprite in the window, two buttons, the pause, a late core 0
 gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a7800" -I"$FW/a5200" -I"$FW" "$HERE/test_a78.c" "$FW/a7800/a78.c" "$FW/a7800/a78_pic.c" \
-	"$FW/a7800/a78_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" -Wl,--wrap=pic_line -o "$OUT/test_a78"
+	"$FW/a7800/a78_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/savekey.c" "$FW/vpad.c" "$FW/osd.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -Wl,--wrap=pic_line -o "$OUT/test_a78"
 "$OUT/test_a78"
 python3 "$HERE/test_cplayer.py"
 core() {
@@ -335,11 +340,11 @@ done
 # frames (Start at 310, 610, 910, 1210: into play, a pause, play): NES_CONTRA, Contra (U) (mapper 2, graphics RAM),
 # NES_SMBDH, Super Mario Bros - Duck Hunt (U) (mapper 66), NES_TETRIS, Tetris (U) [!] (mapper 1, MMC1), NES_SMB3, Super
 # Mario Bros 3 (U) (PRG 1) (mapper 4, MMC3)
-gcc -std=c11 -O2 -c "$FW/nes_video.c" -o "$OUT/nes_video_rmw.o"
+for u in nes_video cvideo video; do gcc -std=c11 -O2 -ffunction-sections -c "$FW/$u.c" -o "$OUT/${u}_rmw.o"; done
 for t in test_rmw test_irq test_boards test_fetch test_apu test_mean; do
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
 		"$FW/nes/infones/InfoNES.cpp" "$FW/nes/infones/K6502.cpp" "$FW/nes/infones/InfoNES_pAPU.cpp" \
-		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT/nes_video_rmw.o" -o "$OUT/$t"
+		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT"/{nes_video,cvideo,video}_rmw.o -Wl,--gc-sections -o "$OUT/$t"
 	"$OUT/$t"
 done
 par "$HERE/nes/run_nes_host.sh" "$OUT/nes"
@@ -379,7 +384,7 @@ for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
 		-c "$FW/nes/$u.cpp" -o "$OUT/vsimo/${u#*/}.o"
 done
-for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
+for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/osd.c" "$FW/savekey.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
 done
 for u in "$FW"/gb/*.c "$FW"/sms/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "${u%.*}").o"; done
@@ -522,7 +527,7 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
 		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \
 		"600 machine=pal enc=t:600:-400@300 set=t" "600 key=esc set=z1z8z@100" "600 machine=pal key=esc pause=300 set=z@405" \
-		"600 key=esc set=x18x@100" "600 key=esc set=zxzx@100" "600 machine=pal key=esc pause=300 set=x@400"; do
+		"600 key=esc set=x18x@100" "600 key=esc set=zxzx@100" "600 machine=pal key=esc pause=300 set=x@400" "600 key=esc pause="40{0,1}{.fire,.esc,.end}; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done
@@ -533,7 +538,7 @@ python3 "$HERE/sms/mksms.py" "$OUT/cv" > /dev/null
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in split tall drop keys pak4; do vsim "$OUT/cv/$g.sms" 600 key=esc source=sms machine=$machine gtia=$gtia; done; done
-	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z1z8z@100,"pause=300 set=z@405",set=x18x@100,set=zxzx@100,"pause=300 set=x@400",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
+	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z1z8z@100,"pause=330 set=z@435",set=x18x@100,set=zxzx@100,"pause=330 set=x@430",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
 			"600 "{float=100.50.37,quit=100,key=p} "600 enc=t:600:-400@300 set=t" "600 enc=d:64 set=d" \
 			"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" "200 key="{up2,fire,shift,space}" set=s"; do
 		vsim "$OUT/cv/split.sms" $args source=sms machine=$machine
@@ -574,11 +579,14 @@ control video.c 's/swap ^= apac/swap = 0/' "isn't the picture's line" "$v"
 control video.c 's/VID_SCREEN_BYTES + j\]/VID_SCREEN_BYTES + (j ^ 1)]/' "isn't the picture's line" "$v"
 control video.c 's/if (!live)/if (0)/' "sound isn't the file's" "$v"
 control video.c 's/if (cv.t)/if (0)/' "sound isn't the file's" "$v"
-# ... and three for the NES's and the Master System's key X: no X, X with a say while zoomed, a second game in the last one's blend
+# ... two for the NES's and the Master System's key X: no X, X with a say while zoomed; three for the pause's menu: its buffers taken back while they show, ESC forgotten, a filter it turned off still on
 x="split.sms 600 key=esc set=zxzx@100 source=sms"
 control session.h '/nes_narrow ^=/d' "the picture's views 1, the keys' 4" "$x"
 control session.h 's/ && !nes_aspect;/;/' "the picture's views 4, the keys' 2" "$x"
-control session.h 's/nes_aspect = nes_narrow = 0;/nes_aspect = 0;/' "the picture's views 4, the keys' 1" "$x"
+x="split.sms 600 key=esc pause=400"
+control session.h 's/if (!shut++)/if (shut++)/' "showed the menu in" "$x source=sms"
+control session.h 's/end |= k == 2/end = k == 2/' "didn't go back to the menu" "$x.esc source=sms"
+control session.h 's/tone_set(ns_tone->f), //' "D20[1357] gets" "worst.gb 600 key=esc pause=400 source=gb"
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in mbc1.gb mbc3.gb mbc5.gb worst.gb tia.a26 pal.a26 pots.a26 dpc.a26; do
@@ -586,7 +594,7 @@ for machine in ntsc pal; do
 		vsim "$OUT/cv/$g" 600 key=esc source=$s machine=$machine gtia=$gtia
 	done; done
 	for g in "worst.gb source=gb" "tia.a26 source=a26"; do
-		for args in "600 key=esc "{reset=300{,.120,.230},slow={20000,16000},pause=400{,\ set=z@505},fault={missstart,{drop,dup}clock@100:{150,230},slip@100{,:201},{missplit,dupsplit,missend}@100}} \
+		for args in "600 key=esc "{reset=300{,.120,.230},slow={20000,16000},pause=400{,.fire,.esc,.end,\ set=z@505},fault={missstart,{drop,dup}clock@100:{150,230},slip@100{,:201},{missplit,dupsplit,missend}@100}} \
 				"600 "{float={100.50.37,"100.210.90 ret=sled fdma","100.230.5 ret=video"},quit=100,key=p} "300 key=esc set="{z-z=l=r=c-,-l-l-z-l-z=r=} \
 				"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" "200 key="{up2,fire,fire2}" set=s" "600 key=esc pause=400 set=s@505"; do
 			vsim "$OUT/cv/${g% *}" $args ${g#* } machine=$machine
@@ -594,7 +602,7 @@ for machine in ntsc pal; do
 	done
 done
 vsimgo
-echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail, a video's four, and the three of the key X)"
+echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail, a video's four, two of the key X, two of the pause's menu)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }

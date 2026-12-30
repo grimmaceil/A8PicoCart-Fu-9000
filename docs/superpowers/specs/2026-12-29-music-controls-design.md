@@ -16,7 +16,7 @@ up/down and left/right, a screen saver after 10 s, a slow roll after 10 minutes,
 | Roll | 10 minutes into the saver: the whole picture a line up every half second, round and round |
 | Pictures | 13; the panel names them. A line's kind is its own: hues, brightnesses or 320-pixel text |
 | Pause (P) | Silence; the pictures go on, so does the saver |
-| Phosphor saver | Off: no roll. Alone kept with the power off (the user: "save state only" for it): `/PLAYER.SAV`, one byte, by the consoles' `save_open` and `save_close`, so written at the session's end |
+| Phosphor saver | Off: no roll. Kept with the power off (the user: "save state only" for it); since v0.4.2.23 all the settings are, in `/SETTINGS.SAV`. Before: `/PLAYER.SAV`, one byte, by the consoles' `save_open` and `save_close`, so written at the session's end |
 | Kept | EQ, high and low pass: for all tunes, until the power goes |
 
 ## How

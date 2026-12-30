@@ -5,6 +5,7 @@
 #ifndef A78_H
 #define A78_H
 #include "../a5200/types52.h"
+#include "../savekey.h"
 
 enum { B_RAM = 4, B_ROM4 = 8, B_ACT = 0x100, B_ABS = 0x200, B_SG = 2, B_P4000 = 1, B_P450 = 0x40 };	/* S.type: the .a78 header's bits 53-54 */
 
@@ -14,12 +15,12 @@ typedef struct {
 	/* MARIA */
 	u8 reg[32];					/* $20-$3F as written; palette n's colour c: reg[n * 4 + c] */
 	u16 dll; u8 left, off, hole, wmode;	/* the zone's entry in the list of lists, its lines left, the row, holey DMA (bits 6, 5), the write mode */
-	u8 pend, first, dli, nmi, vb, ws, newcol, grey;	/* pend: the list of lists starts at the next line with DMA */
+	u8 pend, first, dli, nmi, vb, ws, newcol;	/* pend: the list of lists starts at the next line with DMA */
 	int sl, nl, carry;			/* the line of the frame, the frame's lines, MARIA clocks the last instruction ran over */
 	u32 lt, t0;					/* the clock at the line's start, at the 6502's first cycle in it; in MARIA's (4 a cycle; 454 a line) */
 	/* the RIOT, the TIA's inputs */
 	u8 swcha, swchb, in[16];
-	u8 tv, tsh, tread; u32 tt;	/* the timer: its value, 2^tsh cycles a tick, read since, started at */
+	u8 tv, tsh, tread, stick, oa, da; u32 tt;	/* the timer: its value, 2^tsh cycles a tick, read since, started at; port A: the sticks, its output, its direction */
 	/* the TIA's sound; POKEY's registers, the cartridge's: as written, which still have to go to the Atari's */
 	struct { u8 c, f, v, n, b, p4, p5, d3, d31; u16 p9; } ch[2]; u8 lv[2], vo[2];	/* lv: the level POKEY's voice vo has */
 	u8 pk[16]; u16 pkn;
@@ -30,11 +31,13 @@ typedef struct {
 	/* pointers last: what lies before them is the same on the PC and the Pico (the timing test moves it) */
 	const u8 *b, *vs;			/* the 128 bytes the program is in: their address less the program's, their start (0: look again) */
 	fld_t *f; u8 *o, *oe, *chp, *lp; const lmap_t *m;
+	skey_t card;				/* the memory card on port 2 (a78_port) */
 } a78_t;
 extern a78_t S7;
 extern u8 ram7[0x1000], cram7[0x4000];	/* $1800-$27FF; the cartridge's at $4000 */
 void a78_init(const u16 *list, uintptr_t base, u32 size);	/* power-on; S7's type, hdr and nl are set: the board, the first banks, the 6502 at its RESET */
 void a78_field(fld_t *f);
+void a78_port(u32 a, u32 v);	/* a write to SWCHA, SWACNT (a & 1) */
 void a78_skip(void);
 
 /* a78_pic.c: a line of MARIA's 160 cells (palette * 4 + colour, a byte each, 40 words) as the Atari shows it, col[] each cell's colour. out: 40 bytes of

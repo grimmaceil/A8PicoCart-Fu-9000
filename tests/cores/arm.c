@@ -18,6 +18,7 @@ static vid_field_t field;
 int cv_frame(void)
 {
 	cv_dlist(cv.top + NES_DL_AT, cv.y0, cv.ny), cv_dlist(cv.bot + NES_DL_AT, cv.y0, cv.ny);
+	levels();
 	cv_build_field(&field, VID_LINES_NTSC, VCS, false);
 	TELL(2, 0);
 	const char *e = drawn();

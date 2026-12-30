@@ -44,7 +44,7 @@ enum { TRK_16 = 1, TRK_UNS = 2, TRK_BE = 4, TRK_DELTA = 8, TRK_PACK = 16, TRK_21
 #define TRK_LOAD_214 0x10000
 #define TRK_LOAD_215 0x20000
 /* a pattern's format: how trk_event reads its rows */
-enum { TRKP_PT, TRKP_NT, TRKP_UST, TRKP_FLT8, TRKP_MMD0, TRKP_MMD1, TRKP_XM, TRKP_S3M, TRKP_IT, TRKP_ITN, TRKP_MED4 };
+enum { TRKP_PT, TRKP_NT, TRKP_UST, TRKP_FLT8, TRKP_MMD0, TRKP_MMD1, TRKP_MED4, TRKP_XM, TRKP_S3M, TRKP_IT, TRKP_ITN };		/* (to MED4 the Amiga's) */
 extern const uint8_t trk_nomap[242];	/* zeros: no key map, no envelope */
 
 struct module_data; struct xmp_event; struct xmp_instrument; struct xmp_module; struct context_data; struct xmp_sample; struct trk_dec;
@@ -59,11 +59,16 @@ void trk_row_xm(struct module_data *, struct trk_seq *, struct xmp_event *), trk
 
 extern struct context_data *trk_ctx;	/* (the tests look in) */
 void trk_kind(const char *format, int voices);
-/* trk_mix.c */
+/* trk_mix.c. The voices play at twice the field's rate into trk_two + TRK_PAST; trk_half makes the field's n outputs of it */
+#define TRK_PAST 14
+extern int32_t trk_two[TRK_PAST + 2 * VID_LINES];
+void trk_half(int32_t *out, int n);
 void trk_mix(struct context_data *, int32_t *out, int at, int n);
 extern int32_t trk_was[MU_POINTS];
 void trk_wave(int v, const int32_t *o, int at, int n);
-void trk_loop(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n, int kind);	/* trk_loop.S; kind: bit 0 of 16 bits, bit 1 unsigned */
+/* trk_loop.S: a voice's outputs, a line between its samples (kind: bit 0 of 16 bits, bit 1 unsigned), or the Amiga's steps: signed 8 bits, step 33 to 65535 */
+void trk_loop(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n, int kind);
+void trk_steps(const uint8_t *b, uint32_t p, int step, int vol, int32_t *o, int n, uint32_t inv);	/* inv 0xffffffff / step */
 void trk_points(struct module_data *, int smp), trk_it(struct trk_dec *, int kind, int8_t *o, int n),
 	trk_xm(struct trk_dec *, const struct xmp_sample *, int8_t *o, int n);
 int trk_npoints(const struct xmp_sample *);

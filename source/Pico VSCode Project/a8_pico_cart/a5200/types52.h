@@ -5,6 +5,7 @@
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int8_t s8; typedef int16_t s16;
 
 #define NCHORE	14
+extern const u16 chores[NCHORE][2];		/* fields52.c: once a field: what is read (or a value, under $100), where it goes */
 
 typedef struct {			/* a line's cycles: the CPU's n-th free cycle <-> ANTIC's cycle */
 	u8 c[128];				/* free cycle -> cycle */

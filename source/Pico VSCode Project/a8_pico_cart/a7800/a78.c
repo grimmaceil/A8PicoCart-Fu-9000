@@ -11,6 +11,7 @@
  *   - a sprite's position is 8 bits, as the chip has it; the RIOT's interrupt isn't wired; a timer is read at the instruction's end
  * This program is free software under the GNU General Public License v3.0 (LICENSE, beside this file), without any warranty. */
 #include "a78.h"
+#include "save.h"
 #include <string.h>
 #define NOINL	__attribute__((noinline))
 #define S		S7
@@ -59,7 +60,7 @@ static int NOINL wrm(u32 a, u32 v, int x) { if (a - 0x1800 < 0x1000) { ram7[a - 
 #include "../a5200/cpu52.h"
 
 #define NOW()	((S.t0 >> 2) + ((S.t0 & 3) + S.x * 4 >> 2))		/* the clock, in cycles */
-u32 a78_rnd(u32 i) { i = (i & 0x1FFFF) + (i >> 17); i = (i & 0x1FFFF) + (i >> 17); if (i >= 0x1FFFF) i -= 0x1FFFF; return (u8)(poly17[i >> 3] >> (i & 7) | poly17[(i >> 3) + 1] << (8 - (i & 7))); }
+static u32 AT_START a78_rnd(u32 i) /* (POKEY's RANDOM, seldom read, its table in flash too: the RAM set is full) */ { i = (i & 0x1FFFF) + (i >> 17); i = (i & 0x1FFFF) + (i >> 17); if (i >= 0x1FFFF) i -= 0x1FFFF; return (u8)(poly17[i >> 3] >> (i & 7) | poly17[(i >> 3) + 1] << (8 - (i & 7))); }
 static u32 NOINL io_rd(u32 a)
 {
 	if (a < 0x200) { u32 l = a & 255; return l >= 0x40 ? mem[a] : l == 0x28 ? S.vb : l >= 0x20 ? S.reg[l - 32] : S.in[l & 15]; }
@@ -79,7 +80,7 @@ static void NOINL io_wr(u32 a, u32 v)
 		if (l >= 0x20) { S.reg[l - 32] = v; S.newcol = 1; if (l == 0x24) S.ws = 1, S.lim = 0; return; }		/* WSYNC: to the line's end */
 		if (l >= 0x15 && l <= 0x1A) { u8 *r = &S.ch[~l & 1].c; r[l < 0x17 ? 0 : l < 0x19 ? 1 : 2] = v & (l < 0x17 || l > 0x18 ? 15 : 31); }
 		return; }
-	if (a < 0x400) { static const u8 sh[4] = { 0, 3, 6, 10 }; if ((a & 0x294) == 0x294) S.tsh = sh[a & 3], S.tv = v, S.tt = NOW(), S.tread = 0; return; }
+	if (a < 0x400) { static const u8 sh[4] = { 0, 3, 6, 10 }; if ((a & 0x294) == 0x294) S.tsh = sh[a & 3], S.tv = v, S.tt = NOW(), S.tread = 0; else if ((a & 0x286) == 0x280) a78_port(a, v); return; }
 	if (a >= 0x4000 ? S.type & B_P4000 && a < 0x8000 : S.type & B_P450 && a >> 4 == 0x45) { a &= 15; S.pk[a] = v; S.pkn |= 1 << a; return; }
 	if (a < 0x4000) return;
 	if (S.type & B_RAM && a < 0x8000) cram7[a - 0x4000] = v; else board(a, v);
@@ -225,15 +226,15 @@ static void flush(void)
 	S.room = N.en * 5 + 14; if (S.line >= 0) emit_line();
 	S.en = N.en; memcpy(S.ev, N.ev, N.en * sizeof(ev_t)); S.m = N.m; S.x0p = N.x0p; S.line++;
 }
-static void NOINL set(int r, int v) { int a = REGA(r); if (S.oe - S.o < 24) hop(); EM(0xA9); EM(v); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
-static void NOINL sets(ev_t *e, int n) { for (; n; n--, e++) set(e->r, e->v); S.rv[0] = -1; }		/* the stream is where they belong */
+static void NOINL put(int r, int v) { int a = REGA(r); if (S.oe - S.o < 24) hop(); EM(0xA9); EM(v); EM(0x8D); EM(a); EM(a >> 8); S.sx += 6; }
+static void NOINL sets(ev_t *e, int n) { for (; n; n--, e++) put(e->r, e->v); S.rv[0] = -1; }		/* the stream is where they belong */
 static void line(int y)
 {
 	N.en = 0;
 	if (y >= 8 && y < 248) {
 		int k = y - 8, o = SCREEN + k * 40 + (k >= 51 ? 8 : 0) + (k >= 153 ? 16 : 0), lms = k == 0 || k == 51 || k == 153; N.m = &mpic; N.x0p = lms ? 8 : 6;
 		mline(1); int md = S.reg[0x1C] & 3;
-		if (S.newcol) { S.newcol = 0; u8 d = 0; for (int i = 0; i < 32; i++) { u8 c = S.reg[i & 3 ? i : 0] & (S.grey ? 0x0E : 0xFE); d |= c ^ col7[i]; col7[i] = c; } if (d) pic_gen++; }
+		if (S.newcol) { S.newcol = 0; u8 d = 0; for (int i = 0; i < 32; i++) { u8 c = S.reg[i & 3 ? i : 0] & (set.grey ? 0x0E : 0xFE); d |= c ^ col7[i]; col7[i] = c; } if (d) pic_gen++; }
 		sound(N.x0p - 10);
 		int t = N.en ? N.ev[N.en - 1].x + 7 : N.x0p - 3; if (S.oc > NPIECE - 6) t = 200;		/* (the stream is nearly full: no more writes, the colours as they are) */
 		N.en += pic_line(cells, md, S.f->win + o, S.f->win + 0x400 + y, N.ev + N.en, t);
@@ -254,8 +255,8 @@ void NOINL a78_field(fld_t *f)
 	S.lv[0] = S.lv[1] = 255;
 	if (!S.all) sound(0), sets(N.ev, N.en);
 	/* the colours and places the lines count on */
-	for (int i = 0; i < 16; i++) set(rr[i], preg[i]);
-	if (S.all) { S.all = 0; for (u32 i = 0; i < sizeof once / 2; i++) set(once[i][0], once[i][1]); S.lv[0] = S.lv[1] = 255; S.vo[0] = S.vo[1] = 9; S.pkn = S.type & (B_P4000 | B_P450) ? 0x1FF : 0xAA; }		/* the start, a RESET, a pause's field: everything */
+	for (int i = 0; i < 16; i++) put(rr[i], preg[i]);
+	if (S.all) { S.all = 0; for (u32 i = 0; i < sizeof once / 2; i++) put(once[i][0], once[i][1]); S.lv[0] = S.lv[1] = 255; S.vo[0] = S.vo[1] = 9; S.pkn = S.type & (B_P4000 | B_P450) ? 0x1FF : 0xAA; }		/* the start, a RESET, a pause's field: everything */
 	voices();
 	S.rv[0] = -1;
 	for (int y = 0; y < 262; y++) line(y);

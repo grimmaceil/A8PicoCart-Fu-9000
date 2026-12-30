@@ -1,11 +1,15 @@
 /* session52.h - core 0's side of a session on the Atari's own chips, as text for a5200/a52_open.c and a7800/a78_open.c (calls through pointers tests/stack_room.sh can't follow): the
-   keys, the loop. The includer has S (mute, all, chore), PORTS, inputs(), and LATE, before a field is made */
+   keys, the loop. The includer has S (mute, all), PORTS, inputs(), LATE, before a field is made, and GOON, after a pause */
 #include "pico/stdlib.h"
 #include "hardware/sync.h"
 #include "../a5player.h"
+#include "../osd.h"
 extern volatile uint8_t vid_quit_req;	/* atari_cart.c's: the 6502 is back in its RAM, the menu next */
 #ifndef LATE
 #define LATE
+#endif
+#ifndef GOON
+#define GOON
 #endif
 static vpad_t pad[2]; static u8 kd;
 
@@ -21,18 +25,22 @@ static int key(void)
 
 static int inputs(void);
 /* until the menu has the 6502 again. A field is made while core 1 shows the other, and handed over by the other's next; core 1's take of it (a52_f)
-   frees that one. Late: the old field is shown again, whole. That is the pause too (P, as in every console: a quarter of the games
-   do nothing on the controller's PAUSE, SELECT here): one more field, with every register and no volume, stays until P or ESC. It must be one that reads
-   the Atari's inputs, or the P would never be seen (a game's own writes may take those lines: then the next); the last of them, POT3, ends a field */
-static inline __attribute__((always_inline)) void session(void field(fld_t *))
+   frees that one. Late: the old field is shown again, whole. The pause (P, as in every console: a quarter of the games do nothing on the controller's PAUSE,
+   SELECT here) is a field of the menu's (osd.h), shown again and again, its text drawn in place, until P, ESC or the menu ends it; the last word of its inputs, POT3's, ends each */
+static inline __attribute__((always_inline)) void session(void field(fld_t *), int m)
 {
+	int end = 0;
 	for (u32 n = 1; ; n++) {
-		fld_t *f = &fl[n & 1]; int end = 0;
+		fld_t *f = &fl[n & 1];
 		while (a52_f == f && !vid_quit_req) __wfe();
-		if (S.mute) { S.all = 1;						/* (the game's volumes again, if it goes on) */
-			while (S.mute && S.chore == NCHORE && !end && !vid_quit_req) {
+		if (S.mute && !end && !vid_quit_req) { osd_t o = { 0 };
+			cv.top = cv.bot = f->win; cv.key = 0xFF; osd_open(&o, m); osd_field(&o, m, pad, (const u8 *)a52_raw);
+			f->next = f; fields_menu(f, o.y, o.n); __dmb(); fl[~n & 1].next = f;
+			while (S.mute && !end && !vid_quit_req) {
 				a52_raw[RAW_POT0 + 3] = 0xFF; while (a52_raw[RAW_POT0 + 3] == 0xFF && !vid_quit_req) __wfe();
-				end = key() == 0x1C; } }
+				end = key() == 0x1C; int k = osd_field(&o, m, pad, (const u8 *)a52_raw); if (k) S.mute = 0, end |= k == 2; }
+			if (cv.key == 0x3E) vpad_set(0x3E, pad), PORTS;		/* (the menu's Ports: a press of S) */
+			S.all = 1; GOON; continue; }						/* every register of the game's again */
 		if (vid_quit_req) return;
 		if (a52_raw[10]) {				/* A5_GO: the player is at go, so the RAM under the window is filled (a5player.asm, fill). Nothing writes that RAM while the cartridge is on,
 			and it stays on from here to the session's end: start's JMP fill, the 3 bytes before go, becomes JMP go in both fields. A RESET then finds the cartridge on the bus

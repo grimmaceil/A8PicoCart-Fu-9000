@@ -110,7 +110,7 @@ fire, to go on).
 | `VGZ has samples: unpack to VGM` | A Mega Drive tune with sampled sounds: unpack it on a PC (it is a gzip file) and name it `.VGM` |
 | `MP3: not Layer III`, `MP3: free format`, `VGM: no chip the cart has` | An MP2 or MP1 file, an MP3 in the rare "free format", a `.VGM` for sound chips the cart doesn't play ([Music](Music.md#the-files)) |
 | `Music: over 2 MB`, `Music: over 8 MB`, `Atari tune: over 64K`, `Too big for the cart's memory`, `YM: too much for the RAM`, `No room for this kind` | Too big for the cart (8 MB: an `.MP3`; 64K: an Atari tracker's file). An `.MP3` over 2 MB on a drive formatted on a PC: [Music](Music.md#the-files) |
-| `Drive full: not saved` | No room for the game's `.SAV` (or the music player's `PLAYER.SAV`) after `ESC` ([Saved games](Console-Games.md#saved-games)); an older save is as it was |
+| `Drive full: not saved` | No room for the game's `.SAV` (or the settings' `SETTINGS.SAV`) after `ESC` ([Saved games](Console-Games.md#saved-games)); an older save is as it was |
 | `Not saved: .SAV is read-only` | The game's `.SAV` has the read-only attribute from a PC: take it off over USB (Properties) |
 | `Bad ATR file`, `Can't open ATR file` | The disk image is damaged or gone; with a drive list, its place first (`D2: Bad ATR file`) |
 | `Nothing remembered to start`, `Remembered file not found` | Remember's file was moved or deleted: the menu shows its folder |

@@ -411,16 +411,9 @@ static void saver(void)
 	run("/A/a.mod", 1200 * 60, 0, "");
 	CHECK(!mu.roll && mu.rows == MU_ROWS, "switched off: %d lines up, %d rows", mu.roll, mu.rows);
 	look = NULL, mus_set.loop = 0;
-	// kept in /PLAYER.SAV: written once the session is over, read as one begins, the menu's screen saver's too
-	FIL f;
-	UINT n;
-	uint8_t b[2] = {9, 9};
-	mus_set.still = 0, run("/A/a.mod", 30, 0, "4:p=80 5:p=0 7:p=80 8:p=0 10:p=80 11:p=0 14:p=10 15:p=0");
-	CHECK(f_stat("/PLAYER.SAV", 0) == FR_NO_FILE && !save_close(), "a file too early, or none made");
-	CHECK(f_open(&f, "/PLAYER.SAV", FA_READ) == FR_OK && f_read(&f, b, 2, &n) == FR_OK && n == 1 && b[0] == 1, "/PLAYER.SAV: %u bytes, %d", n, b[0]);
-	f_close(&f), mus_set.still = 0, run("/A/a.mod", 5, 0, "");
-	CHECK(mus_set.still == 1, "not read again");
-	f_unlink("/PLAYER.SAV"), mus_set.still = 0;
+	mus_set.still = 0, run("/A/a.mod", 30, 0, "4:p=80 5:p=0 7:p=80 8:p=0 10:p=80 11:p=0 14:p=10 15:p=0");		// (kept with the power off: test_save's)
+	CHECK(mus_set.still == 1, "the switch");
+	mus_set.still = 0;
 }
 // the time: right and left 10 seconds each, held ever more, nothing before both are let go; on the way nothing is heard and most of it is only skipped
 static int heard;

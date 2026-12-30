@@ -110,4 +110,4 @@ static int inputs(void)
 	return 0;
 }
 
-void a52_main(void) { session(a52_field); }
+void a52_main(void) { session(a52_field, CV_A52); }

@@ -64,11 +64,11 @@ for (const f of ['__aeabi_mem_init', '__aeabi_bits_init', '__aeabi_float_init', 
 
 const mu = S.mu - RAM, V = mcu.sramView;
 if (/^vis/.test(name)) {			// TUNE vis-ROWS-PICTURE (run_trk.sh vis): that picture over FIELDS fields of loud noise, ROWS lines; 15: the sliders, 16: the panel, 17: all nine filters
-	const [, rows, k] = name.split('-').map(Number), cv = S.cv - RAM, B = mcu.sram, T = [], snd = cv + 984;		// (cv_t's and mu_t's places)
+	const [, rows, k] = name.split('-').map(Number), cv = S.cv - RAM, B = mcu.sram, T = [], snd = cv + 984;		// (cv_t's and mu_t's places; 4708: mu.f)
 	V.setUint32(cv + 956, 0x2003C000, true), B[cv + 966] = 0x84, V.setUint32(cv + 980, LINES, true), V.setUint16(mu + 8, RATE, true), V.setUint16(mu + 10, LINES, true), B[mu + 110] = 4, B[mu + 2633] = rows;
 	B.set(Buffer.from('A long enough name for a tune.mod'), mu + 5277), B.set(Buffer.from('A title of the tune in it'), mu + 12);
 	call('vis_open', 50, S.vis_open, 0);
-	if (k === 17) B.set([6, 250, 6, 250, 6, 250, 6, 1, 3, 3], S.mus_set - RAM), call('mus_filters', 50, S.mus_filters);
+	if (k === 17) B.set([6, 250, 6, 250, 6, 250, 6, 1, 3, 3], S.set - RAM), call('tone_set', 50, S.tone_set, S.mu + 4708);
 	for (let i = 0; i < k && k < 15; i++) call('vis_next', 5, S.vis_next, 1);
 	if (process.env.WAY) V.setUint32(mu + 2636 + 1376, +process.env.WAY, true);		// (vis_t's u.way: how far it has come)
 	let r = 1;

@@ -105,6 +105,7 @@ static void restore_interrupts(uint32_t s) { (void)s; }
 #include "fatfs_disk.c"
 #pragma GCC diagnostic pop
 #include "save.h"
+set_t set = SET_FIRST;	// (cvideo.c's)
 // ---- FatFs's disk: the firmware's, each write noted ----
 static bool pc;				// the PC writes: no sync until 250 ms after its last sector (msc_disk.c)
 DSTATUS disk_initialize(BYTE p) { (void)p; return 0; }

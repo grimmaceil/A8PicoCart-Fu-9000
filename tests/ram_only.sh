@@ -46,6 +46,8 @@
 # take up after the fall, the fill put aside: 76, 84, 88, 96). No literal is
 # a flash address, the SSI or any other peripheral. Their control: bc_leave,
 # which calls and keeps a stack, must fail both.
+# A session's core 1 (SESSION: the consoles', the videos', the 5200's loops) keeps to the first rules too: the pause's Save now writes
+# the flash beside it. (To v0.4.2.24 the XL/XE's emulate_video took its registers' branches from a table in flash.)
 # Run ./build.sh first.
 # Usage (Linux/WSL):  tests/ram_only.sh [this-build.elf]
 set -eo pipefail
@@ -53,6 +55,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -d "$HOME/opt/arm-gnu/bin" ] && export PATH="$HOME/opt/arm-gnu/bin:$PATH"
 ELF="${1:-$HERE/../build/a8_pico_cart.elf}"
 NEED="bc_ssi bc_leave bc8_preflight bc8_enter bc_xex_enter bc_read"
+SESSION="emulate_video emulate_video_ras emulate_a52 emulate_a52_ras video_core1 a52_core1"
 CONTROL="bigcart_load"
 
 DIS="$(mktemp)"
@@ -86,6 +89,11 @@ while read -r addr name; do
 	if [ -n "$bad" ]; then echo "FAIL $name:$bad"; fails=$((fails+1)); fi
 	checked=$((checked+1))
 done <<< "$ALL"
+for f in $SESSION; do
+	bad="$(check "$(grep -oE "^[0-9a-f]+ <$f>:" "$DIS" | cut -d' ' -f1)" "$f")"
+	if [ -n "$bad" ]; then echo "FAIL $f:$bad"; fails=$((fails+1)); fi
+	checked=$((checked+1))
+done
 # the control
 caddr="$(grep -oE "^[0-9a-f]+ <$CONTROL>:" "$DIS" | cut -d' ' -f1)"
 if [ -z "$caddr" ] || [ -z "$(check "$caddr" "$CONTROL")" ]; then
