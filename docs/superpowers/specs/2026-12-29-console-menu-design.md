@@ -5,10 +5,10 @@ display list to simplify, color and grey"; "Sound would also be part of consoles
 
 ## The menu
 
-- **`P` pauses and opens it.** Stick or arrow keys: up, down choose, left, right change; fire: the next value. `P`, or fire on "Go on" (as it is let go: the game mustn't
+- **`M` opens it,** in the game or in a pause; `P` pauses and leaves the game's picture up (the user, 2026-12-30: "Pause should pause and leave the game up with 'p' use 'm' for your menu"). Stick or arrow keys: up, down choose, left, right change; fire: the next value. `M`, `P`, or fire on "Go on" (as it is let go: the game mustn't
   get the press): the game goes on. `ESC` ends the game, as before.
   Every key of today stays; menu and key change the same value.
-- **The band:** 20 letters a line (the 8 x 8 letters, a pixel a colour clock: the Atari's GRAPHICS 1 look), white on black, the line in hand inverse, in
+- **The band:** every line at once, nine scan lines each (the user, 2026-12-30: "Show the whole osd at once don't scroll it"): the NES's 20 lines are 180, the Game Boy's 16 its 1:1 picture's 144. 20 letters a line (the 8 x 8 letters, a pixel a colour clock: the Atari's GRAPHICS 1 look), white on black, the line in hand inverse, in
   the middle of the screen. Real ANTIC text lines have no place: a bad line's DMA (some 89 cycles) is more than the players' loops leave.
 - **One way to draw it, mode E's codes 0 and 3,** COLBK and COLPF2:
   - Game Boy, 2600 (colour player): into the paused picture's own rows, whose list is mode E already; the rest of the picture stays. No list change.

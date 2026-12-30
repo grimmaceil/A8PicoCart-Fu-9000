@@ -5,7 +5,7 @@ every machine, 400 to XE: **Atari 7800, Atari 5200, Atari 2600, NES, Game Boy an
 the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 [Credits and links](#credits-and-links).
 
-The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the memory card, the pause's menu, kept settings, `X`, and the Game Boy's `-` `=`
+The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the memory card, the settings menu (`M`), kept settings, `X`, and the Game Boy's `-` `=`
 ([After v0.4.2](Introduction.md#after-v042-not-released-yet)).
 
 ## Keys in every game
@@ -13,7 +13,8 @@ The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the memory c
 | Key | What it does |
 |---|---|
 | `ESC` | **Ends the game:** the menu again (the cart's button does too, but [without the save](#saved-games); not from a 5200 or 7800 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
-| `P` | **Pause,** with [a menu](#the-pauses-menu); `P` again goes on |
+| `P` | **Pause:** the picture stays, silent; `P` again goes on |
+| `M` | **[A menu](#the-settings-menu)** of the console's settings; `M` again goes on |
 | `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays: no plugging and unplugging (tried with a paddle game on a real Atari). `S` again swaps them back |
 | START | Start. On a 2600 and a 7800 its RESET, which starts most games; on a Master System its PAUSE |
 | SELECT | Select. On a Master System its RESET, on a 5200 its PAUSE |
@@ -21,15 +22,15 @@ The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the memory c
 | SPACE | Player 2's second button. While it is held, no other key but SHIFT works |
 
 SHIFT stays player 1's and SPACE player 2's after an `S`. Nothing shows on the screen
-when a key is pressed. The picture's settings (`Z`, `X`, `-` `=`, `G`) and the sound's ([the pause's menu](#the-pauses-menu)) are kept for the next game, with the power off too (in `SETTINGS.SAV`
+when a key is pressed. The picture's settings (`Z`, `X`, `-` `=`, `G`) and the sound's ([the settings menu](#the-settings-menu)) are kept for the next game, with the power off too (in `SETTINGS.SAV`
 in the drive's first folder, written as a game ends); the rest lasts until the game ends.
 
 RESET on the Atari doesn't end a game: the Atari's own blue screen shows for a moment (in a 5200 or 7800 game a black one), then the
 game goes on where it was (in simulation; on a real Atari tried only in a video).
 
-## The pause's menu
+## The settings menu
 
-`P` stops the game and shows a menu across the middle: the console's settings, the same ones the keys
+`M` stops the game, in a pause too, and shows a menu, all of it at once: the console's settings, the same ones the keys
 below change, and what the console has of these: **Memory card** ([2600 and 7800](#the-memory-card)), **Ports** (as `S`), **Save prefs** ([Saved games](#saved-games)). (Tried in simulation only.)
 
 | | |
@@ -37,10 +38,10 @@ below change, and what the console has of these: **Memory card** ([2600 and 7800
 | Up, down | Another line: either joystick, or the arrow keys (with CONTROL or without) |
 | Left, right | Changes it |
 | Fire, RETURN, SPACE | The next value. On **Go on:** the game goes on as you let go; on **Save prefs:** `Done`, or `Failed`; on **End the game:** the menu, as by `ESC` |
-| `P` | The game goes on |
+| `M`, `P` | The game goes on |
 
 **The sound** (NES, Master System, Game Boy): the [music player's](Music.md#the-controls) equalizer and its two filters, the same settings, so what suits
-your TV is set once. **Equalizer:** on, its seven bands show below it, each from -12 to +12 dB. **High pass** takes away low tones, **low pass** high
+your TV is set once. **Equalizer:** its seven bands are below it, each from -12 to +12 dB; they count while it is on. **High pass** takes away low tones, **low pass** high
 ones. The game is silent in the menu: you hear a change when it goes on.
 
 A joystick in either port moves it, whatever the port is set to.
@@ -63,7 +64,7 @@ A joystick in either port moves it, whatever the port is set to.
 | NES, Master System | `1`-`8` | The trak-ball's or controller's speed: 8, the start, moves on every count; each lower digit needs twice the counts |
 | NES, Master System | CONTROL with `J` `T` `D` `1`-`8` | The same for port 2 |
 
-In a pause, `Z`, `X`, `L`, `R` and `C` show once the game goes on (`-` and `=` move the menu there). A 5200 game has a pause of its own too, by SELECT; `P` stops every game. On the Game Boy and the
+In a pause or the menu, `Z`, `X`, `L`, `R` and `C` show once the game goes on (in the menu `-` and `=` move). A 5200 game has a pause of its own too, by SELECT; `P` stops every game. On the Game Boy and the
 2600 only the last key pressed in a pause counts, `S` included.
 
 ## Sticks and buttons
@@ -115,7 +116,7 @@ real Atari so far a Game Boy game's.)
 
 - **Save in the game as it wants it, then leave with `ESC`:** that is when the cart writes the save, and the next start of the game has it.
   **Switch the Atari off or press the cart's button in the game, and what it saved since its start is lost.**
-- **Or without leaving:** `P`, then **Save prefs:** it writes the game's save and the memory card as well as the settings. The menu stands still while the cart writes, up to some seconds; `Done`, and it is on the drive.
+- **Or without leaving:** `M`, then **Save prefs:** it writes the game's save and the memory card as well as the settings. The menu stands still while the cart writes, up to some seconds; `Done`, and it is on the drive.
 - **After `ESC`, wait for the menu before you switch off.** The screen stays black while the save is written: mostly a moment, the first save
   of a big game up to some seconds.
 - **The file is `NAME.SAV` beside the game,** 8K for most, 32K at most. The menu doesn't list it. It is made only when the game has written something. To start
@@ -132,7 +133,7 @@ Some 2600 and 7800 games, most of them homebrews, keep high scores and settings 
 plays beside it.
 
 - **One card for all games,** as a real one: `SAVEKEY.SAV` in the drive's first folder, 32K, made when a game first writes to it; written as the saves above, by `ESC` or **Save prefs.**
-- **Memory card: Out** in [the pause's menu](#the-pauses-menu) unplugs it, for every game until you plug it in again. A game mostly looks for the card as it starts.
+- **Memory card: Out** in [the settings menu](#the-settings-menu) unplugs it, for every game until you plug it in again. A game mostly looks for the card as it starts.
 - A new card is empty: delete the file over USB. The AtariVox's voice isn't there, nor a real card in the Atari's own port.
 
 ### Atari 5200 cartridges

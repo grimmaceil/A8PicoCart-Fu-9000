@@ -603,7 +603,7 @@ for machine in ntsc pal; do
 	done
 done
 vsimgo
-echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail, a video's four, two of the key X, two of the pause's menu)"
+echo "vsim source=gb, source=a26: PASS ($runs runs on both ANTICs with both GTIAs; the four controls fail, a video's four, two of the key X, one of the pause, three of the settings menu)"
 log=$(python3 -m unittest discover -s "$HERE/../tools/a8video/tests" -p "test_a8v*.py" 2>&1) || { echo "$log"; exit 1; }
 echo "test_a8v.py, test_a8vupgrade.py (the converter's file format, an old file made new): PASS ($(echo "$log" | grep -o "Ran [0-9]*" | cut -d" " -f2) tests)"
 python3 "$HERE/test_bench_ghdl.py" 2>/dev/null || { python3 "$HERE/test_bench_ghdl.py"; exit 1; }

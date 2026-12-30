@@ -213,7 +213,8 @@ like the Atari's own, picture and sound, on every machine. The keys are the same
 | Key | What it does |
 |---|---|
 | `ESC` | Ends the game: the menu again |
-| `P` | Pause; `P` again goes on. With a menu of the console's settings on the NES, Master System, Game Boy and 2600 (after v0.4.2) |
+| `P` | Pause; `P` again goes on |
+| `M` | A menu of the console's settings (after v0.4.2); `M` again goes on |
 | `S` | Swaps the two joystick ports, sticks and paddles alike: leave a joystick in one and paddles in the other, no plugging and unplugging |
 | START, SELECT | The console's Start (a 2600's and 7800's RESET) and Select (a 5200's PAUSE) |
 | `0`-`9` `*` `#`, OPTION | A 5200's keypad and RESET; OPTION is a 7800's PAUSE |
@@ -589,6 +590,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * v0.4.2.24: the music player's equalizer and filters in NES, Master System and Game Boy games. Not tried yet.
   * v0.4.2.25: a memory card (SaveKey) for the 2600 and 7800 games that know one, Save now, the pause's menu in 7800 and 5200 games too. Not tried yet.
   * v0.4.2.29: Save now is Save prefs; the joystick keeps the pause's menu whatever a port is set to. Not tried yet.
+  * v0.4.2.31: `P` only pauses, the picture stays; `M` opens the menu, all its lines at once. Not tried yet.
 
 ## Credits
 

@@ -60,7 +60,7 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
 - **Back to the menu** from a game, or **a lock-up**: the cart's reset
   button, short, then RESET on the Atari, once (a 400/800 often needs
   none); only if RESET does nothing, switch the Atari off and on.
-- **In a game of another console:** `ESC` ends it, `P` pauses, `S` swaps the two
+- **In a game of another console:** `ESC` ends it, `P` pauses, `M` shows its settings, `S` swaps the two
   joystick ports, paddles too. **Leave a game you saved in with `ESC`:** only then the cart keeps the save. All the keys:
   [Games of Other Consoles](Console-Games.md).
 - **Music:** RETURN on a tune plays it, then the file's other tunes and the folder's next. Up and down pick a control, right and left change it (the
