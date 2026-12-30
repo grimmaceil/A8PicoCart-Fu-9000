@@ -19,6 +19,14 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.33: the dancer has shoulders; Atari paddles in the NES's Arkanoid
+
+**Not flashed yet.** Commit `f0207d8`, md5 `e63b250158d15dcd896ed665d8110364`. The user, 2026-12-30: "arms sometimes detach at the shoulders in the music screen saver. The arms are in the right place. A couple shoulder nubs." The shirt goes from shoulder to shoulder, under both arms.
+"Use tennis paddles. two players per port if applicable" (v0.4.2.32, `f415b01`, never flashed): Arkanoid is known by its CRC, the paddles by their pots, in either port: the first is player 1's, the second player 2's, each with its button.
+Arkanoid and Arkanoid II of Japan too (II's two players at once). Out of the NES's and Master System's menu, keys and code: trak-ball, driving controller and their speeds ("this is not asked for").
+To try: Arkanoid with paddles in port 1, then in port 2; START, or SELECT for two players; the ship from wall to wall over the knob's turn, steady when the knob is; each player's button. The dance floor: his arms on his shirt in every dance.
+**Suites:** the simulated Atari's players 155 runs, 0 unexpected; `run_tests` rc 0. (v0.4.2.32's first player suite had 2 of 155 unexpected: the simulator still expected the menu's port lines; corrected, both passed.) The bus simulation and Altirra not again: the menu's program and the bus loops are v0.4.2.25's but for the version.
+
 ## v0.4.2.31: P pauses, M is the menu
 
 **On carts 2 and 3** since 2026-12-30 (369 and 406 files, the same after it). Commit `4cc31ba`, md5 `0340560d7376cf9f3a81f60933a80374`. The user, 2026-12-30: "Pause should pause and leave the game up with 'p' use 'm' for your menu", and "Show the whole osd at once don't scroll it in the middle"
