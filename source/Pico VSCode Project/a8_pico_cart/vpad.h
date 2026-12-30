@@ -19,9 +19,8 @@ enum { RAW_PORTA, RAW_TRIG0, RAW_TRIG1, RAW_CONSOL, RAW_SKSTAT, RAW_KBCODE, RAW_
 // there: then 228 is its button down). pot: the two pots, raw. dx, dy: an encoder's counts this frame (x right +,
 // y down +) over its speed, 0 for a stick. dev: the port's device (0 stick, 1 trak-ball, 2 driving controller:
 // vpad_set), sp: its speed (a step 2^sp counts), c: the counts vpad_scan has taken (vpad_irq.n's x and y)
-// was: vpad_ways' own, in what was padding: bits 0-3 the lines a field ago (1 down), 4 a trak-ball has shown itself, 5 a direction's line has changed alone once, 6 VPAD_MENU
 // sw: 1 while S has the two joystick ports changed over (both pads' the same): the lines, counts and device are the other port's
-typedef struct { uint8_t b, x, pot[2]; int8_t dx, dy; uint8_t dev, sp, sw, was; int16_t c[2]; } vpad_t;
+typedef struct { uint8_t b, x, pot[2]; int8_t dx, dy; uint8_t dev, sp, sw; int16_t c[2]; } vpad_t;
 
 // The player's writes to $D5E0-$D5E9 as core 0's interrupt takes them from core 1's FIFO (atari_cart.c, vid_in_irq).
 // raw: the record as last written, +0
@@ -61,9 +60,6 @@ static inline __attribute__((always_inline)) void vpad_in(uint32_t r, uint32_t b
 // a setting, any other key nothing
 void    vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[2]);
 void    vpad_set(uint8_t k, vpad_t p[2]);
-unsigned vpad_ways(vpad_t *v, unsigned l);				// a port's lines (1 down), once a field: the ways pushed, or rolled (vpad.c)
-#define VPAD_BALL(v)	((v)->was & 16)
-#define VPAD_MENU		64		// in was: a menu's session (the music player's), not a game's: vpad_scan makes a ball's lines its ways
 void    vpad_ports(uint8_t r[RAW_REGS]);					// the record with the two joystick ports changed over (S), before a scan
 uint8_t vpad_core(const vpad_t *p, const uint8_t m[8]);	// a core's pad: its bit i is vpad bit m[i] (0-7 b, 8-15 x)
 extern const uint8_t vpad_nes[8], vpad_gb[8];			// the NES's: the identity (b) (nes_map is nes_video.h's function); the Game Boy's

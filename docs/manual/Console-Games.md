@@ -43,8 +43,7 @@ below change, and what the console has of these: **Memory card** ([2600 and 7800
 your TV is set once. **Equalizer:** on, its seven bands show below it, each from -12 to +12 dB. **High pass** takes away low tones, **low pass** high
 ones. The game is silent in the menu: you hear a change when it goes on.
 
-A trak-ball moves the menu as it is rolled, whatever the port is set to, and its button is fire; its first roll up or left tells the cart what it is. With
-**Driving** set, a driving controller goes up and down, and its button changes the value.
+A port with a trak-ball or a driving controller doesn't move the menu; the other port and the keys do.
 
 ## Keys of one console
 

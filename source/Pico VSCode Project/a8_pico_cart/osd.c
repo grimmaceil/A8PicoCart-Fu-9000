@@ -85,22 +85,10 @@ void osd_open(osd_t *o, int m)
 int osd_field(osd_t *o, int m, vpad_t p[2], const uint8_t *in)
 {
 	uint8_t k = in[RAW_SKSTAT] & 4 ? 0xFF : in[RAW_KBCODE] & 0x3F, now = 0;		// up 1, down 2, left 4, right 8, fire 16
-	int roll = 0;
-	for (int i = 0; i < 2; i++) {			// (whatever the port is set to: what is in it shows itself, vpad_ways)
-		vpad_t *v = &p[i ^ p->sw];
-		int w = vpad_ways(v, ~in[RAW_PORTA] >> 4 * i & 15);
-		now |= !in[RAW_TRIG0 + i] << 4;
-		if (!VPAD_BALL(v))
-			now |= w;
-		else {
-			w >>= v->dev == 2 ? 2 : 0;		// (a driving controller goes up and down, fire is the next value)
-			for (int a = 0; a < 2; a++, w >>= 2)
-				if ((o->roll[a] += (w >> 1 & 1) - (w & 1)) == OSD_ROLL || o->roll[a] == -OSD_ROLL)
-					roll = (o->roll[a] < 0 ? 1 : 2) << 2 * a, o->roll[0] = o->roll[1] = 0;		// (a line on: the other way's drift is forgotten)
-		}
-	}
+	for (int i = 0; i < 2; i++)
+		now |= (~in[RAW_PORTA] >> 4 * i & 15) | !in[RAW_TRIG0 + i] << 4;
 	now |= k == 0x0E ? 1 : k == 0x0F ? 2 : k == 0x06 ? 4 : k == 0x07 ? 8 : k == 0x0C || k == 0x21 ? 16 : 0;		// - = + *, RETURN, SPACE
-	uint8_t down = (now & ~o->held) | roll;
+	uint8_t down = now & ~o->held;
 	bool fire = o->held == 16 && !now;		// (let go: the game mustn't get the press. Not what was down as the menu opened: bit 7, till all are up)
 	o->held = now | (now ? o->held & 128 : 0);
 	int i = nth(m, o->sel), n = lines(m);

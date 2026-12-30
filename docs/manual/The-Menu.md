@@ -65,7 +65,6 @@ and 4 aren't read).
 | right / left | A page on / back |
 | left on a list's first entry, first page | In a folder, a search's results or the type list: as `b` (back) |
 | fire | As RETURN (on the press) |
-| A trak-ball (CX22, CX80), switched to trak-ball | The stick, a line at a time; it is known from its first roll up or left (not tried yet) |
 
 Back in the menu, the highlight is on the file opened last, and out of a folder on that folder. (Not in the release, v0.4.2.)
 

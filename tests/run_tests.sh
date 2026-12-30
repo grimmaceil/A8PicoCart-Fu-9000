@@ -247,7 +247,6 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" "$HERE/test_tape.c" "$FW/cas.c" "
 # the work area routines, run in a small 6502 from the real boot ROM (rom.h)
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_atr_tpl.c" "$FW/atr_tpl.c" -o "$OUT/test_atr_tpl"
 "$OUT/test_atr_tpl"
-python3 "$HERE/test_menu_stick.py"
 # the reset sled (what a 400/800 sees after the cart's reset button), run in a
 # small 6502 from every address of it, from the real boot ROM (rom.h): thousands
 # of cases, so only with SLED_TESTS=1 (the sled is done; run it when it or the

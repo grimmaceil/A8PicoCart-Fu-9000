@@ -175,7 +175,6 @@ int game_open(char *path, char *msg)
 			return -1;
 		}
 		ns_open(NULL, mplayer_bin, 0);
-		ns_pad[0].was = VPAD_MENU;		// (the player's controls and list: a trak-ball moves them)
 		for (int i = 0; i < 3; i++)
 			ns_bot[i] = vid_win[i];		// one view a picture (its list has all 192 lines)
 		return 0;

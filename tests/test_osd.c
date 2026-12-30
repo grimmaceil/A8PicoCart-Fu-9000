@@ -5,7 +5,6 @@
 #include "osd.h"
 #include "save.h"
 #include "font8.h"
-#include <stdlib.h>
 int cv_frame(void) { return 1; }	// (video.c's)
 static int saves; static const char *no;	// (save.c's: how often, what they answer)
 const char *save_close(void) { saves++; return no; }
@@ -44,16 +43,6 @@ static int press(int port, int key)			// a stick's lines (PORTA, active low), or
 	in[RAW_PORTA] = 0xFF, in[RAW_TRIG0] = in[RAW_TRIG1] = 1, in[RAW_SKSTAT] = 0xFF;
 	return osd_field(&o, m, p, in);
 }
-static void roll(int x, int y)				// a trak-ball's counts (its motion lines rise and fall once each), a field an edge, and it stays as it is
-{
-	static uint8_t l = 0xFF;
-	for (int a = 0; a < 2; a++)
-		for (int n = a ? y : x, k = 0; k < abs(n); k++) {
-			l &= ~(2 << 2 * a), in[RAW_PORTA] = l, osd_field(&o, m, p, in);
-			l = (l & ~(1 << 2 * a)) | (2 | (n > 0)) << 2 * a, in[RAW_PORTA] = l, osd_field(&o, m, p, in);		// (the direction is latched as the motion rises)
-		}
-}
-static int fire(void) { in[RAW_TRIG0] = 0, osd_field(&o, m, p, in), in[RAW_TRIG0] = 1; return osd_field(&o, m, p, in); }
 enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, FIRE = 0x100 };
 static void start(int mach)
 {
@@ -154,32 +143,16 @@ int main(void)
 	start(CV_A52);
 	is((const char *[]){"* Go on", " Ports          1 2", " End the game"}, 3);
 
-	// the NES: more lines than the band; a port's device sets its decoder; a stick goes on moving the menu after it, and a trak-ball does: four counts a line, its button is fire
+	// the NES: more lines than the band; a port's device sets its decoder; the stick goes on moving the menu after that
 	start(CV_NES);
 	is((const char *[]){"* Go on", " Picture     Smooth", " View          Full", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Port 1       Stick", " Speed 1          8"}, 13);
 	press(DOWN, -1), press(FIRE, -1), press(DOWN, -1);
 	for (int i = 0; i < 4; i++) press(DOWN, -1);
 	press(RIGHT, -1);
 	CHECK(set.sharp == 1 && p[0].dev == 1 && !p[1].dev && vpad_irq.dec[0] && !vpad_irq.dec[1] && !strcmp(line(&o, 6), "* Port 1   Trak-ball"), "%s", line(&o, 6));
-	press(DOWN, -1), press(UP, -1);
-	CHECK(o.sel == 6, "the stick after Trak-ball: %d", o.sel);
-	roll(0, -3 * OSD_ROLL / 2), roll(0, 3 * OSD_ROLL / 2);		// (its first roll shows what it is)
-	o.sel = 6, roll(0, -3 * OSD_ROLL / 2 - 1);		// (- 1: as it turns back an edge has the old way)
-	CHECK(o.sel == 3 && !set.mus.on && p[0].dev == 1, "rolled up three: %d", o.sel);
-	roll(0, 3 * OSD_ROLL / 2 + 1);
-	CHECK(o.sel == 6, "and down: %d", o.sel);
-	roll(OSD_ROLL / 2, 0);
-	CHECK(p[0].dev == 2, "right: %d", p[0].dev);
-	vpad_set(0x2D, p), fire();
-	CHECK(p[0].dev == 2, "its button: %d", p[0].dev);
-	vpad_set(0x2D, p), roll(0, -3 * OSD_ROLL - 1);
-	CHECK(o.sel == 0 && fire() == 1, "its button on Go on: %d", o.sel);
-	in[RAW_PORTA] = 0xFF, press(UP, -1), press(UP, -1), o.sel = 0, press(DOWN, -1);
-	CHECK(o.sel == 1, "a stick again: %d", o.sel);
-	o.sel = 6, vpad_set(0x3A, p);
-	for (int i = 1; i <= OSD_ROLL + 2; i++) in[RAW_PORTA] = 0xFC | "\3\1\0\2"[i & 3], osd_field(&o, m, p, in);
-	CHECK(o.sel == 7, "a driving controller clockwise: %d", o.sel);
-	in[RAW_PORTA] = 0xFF, vpad_set(0x2D, p), o.sel = 6, press(UP, -1), press(UP, -1), o.sel = 6, o.top = 0, press(0, -1);
+	press(DOWN, -1);
+	CHECK(o.sel == 7, "the stick after Trak-ball: %d", o.sel);
+	press(UP, -1);
 	press(0, 0x0F), press(0, 0x06);
 	CHECK(p[0].sp == 1 && !strcmp(line(&o, 7), "* Speed 1          7"), "speed %d", p[0].sp);
 	for (int i = 0; i < 5; i++) press(0, 0x0F);
