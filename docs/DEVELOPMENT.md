@@ -110,7 +110,8 @@ above), `tools/mkbanner.py` (the menu's banner and `banner.h`, above), `tools/a8
 use; `mksample.py` makes an optional demo clip), `tools/sndh2vgz` (Atari ST tunes to `.vgz`, on a PC). The firmware's generated tables:
 `tools/mka52tab.py` (the 5200's), `tools/mkfmtab.py` (the Mega Drive's sound chip), `tools/mkplayers.py` (the Atari trackers' 6502 players),
 `tools/mkart.py` (the music's pictures); each has `--check` or says how to compare. The manual's: `tools/mkmanual.py` (the PDF from `docs/manual/`;
-Edge or Chrome prints it), `tools/mkmenupics.py` (a release's version into the menu pictures), `tools/mkmusicshot.py` (the music player's picture).
+Edge or Chrome prints it), `tools/mkmenupics.py` (a release's version into the menu pictures), `tools/mkshots.sh`, then `tools/mkshots.py` (the console menu, the Game Boy's
+brightness and the music player, drawn by the firmware's own code).
 
 The Altirra tests need your own OS ROM dumps in `tests/altirra/roms/` (see
 its README for the CRCs) and environment variables:

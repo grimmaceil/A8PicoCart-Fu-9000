@@ -46,7 +46,7 @@ lines wrap. Characters the Atari doesn't have show as an inverse dot.
 The cart plays short video clips with sound (`.A8V` files) on an NTSC or a
 PAL Atari. RETURN on one plays it, over and over; **any key, START,
 SELECT, OPTION or the fire button of either joystick** goes back to the menu
-(in the same folder). `P` pauses, and goes on again.
+(in the same folder). `P` pauses, and goes on again (not in the release, v0.4.2: there it ends the clip, as any key).
 
 - **RESET on the Atari:** the clip goes on. **The cart's button:** a click, a black
   screen, and the menu comes back by itself a moment after the button is let go.

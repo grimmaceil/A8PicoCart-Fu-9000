@@ -5,46 +5,28 @@ every machine, 400 to XE: **Atari 7800, Atari 5200, Atari 2600, NES, Game Boy an
 the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 [Credits and links](#credits-and-links).
 
-The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the memory card, the settings menu (`M`), kept settings, `X`, and the Game Boy's `-` `=`
-([After v0.4.2](Introduction.md#after-v042-not-released-yet)).
+The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the memory card, the settings menu (`M`), kept settings, `X`, the Game Boy's
+brightness (`-` `=`), and paddles on the NES, the Master System and the 7800 ([After v0.4.2](Introduction.md#after-v042-not-released-yet)).
 
 ## Keys in every game
 
 | Key | What it does |
 |---|---|
-| `ESC` | **Ends the game:** the menu again (the cart's button does too, but [without the save](#saved-games); not from a 5200 or 7800 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
+| `ESC` | **Ends the game:** its save is written, the menu comes back |
 | `P` | **Pause:** the picture stays, silent; `P` again goes on |
-| `M` | **[A menu](#the-settings-menu)** of the console's settings; `M` again goes on |
-| `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays: no plugging and unplugging (tried with a paddle game on a real Atari). `S` again swaps them back |
+| `M` | **[The settings menu](#the-settings-menu)**; `M` again goes on |
+| `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays. `S` again swaps them back |
 | START | Start. On a 2600 and a 7800 its RESET, which starts most games; on a Master System its PAUSE |
 | SELECT | Select. On a Master System its RESET, on a 5200 its PAUSE |
 | SHIFT | Player 1's second button |
 | SPACE | Player 2's second button. While it is held, no other key but SHIFT works |
 
-SHIFT stays player 1's and SPACE player 2's after an `S`. Nothing shows on the screen
-when a key is pressed. The picture's settings (`Z`, `X`, `-` `=`, `G`) and the sound's ([the settings menu](#the-settings-menu)) are kept for the next game, with the power off too (in `SETTINGS.SAV`
-in the drive's first folder, written as a game ends); the rest lasts until the game ends.
-
-RESET on the Atari doesn't end a game: the Atari's own blue screen shows for a moment (in a 5200 or 7800 game a black one), then the
-game goes on where it was (in simulation; on a real Atari tried only in a video).
-
-## The settings menu
-
-`M` stops the game, in a pause too, and shows a menu, all of it at once: the console's settings, the same ones the keys
-below change, and what the console has of these: **Memory card** ([2600 and 7800](#the-memory-card)), **Ports** (as `S`), **Save prefs** ([Saved games](#saved-games)). (Tried in simulation only.)
-
-| | |
-|---|---|
-| Up, down | Another line: either joystick, or the arrow keys (with CONTROL or without) |
-| Left, right | Changes it |
-| Fire, RETURN, SPACE | The next value. On **Go on:** the game goes on as you let go; on **Save prefs:** `Done`, or `Failed`; on **End the game:** the menu, as by `ESC` |
-| `M`, `P` | The game goes on |
-
-**The sound** (NES, Master System, Game Boy): the [music player's](Music.md#the-controls) equalizer and its two filters, the same settings, so what suits
-your TV is set once. **Equalizer:** its seven bands are below it, each from -12 to +12 dB; they count while it is on. **High pass** takes away low tones, **low pass** high
-ones. The game is silent in the menu: you hear a change when it goes on.
-
-A joystick in either port moves it.
+- SHIFT stays player 1's and SPACE player 2's after an `S`.
+- **Kept for the next game, with the power off too:** the picture's settings (`Z`, `X`, `-` `=`, `G`), the memory card's and the sound's, in `SETTINGS.SAV` in the drive's first folder,
+  written as a game ends or by **Save prefs**. The rest lasts until the game ends.
+- **The cart's button** ends a game too, but [without the save](#saved-games); not a 5200 or 7800 game on a 400/800 with less than 48K:
+  [there it locks up](Atari-400-and-800.md#the-carts-button).
+- **RESET on the Atari** doesn't end a game: its blue screen (a black one in a 5200 or 7800 game) shows for a moment, then the game goes on.
 
 ## Keys of one console
 
@@ -53,16 +35,56 @@ A joystick in either port moves it.
 | Atari 5200 | `0`-`9` `*` `#` | The controller's keypad; `+` is `#` too. Some games start, or pick a level, by it |
 | Atari 5200 | OPTION | The 5200's RESET |
 | Atari 7800 | OPTION | The 7800's PAUSE, for the games that have one (`P` stops every game) |
-| Atari 7800 | `G` | A grey picture, as on a black and white TV, and the colours again: for the games whose colours smear. (Two colours of the same brightness look the same then) |
-| NES, Master System | `Z` | The aspect view and back: the whole picture at its right width, black at both sides |
-| NES, Master System | `X` | A sharper picture and back (not in the aspect view). The start's is smoother where the picture scrolls |
-| Game Boy | `Z` | The Game Boy's 144 lines as they are, in the middle of the screen, and back |
-| Game Boy | `-` `=` | A darker screen, and back: the white comes down in four steps and the greys with it, black stays. A game starts one step under the brightest. (The Atari has no whites between these: its brightness goes in steps of two, 14, 12, 10, 8, 6) |
+| Atari 7800 | `G` | A grey picture, as on a black and white TV, and the colours again: for games whose colours smear. (Two colours of the same brightness look the same then) |
 | Atari 2600 | `L` `R` | The left and the right difficulty switch; both start at B |
 | Atari 2600 | `C` | Colour, or black and white |
+| NES, Master System | `X` | A sharper picture and back. Sharp suits a game that stands still; the start's, smooth, one that scrolls |
+| NES, Master System | `Z` | The whole picture at its right width, black at both sides, and back (`X` does nothing there) |
+| Game Boy | `-` `=` | [Darker, brighter](#the-game-boys-brightness) |
+| Game Boy | `Z` | The Game Boy's 144 lines as they are, in the middle of the screen, and back |
 
-In a pause or the menu, `Z`, `X`, `L`, `R` and `C` show once the game goes on (in the menu `-` and `=` move). A 5200 game has a pause of its own too, by SELECT; `P` stops every game. On the Game Boy and the
-2600 only the last key pressed in a pause counts, `S` included.
+Pressed in a pause, a key shows once the game goes on; on the Game Boy and the 2600 only the last one counts, `S` included.
+
+### The Game Boy's brightness
+
+A Game Boy's white fills most of its screen, and on a TV that glares. **`-` makes it darker, `=` brighter,** in five steps: the white comes down and the two
+greys with it, black stays black. A game starts at 4, one under the brightest. **Brightness** in the settings menu is the same, and it is kept.
+
+![The five steps: white, the two greys and black](../../images/manual/gameboy-brightness.png)
+
+## The settings menu
+
+`M` stops the game, in a pause too, and shows its settings, all at once.
+
+![The menu of the NES and the Master System, of the Game Boy, the Atari 2600 and the Atari 7800](../../images/manual/console-menu.png)
+
+(NES and Master System, Game Boy; below, the 2600 and the 7800 over our own paddle tests.)
+
+| Stick or key | What it does |
+|---|---|
+| Up, down | Another line: a joystick in either port, or the arrow keys, with CONTROL or without |
+| Left, right | Changes it |
+| Fire, RETURN, SPACE | The next value; or does what the line says, as you let go |
+| `M`, `P` | The game goes on |
+
+| Line | Console | The same as |
+|---|---|---|
+| **Go on** | all | `M` |
+| **Picture** | NES, Master System: Smooth, Sharp | `X` |
+| | 2600: Color, B & W | `C` |
+| | 7800: Color, Grey | `G` |
+| **View** | NES, Master System: Full, Aspect. Game Boy: Full, 1:1 | `Z` |
+| **Brightness** | Game Boy: 1 to 5 | `-` `=` |
+| **Left, Right difficulty** | 2600: B, A | `L`, `R` |
+| **Memory card** | 2600, 7800: In, Out | [The memory card](#the-memory-card) |
+| **Equalizer**, its seven bands | NES, Master System, Game Boy: Off, On; -12 to +12 dB each | the [music player's](Music.md#the-equalizer-and-the-filters) |
+| **High pass, Low pass** | NES, Master System, Game Boy | the music player's |
+| **Ports** | all | `S` |
+| **Save prefs** | all but the 5200 | Writes the settings, the game's save and the memory card now: `Done` or `Failed` ([Saved games](#saved-games)) |
+| **End the game** | all | `ESC` |
+
+**The sound's settings are the music player's own,** so what suits your TV is set once. The bands count while the equalizer is on. The game is silent in the
+menu: you hear a change when it goes on. The 2600, 7800 and 5200 have none of these.
 
 ## Sticks and buttons
 
@@ -75,21 +97,38 @@ In a pause or the menu, `Z`, `X`, `L`, `R` and `C` show once the game goes on (i
 | START | START | RESET | Start | Start | RESET | PAUSE |
 | SELECT | PAUSE | SELECT | Select | Select | SELECT | RESET |
 | OPTION | RESET | PAUSE | | | | |
-| Paddles | in the games below | paddles, for a game that takes them | Arkanoid | | paddles, nothing to switch on | in seven games |
+| Paddles | in six games | yes | Arkanoid | | yes | in seven games |
 | Players | 2 | 2 | 2 | 1 (port 1) | 2 | 2 |
 
-- **Joy2B+**, a joystick with more buttons on the paddle lines: not tried on a real one yet.
-- **On the 5200** Gorf, Kaboom!, Castle Crisis, Star Wars Arcade, Super Breakout and Missile Command take the
-  stick as a place, not a direction: paddles work there as they are, and a joystick moves the place along.
-- **Wizard of Wor** has its one player on the 5200's second controller: the cart gives that one the Atari's port 1.
-- **Arkanoid on the NES** takes the Atari's paddles for its own knob, in either port, nothing to switch on: one pair serves two players, the first paddle player 1, the
-  second player 2, each with its button. START starts, SELECT picks one or two players. A joystick plays it too. The two Japanese ones, Arkanoid and Arkanoid II, know the paddles as
-  well (in II both play at once). Arkanoid is tried; the Japanese ones in simulation only, with made-up programs. No other NES game the cart plays takes a paddle.
-- **On the Master System** the paddles are the paddle of Japan: Woody Pop, Galactic Protector (two players), Megumi Rescue, BMX Trial, OutRun, OutRun 3-D and Super Racing
-  find them by themselves. Either port, the first paddle player 1's, the second player 2's, its button button 1; for Super Racing port 1 (or `S`). **Center the knob before the game starts:** OutRun looks for
-  a paddle only then; hold the button for gas. (Tried, all but OutRun 3-D.)
-- **On the 7800** paddles are what they are on a 2600, for the few new games that take them. Atari made none. (Tried in simulation only.)
-- **Trak-ball on the 2600, 5200 and 7800:** nothing to switch on; a CX22 plays like a joystick (tried). Paddles work in 2600 games and in the 5200 games above (tried).
+**Wizard of Wor** has its one player on the 5200's second controller: the cart gives that one the Atari's port 1.
+
+### Controllers that are proven
+
+Played on a real Atari, an NTSC 800 or 800XL. Nothing has to be switched on for any of them.
+
+| Controller | Works | Not tried yet |
+|---|---|---|
+| **Joystick** | The menu, the music player, the Atari's own games, all six consoles | |
+| **Atari paddles** | The Atari's own games; the 2600; the 5200 (Kaboom!); the NES's Arkanoid; the Master System's Woody Pop, Galactic Protector, Megumi Rescue, BMX Trial, OutRun and Super Racing | The 7800 (in simulation only); OutRun 3-D; the two Japanese Arkanoids |
+| **CX22 Trak-Ball,** which plays as a joystick | The Atari's own games; the 2600 (Centipede), the 5200 and the 7800 | NES, Master System, Game Boy. In the cart's menus a joystick or the keys are better |
+| **Joystick in one port, paddles in the other,** `S` between them | Yes | |
+| **Driving controller** | Not proven: no success yet, with one that may be broken | |
+| **Joy2B+,** a joystick with more buttons on the paddle lines | | In simulation only |
+
+**Never plug in a real 5200 or ColecoVision controller:** an Atari's port has +5V where some of them have a switch to ground.
+
+### Paddles
+
+One pair is two players: the first paddle player 1, the second player 2, each with its button. Either port, or `S`.
+
+- **2600:** every paddle game. Many use only a part of the turn, as on a 2600.
+- **5200:** Gorf, Kaboom!, Castle Crisis, Star Wars Arcade, Super Breakout and Missile Command take the stick as a place, not a direction: paddles fit them, and a
+  joystick moves the place along.
+- **NES:** Arkanoid, for its own knob. START starts, SELECT picks one or two players; a joystick plays it too. The Japanese Arkanoid and Arkanoid II know them as well
+  (in II both play at once). No other NES game the cart plays takes a paddle.
+- **Master System:** the paddle of Japan, one button. Woody Pop, Galactic Protector (two players), Megumi Rescue, BMX Trial, OutRun, OutRun 3-D and Super Racing find
+  it by themselves; Super Racing in port 1 only. **Center the knob before the game starts:** OutRun looks for a paddle only then; hold the button for gas.
+- **7800:** as on a 2600, for the few new games that take them; Atari made none.
 
 ## What plays
 

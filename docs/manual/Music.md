@@ -11,22 +11,21 @@ goes round instead.
 
 ## The controls
 
-(In the release, v0.4.2, left and right change the file, up and down the tune in it, there are six pictures and `Esc` ends the
-music; the controls, the equalizer, the filters, the screen saver, the list and playlists are newer.)
+![The player: the picture, what plays, and the controls, EQ in hand](../../images/manual/music-controls.png)
 
-Seven lines under the picture say what plays (the file's name, title, author, kind and time) and hold the controls. **Up and
-down pick one, left and right change it:** the stick, or the cursor keys with or without CONTROL.
+Under the picture: the file's name, the tune's title and author, its kind and time, then the controls. **Up and down pick one, left and right change
+it:** the stick, or the cursor keys with or without CONTROL. The one in hand is inverse; at the start it is the file's name.
 
 | Control | Left and right |
 |---|---|
-| Track, the file's name | The previous and next file of the folder or the playlist |
-| Time | 10 seconds back and on; held, on and on. Back plays the tune from its start, unheard, so late in a long tune it takes a while |
+| The file's name | The previous and next file of the folder or the playlist |
+| The time | 10 seconds back and on; held, on and on. Back plays the tune from its start, unheard, so late in a long tune it takes a while |
 | Loop | On: this tune again and again |
-| Tune | The file's previous and next tune, where it has more than one |
-| Phosphor saver | On: the [screen saver](#the-screen-saver)'s picture rolls after ten minutes. Off: it stands still. The cart keeps this one |
-| EQ | Off, on. Fire on it opens the sliders |
-| High pass | Takes away the low tones, from 40 to 500 Hz |
-| Low pass | Takes away the high tones, from 6 kHz down to 1 |
+| Tune | The file's previous and next tune. Only there when it has more than one |
+| Phosphor saver | On: the [screen saver](#the-screen-saver)'s picture rolls after ten minutes. Off: it stands still |
+| EQ | [The equalizer](#the-equalizer-and-the-filters) off, on. **Fire opens its sliders** |
+| High pass | Takes away the low tones: off, or from 40 to 500 Hz |
+| Low pass | Takes away the high tones: off, or from 6 kHz down to 1 |
 | Picture, Colors | The previous and next one |
 
 | Key | What it does |
@@ -34,34 +33,49 @@ down pick one, left and right change it:** the stick, or the cursor keys with or
 | fire, SPACE, RETURN | The next picture; on EQ the sliders |
 | `C` | The next colours |
 | `P` | Pause, and on again |
-| `Esc` | [The folder's list](#the-list), the music goes on |
+| `Esc` | [The folder's list](#the-list), the music goes on. `Esc` there: the menu |
 
-**The equalizer:** seven bands from 62 Hz to 4 kHz over the tune's own spectrum. Left and right pick a band, up and down
-raise or lower it by up to 12 dB; fire or `Esc` goes back. It and the filters stay for every tune, with
-the power off too, and work in [NES, Master System and Game Boy games](Console-Games.md#the-settings-menu) as well.
+(The release, v0.4.2, has six pictures and no controls: left and right change the file, up and down the tune in it, `Esc` ends the music. The controls, the
+equalizer, the filters, the screen saver, the list and playlists came after it.)
+
+### The equalizer and the filters
+
+![The equalizer's sliders over the tune's spectrum](../../images/manual/music-equalizer.png)
+
+Seven bands from 62 Hz to 4 kHz over the tune's own spectrum. **Left and right pick a band, up and down raise or lower it,** by up to 12 dB; fire or `Esc`
+goes back.
+
+**They work on every kind of tune, and in [NES, Master System and Game Boy games](Console-Games.md#the-settings-menu):** one setting for all. Not on videos, nor
+2600, 7800 and 5200 games.
 
 ### The screen saver
 
-It comes 10 seconds after the last key: the picture alone, on the whole screen. Fire goes on to the next
-picture. Any other key or stick wakes the controls and does nothing else, `Esc` too. After ten more minutes the picture
-rolls slowly upwards, so that nothing burns in (the menu's screen saver too; deep space, which moves by itself, doesn't). The border is always black.
+It comes 10 seconds after the last key: the picture alone, on the whole screen, the border always black.
 
-**Phosphor saver** switches the roll off and on.
+- **Fire** goes on to the next picture. **Any other key or stick,** `Esc` too, brings the controls back and does nothing else.
+- **After ten more minutes** the picture rolls slowly upwards, so that nothing burns in. **Phosphor saver** switches that off and on. Deep space moves by
+  itself and doesn't roll.
 
-This, the equalizer, the filters and the loop are kept with the power off, in `SETTINGS.SAV` in the drive's first folder, written
-when you leave the player with `Esc`: switched off at the Atari or with the cart's button before that, a change is lost.
+**Kept with the power off:** the phosphor saver, the equalizer, the filters and the loop, in `SETTINGS.SAV` in the drive's first folder. It is written when you leave
+for the menu; switched off at the Atari or with the cart's button before that, a change is lost.
 
 ## The list
 
-`Esc` in the player shows the folder, as the menu does, **and the music goes on**. The stick, the cursor keys, RETURN, fire
-and `B` do what they do in the menu.
+![The folder's list, the music going on](../../images/manual/music-list.png)
 
-- A tune plays at once, in the player. A text (`.TXT`) opens over the music; `Esc` or `B` closes it.
-- Anything else ends the music and starts as from the menu.
-- `Esc` in the list ends the music and goes back to the menu.
-- After a minute without a key one of the pictures comes as a screen saver. The next key or stick only takes it away.
+`Esc` in the player shows the folder, as the menu does, **and the music goes on**; what plays is at the bottom.
 
-RESET and the cart's button do what they do in a [console's game](Console-Games.md). Remember doesn't keep a tune.
+| Key | What it does |
+|---|---|
+| the stick, the cursor keys | As in the menu |
+| RETURN, fire | A tune plays at once, in the player. A text (`.TXT`) opens over the music; `Esc` or `B` closes it. Anything else ends the music and starts as from the menu |
+| `B` | Up a folder |
+| `P` | Pause, and on again |
+| `Esc` | Ends the music: the menu |
+
+After a minute without a key one of the pictures comes as a screen saver. The next key or stick only takes it away.
+
+RESET and the cart's button do what they do in a [console's game](Console-Games.md#keys-in-every-game). Remember doesn't keep a tune.
 
 ## Playlists
 
@@ -87,7 +101,7 @@ people's dances, from the twist and the Charleston to ballet, a polka and the mo
 
 **Fine scopes:** the voices again, in 160 dots a line where the others have 80, in one colour that slowly goes round.
 
-![Some of the pictures](../../images/manual/music.png)
+![The fifteen pictures, the sixth left to you](../../images/manual/music.png)
 
 Seven sets of colours: Atari, rainbow, fire, ice, C64, glow and grey. They
 change by themselves after 64 beats; `C` changes them at once.

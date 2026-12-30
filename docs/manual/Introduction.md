@@ -44,27 +44,30 @@ the beginning.** Everything below works on an XL/XE too.
 
 In the test builds, the newest is v0.4.2.34 (30 December 2026). The release, v0.4.2, doesn't have these:
 
-- **Atari 7800 games** (`.A78`) in full colour (tried); `G` makes one grey.
-- **Saved games**: a NES, Game Boy or Master System cartridge's battery saves are kept on the cart's
-  drive (tried with a Game Boy game): [Saved games](Console-Games.md#saved-games).
-- **Clearer sound** in console games, music and videos, and truer notes on the NES (tried with NES games).
-- **`X`** in a NES or Master System game: a sharper picture (tried).
-- **`-` and `=`** in a Game Boy game: a darker screen and back (tried).
-- **Music with controls** (not tried yet): an equalizer, high and low pass, back and on in a tune, a loop, nine more pictures,
-  and a screen saver: [Music](Music.md#the-controls).
-- **The folder's list with the music going on**, and **playlists** (not tried yet): [Music](Music.md#the-list).
-- **A screen saver in the menu**, and the highlight comes back to where it was (not tried yet): [The Menu](The-Menu.md#the-screen-saver).
-- **A memory card** for the 2600 and 7800 games that know one, and **Save prefs** in the settings menu, which writes game, card and settings (not tried yet): [The memory card](Console-Games.md#the-memory-card).
-- **A menu in a game**, `M`, with the music player's equalizer and filters, and settings kept with the power off (not tried yet):
-  [The settings menu](Console-Games.md#the-settings-menu).
-- **Trackers in better sound**, the Amiga's tunes brighter (not tried yet).
-- **The Atari's paddles** in the NES's Arkanoid and in seven Master System games (tried), and on the 7800 (simulation only):
-  [Paddles](Console-Games.md).
-- **`P` pauses a video** (not tried yet): [Videos](Printer-Text-and-Videos.md#videos).
-- **Older `.MED` tunes** of the Amiga, those of MED 2.10 to 3 (tried).
+**For the Atari itself**
+
+- **Music with controls:** an equalizer, high and low pass, back and on in a tune, a loop, a screen saver and nine more pictures: [Music](Music.md#the-controls).
+- **The folder's list with the music going on,** and **playlists**: [Music](Music.md#the-list).
+- **A screen saver in the menu,** and the highlight comes back to where it was: [The Menu](The-Menu.md#the-screen-saver).
+- **Clearer sound** in music, videos and console games; trackers mixed finer, the Amiga's tunes brighter; older `.MED` tunes, those of MED 2.10 to 3.
+- **`P` pauses a video:** [Videos](Printer-Text-and-Videos.md#videos).
 - **`/CART.LOG`**, a short log for [reporting a problem](Troubleshooting.md#reporting-a-problem).
-- **Atari 5200 games**: right sound and colours in the 27 games where v0.4.2 slips for a while, and RESET no
+
+**For the consoles' games**
+
+- **Atari 7800 games** (`.A78`) in full colour; `G` makes one grey: [Atari 7800 cartridges](Console-Games.md#atari-7800-cartridges).
+- **The settings menu,** `M`: picture, sound and ports, with the music player's equalizer and filters, kept with the power off:
+  [The settings menu](Console-Games.md#the-settings-menu).
+- **A Game Boy that doesn't glare:** `-` and `=`, five steps: [The Game Boy's brightness](Console-Games.md#the-game-boys-brightness).
+- **`X`**, a sharper NES or Master System picture; truer notes on the NES.
+- **Saved games:** a NES, Game Boy or Master System cartridge's battery saves, on the cart's drive: [Saved games](Console-Games.md#saved-games).
+- **A memory card** for the 2600 and 7800 games that know one: [The memory card](Console-Games.md#the-memory-card).
+- **The Atari's paddles** in the NES's Arkanoid, in seven Master System games and on the 7800: [Paddles](Console-Games.md#paddles).
+- **Atari 5200 games:** right sound and colours in the 27 games where v0.4.2 slips for a while, and RESET no
   longer locks up a 400/800 in ten of them.
+
+Tried, but for these, which run in simulation and have no report from a real Atari yet: playlists, `P` in a video, the memory card, a NES or Master System game's
+save, and paddles on the 7800. Which controllers are proven: [the list](Console-Games.md#controllers-that-are-proven).
 
 ## New in v0.4.2
 
@@ -118,8 +121,8 @@ In the test builds, the newest is v0.4.2.34 (30 December 2026). The release, v0.
 4. [Disks and Tapes](Disks-and-Tapes.md)
 5. [Printer, Text and Videos](Printer-Text-and-Videos.md)
 6. [The Atari 400 and 800](Atari-400-and-800.md)
-7. [Games of Other Consoles](Console-Games.md): their keys, what plays, credits and links
-8. [Music](Music.md): the keys, the pictures, every file type
+7. [Games of Other Consoles](Console-Games.md): the keys, the settings menu, the controllers, what plays, saves, credits and links
+8. [Music](Music.md): the controls, the equalizer, playlists, the pictures, every file type
 9. [USB Drive and Firmware](USB-Drive-and-Firmware.md): copying files, upgrading, flashing, diagnostics
 10. [Hardware](Hardware.md)
 11. [Troubleshooting](Troubleshooting.md): known issues and problem files
