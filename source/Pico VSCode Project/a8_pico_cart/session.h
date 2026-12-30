@@ -44,17 +44,15 @@
  * once, publishing nothing.
  * The inputs: nplayer writes the record (vpad.h's RAW_*: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE, POT0-3) raw to
  * $D5E0-$D5E9 once a field, one register a blank line from LN-11 to LN-2, POTGO in LN-1 (Task E3), and the sticks,
- * PORTA to $D5E0, every scan line (Task E4: an encoder's samples), and core 1 keeps none of them: its write chain
+ * PORTA to $D5E0, every scan line, and core 1 keeps none of them: its write chain
  * has no compare for them, so each goes on as any $D5xx write it has no use for, the cycle's pins into the inter-core
- * FIFO (cart_engines.h). vid_in_irq on this core keeps them: each into vpad_irq.raw, PORTA's change through its port's decoder into vpad_irq.n, SKSTAT held until the
+ * FIFO (cart_engines.h). vid_in_irq on this core keeps them: each into vpad_irq.raw, SKSTAT held until the
  * KBCODE written a line after it, then both (vpad.h, vpad_in: a key shown down always with its own code). ns_frame takes a snapshot of vpad_irq.raw after each field it makes (vid_in: the record as last written,
- * the sticks under a line old), and a key newly down there (SKSTAT bit 2, KBCODE) goes to vpad_set (J, T, D a port's
- * device, 1-8 its speed, with CONTROL port 2's: decision 6, kept for the session; in a pause too) and, Z, turns the view
+ * the sticks under a line old), and a key newly down there (SKSTAT bit 2, KBCODE), in a pause too: S changes the ports over (vpad_swap), Z turns the view
  * (nes_aspect: the next picture drawn is packed by nes_pack2, whole; the lists, the lines and the 6502 the same), X the normal view's blend
  * (nes_narrow: nes_pack3: sharper, where the start's is smoother in scrolling, as the user saw them on a TV); vpad_scan makes
- * both ports' pads of it and the counts (ns_pad: its Joy2B+ seen bits, devices and speeds the session's, cleared by
- * ns_open: sticks, a step a count, as keys J and 8), the NES's through its map (vpad_nes, the identity; button 3
- * none: the owner). A Joy2B+ press reaches the record a field after a stick's (the scan must run its 228 lines with
+ * both ports' pads of it (ns_pad: its Joy2B+ seen bits the session's, cleared by ns_open), the NES's through its map (vpad_nes, the
+ * identity; button 3 none: the owner), and its pots as they are (nes_pot: Arkanoid's paddles, nes_port.cpp). A Joy2B+ press reaches the record a field after a stick's (the scan must run its 228 lines with
  * the line held), its release at once.
  *
  * The Game Boy and the 2600 (cvideo.h: cv is all that passes between a core and here; the 6502's cplayer.asm). The same fields, slots, waits,
@@ -69,7 +67,7 @@
  *  - the records are cv_build_field's: a row's colours, the level's voices (the 2600: two channels, so the hold, the rise and the fade twice).
  *  - music (music.h) and a video (video.h) are a Game Boy to this file, but for their list (mode F, one for good), its bottoms: a picture's two views are its one window, and
  *    cv.own: a pause here would leave one picture standing on the screen, and ESC only wakes its screen saver.
- *  - a key newly down goes to the core as cv.key, not to vpad_set (J, T, D and the speeds are the NES's), once; in a pause too, for the next
+ *  - a key newly down goes to the core as cv.key, once; in a pause too, for the next
  *    picture, whose P press isn't one. The inputs go raw (cv.raw: the 2600's) and as port 1's pad (cv.pad: the Game Boy's). ESC, P the same.
  */
 #ifndef __SESSION_H__
@@ -89,8 +87,8 @@ static uint8_t *ns_bot[4];				// the bottom views, a buffer's second (NES lines 
 static int32_t ns_m;					// the NES's sound: its running mean (nes_level); its levels cv.snd[0], cv.k so far this frame
 static uint8_t ns_in;					// the next field up from silence: the session's first, the first after a pause (its rest is level 30)
 static uint8_t ns_p, ns_kd;				// P or M down at the inputs' last read (nes_pause_key: a press is another value than this); the key down
-										// then (KBCODE, $FF none: a setting's press is a new one, vpad_set)
-static vpad_t ns_pad[2];				// the two ports (vpad_scan's: their Joy2B+ seen bits, devices and speeds, vpad_set's, the session's)
+										// then (KBCODE, $FF none: a setting's press is a new one)
+static vpad_t ns_pad[2];				// the two ports (vpad_scan's: their Joy2B+ seen bits, and vpad_swap's, the session's)
 #define NS_TOP(n)	(&vid_ring[((n) & 1) * 2])	// field n's top slot; its bottom the next
 
 // fields core 1 played again (an underrun, its own top again): its field steps alternate bottom, top (the split, the
@@ -106,9 +104,8 @@ static inline uint32_t ns_reps(void)
 // (their blocks only, from bot, NES_BOT_SIZE each: zeros and the player's part, so a RESET that finds a bottom shown
 // boots; never 8K through an ns_bot pointer, whose view lies over the block before or the heap), the ring's links
 // (each pair top -> bottom -> top), no field, no sample, every input up (vpad_irq: PORTA, TRIG0, TRIG1,
-// CONSOL, SKSTAT and its held copy, KBCODE; the pots 228, "nothing there": a 0 would mark a Joy2B+ seen; no count,
-// both ports' decoders sticks'; vid_in_irq takes it later, game_run's), no Joy2B+ seen, both ports sticks at a step a
-// count (ns_pad 0: keys J, 8), no key down, cv as a core finds it (cv_start: so after the core's open; the first picture is 1, as vid_cur
+// CONSOL, SKSTAT and its held copy, KBCODE; the pots 228, "nothing there": a 0 would mark a Joy2B+ seen;
+// vid_in_irq takes it later, game_run's), no Joy2B+ seen (ns_pad 0), no key down, cv as a core finds it (cv_start: so after the core's open; the first picture is 1, as vid_cur
 // is 0). bin: the player's window part. The display list comes with field 0 (ns_frame: the machine known then)
 static inline void ns_open(uint8_t *bot, const uint8_t *bin, int n)
 {
@@ -266,14 +263,15 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		// the inputs (above): the record as nplayer last wrote it, vid_in_irq's, a byte at a
 		// time (vid_in_irq runs on this core between them: a stick a line newer at most; SKSTAT copied before KBCODE, so a
 		// pair vid_in_irq stores between them gives the pair before's SKSTAT with the new code: a press a frame late at
-		// most, never a key down with another's code); a key newly down there, a setting's (vpad_set), any other nothing; the other
+		// most, never a key down with another's code); a key newly down there, S, Z or X, any other nothing; the other
 		// machines' own (cv.key), but P's and M's: the press that ends a pause leaves a Z in it for the next picture
 		for (int i = 0; i < RAW_REGS; i++)
 			vid_in[i] = vpad_irq.raw[i];
 		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE], p = cv.own ? 0 : nes_pause_key(vid_in);
 		if (kd != ns_kd) {
 			if (m == CV_NES) {
-				vpad_set(kd, ns_pad);
+				if ((kd & 0x3F) == 0x3E)			// S ($3E): the ports changed over
+					vpad_swap(ns_pad);
 				nes_aspect ^= (kd & 0x3F) == 0x17;	// Z ($17, no setting's): the other view, from the next picture's first line: none is drawn in here
 				nes_narrow ^= (kd & 0x3F) == 0x16 && !nes_aspect;	// X ($16): the normal view's other blend (nes_pack3), the same way; no key in the aspect view
 			} else if (kd != 0xFF && !p && !(pause > 1 && osd_key(kd & 0x3F)))
@@ -290,14 +288,15 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		for (int c = 0; c < nc; c++)
 			vid_fade_audio(cv.snd[c], cv.snd[c][lines - 1], lines);	// the next field's sound: down to 0, or 0 (from 0)
 	}
-	if (cv.key == 0x3E)			// S: not the NES's (vpad_set has had it; the menu's comes here), and here, so that the ports change over in the picture
-		vpad_set(0x3E, ns_pad);	// whose core has the key: the 2600's forgets its lines by it
+	if (cv.key == 0x3E)			// S: not the NES's (above; the menu's comes here), and here, so that the ports change over in the picture
+		vpad_swap(ns_pad);		// whose core has the key: the 2600's forgets its lines by it
 	if (ns_pad[0].sw)
 		vpad_ports(vid_in);
-	vpad_scan(vid_in, vpad_irq.n, ns_pad);
-	if (m == CV_NES)
+	vpad_scan(vid_in, ns_pad);
+	if (m == CV_NES) {
 		pad[0] = vpad_core(&ns_pad[0], vpad_nes), pad[1] = vpad_core(&ns_pad[1], vpad_nes);
-	else {		// the next frame's: the inputs, the machine, the third picture (above), its rows black till they are drawn
+		memcpy(nes_pot, vid_in + RAW_POT0, 4);
+	} else {		// the next frame's: the inputs, the machine, the third picture (above), its rows black till they are drawn
 		int i = (vid_cur + 1) % 3;
 		memcpy(cv.raw, vid_in, RAW_REGS);
 		cv.pad = vpad_core(&ns_pad[0], vpad_gb), cv.mach = vid_mstd;

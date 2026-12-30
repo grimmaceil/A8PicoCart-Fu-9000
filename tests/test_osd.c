@@ -144,21 +144,12 @@ int main(void)
 	start(CV_A52);
 	is((const char *[]){"* Go on", " Ports          1 2", " End the game"}, 3);
 
-	// the NES: the most lines, all of them shown; a port's device sets its decoder; the stick goes on moving the menu after that
+	// the NES: the most lines, all of them shown, no device to choose (the user: 2026-12-30)
 	start(CV_NES);
-	is((const char *[]){"* Go on", " Picture     Smooth", " View          Full", " Equalizer      Off", " - 62Hz         0dB", " - 125Hz        0dB", " - 250Hz        0dB", " - 500Hz        0dB", " - 1kHz         0dB", " - 2kHz         0dB", " - 4kHz         0dB", " High pass      Off", " Low pass       Off", " Port 1       Stick", " Speed 1          8",
-		" Port 2       Stick", " Speed 2          8", " Ports          1 2", " Save prefs", " End the game"}, 20);
+	is((const char *[]){"* Go on", " Picture     Smooth", " View          Full", " Equalizer      Off", " - 62Hz         0dB", " - 125Hz        0dB", " - 250Hz        0dB", " - 500Hz        0dB", " - 1kHz         0dB", " - 2kHz         0dB", " - 4kHz         0dB", " High pass      Off", " Low pass       Off", " Ports          1 2", " Save prefs", " End the game"}, 16);
 	press(DOWN, -1), press(FIRE, -1), press(DOWN, -1);
-	for (int i = 0; i < 11; i++) press(DOWN, -1);
-	press(RIGHT, -1);
-	CHECK(set.sharp == 1 && p[0].dev == 1 && !p[1].dev && vpad_irq.dec[0] && !vpad_irq.dec[1] && !strcmp(line(&o, 13), "* Port 1   Trak-ball"), "%s", line(&o, 13));
-	press(DOWN, -1);
-	CHECK(o.sel == 14, "the stick after Trak-ball: %d", o.sel);
-	press(UP, -1);
-	press(0, 0x0F), press(0, 0x06);
-	CHECK(p[0].sp == 1 && !strcmp(line(&o, 14), "* Speed 1          7"), "speed %d", p[0].sp);
-	for (int i = 0; i < 5; i++) press(0, 0x0F);
-	CHECK(!strcmp(line(&o, 19), "* End the game") && !strcmp(line(&o, 0), " Go on"), "%s", line(&o, 19));
+	for (int i = 0; i < 13; i++) press(DOWN, -1);
+	CHECK(set.sharp == 1 && !strcmp(line(&o, 15), "* End the game") && !strcmp(line(&o, 0), " Go on"), "%s", line(&o, 15));
 	press(0, 0x0F);
 	CHECK(!strcmp(line(&o, 0), "* Go on"), "%s", line(&o, 0));
 	printf("test_osd (the lines, stick and keys, the values, the ports, every line shown): %s\n", bad ? "FAIL" : "PASS");

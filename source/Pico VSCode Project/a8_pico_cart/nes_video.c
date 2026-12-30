@@ -124,6 +124,7 @@ static const nes_type_t nes_types[] = {
 	{240, 0xE0, 0x40, 4, 0x0F, 0, 0x0F, 0, 0, NES_LOW | NES_CROM}};
 static const nes_type_t *nes_t;		// the cartridge's row (nes_map)
 uint16_t nes_f;						// its flags, for the 6502 (nes_video.h)
+uint8_t nes_pot[4];					// the pots (nes_video.h)
 uint8_t nes_wr;						// the graphics slots that show RAM (nes_video.h)
 static const uint16_t *nes_list;	// its sector list, the slots' base: nes_start's
 static uintptr_t nes_base, nes_vram;	// nes_vram: PPURAM, its graphics RAM (8K) if it has that, the name tables' 4K past it
@@ -157,12 +158,13 @@ static const nes_type_t *nes_type(const uint8_t hdr[16])
 }
 
 // (Two games' headers name the plain board, theirs is the row after it: known by the CRC-32 of the file past its header, a bit at a
-// time, under 0.1 s for 256K, once: Death Race, Quattro Sports for the Aladdin; its submapper in a NES 2.0 header says it too)
+// time, under 0.1 s for 256K, once: Death Race, Quattro Sports for the Aladdin; Arkanoid's three by it too (mappers 3, 152); its submapper in a NES 2.0 header says it too)
 void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintptr_t vram)
 {
+	uint32_t c = 0;
 	nes_t = nes_type(hdr);
-	if (nes_t->no == 11 || nes_t->no == 232) {
-		uint32_t c = ~0u;
+	if (nes_t->no == 11 || nes_t->no == 232 || nes_t->no == 3 || nes_t->no == 152) {
+		c = ~0u;
 		for (unsigned i = 16; i < 16 + 16384u * hdr[4] + 8192u * hdr[5]; i++) {
 			c ^= *(const uint8_t *)(base + list[i >> 9] * 512u + (i & 511));
 			for (int k = 0; k < 8; k++)
@@ -170,7 +172,8 @@ void nes_map(const uint8_t hdr[16], const uint16_t *list, uintptr_t base, uintpt
 		}
 		nes_t += c == ~0x5CAA3E61u || c == ~0x62EF6C79u || (nes_t->no == 232 && (hdr[7] & 0x0C) == 8 && hdr[8] >> 4 == 1);
 	}
-	nes_f = nes_t->f | (hdr[6] & 8) << 3, nes_list = list, nes_base = base, nes_vram = vram, nes_wr = hdr[5] ? 0 : 0xFF;
+	nes_f = nes_t->f | (hdr[6] & 8) << 3 | (c == ~0x32FB0583u ? NES_KNOB : c == ~0xD89E5A67u ? NES_KNOB_FC : c == ~0x0F141525u ? NES_KNOB_FC | NES_KNOB_2 : 0);
+	nes_list = list, nes_base = base, nes_vram = vram, nes_wr = hdr[5] ? 0 : 0xFF;
 	nes_pm = 2 * hdr[4] - 1, nes_cm = hdr[5] ? 2 * hdr[5] - 1 : 1;
 	memset(nes_pb, 0xFF, 4), memset(nes_cb, 0xFF, 8);	// (no bank shown: the power-on write fills every slot)
 	nes_sr = 0x10, memset(nes_r, 0, sizeof nes_r);	// (MMC1: empty, its registers 0: nes_on's reset; MMC3's 0)

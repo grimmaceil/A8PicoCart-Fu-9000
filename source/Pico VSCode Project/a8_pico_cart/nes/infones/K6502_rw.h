@@ -211,7 +211,9 @@ static inline BYTE K6502_Read(WORD wAddr)
     else if (wAddr == 0x4016)
     {
       // Set Joypad1 data
-      byRet = (BYTE)((PAD1_Latch >> PAD1_Bit) & 1) | 0x40;
+      // (bits 8-15, Arkanoid's knob's button for the Famicom, as bit 1: nes_port.cpp)
+      DWORD v = PAD1_Latch >> PAD1_Bit;
+      byRet = (BYTE)((v & 1) | (v >> 7 & 2) | 0x40);
       PAD1_Bit = (PAD1_Bit == 23) ? 0 : (PAD1_Bit + 1);
       zapperNote4016(); // diagnostics only; compiles away in release builds
       return byRet;
@@ -219,7 +221,9 @@ static inline BYTE K6502_Read(WORD wAddr)
     else if (wAddr == 0x4017)
     {
       // Set Joypad2 data
-      byRet = (BYTE)((PAD2_Latch >> PAD2_Bit) & 1) | 0x40;
+      // (Arkanoid's knob: its place, bits 8-15, as bit 4, its button, 16-23, as bit 3, the Famicom's first knob, 24-31, as bit 1)
+      DWORD v = PAD2_Latch >> PAD2_Bit;
+      byRet = (BYTE)((v & 1) | (v >> 4 & 0x10) | (v >> 13 & 8) | (v >> 23 & 2) | 0x40);
       PAD2_Bit = (PAD2_Bit == 23) ? 0 : (PAD2_Bit + 1);
       // A Zapper on controller port 2 overlays bit 3 (light sensed at the
       // current scanline) and bit 4 (trigger half-pulled) with the live GPIO

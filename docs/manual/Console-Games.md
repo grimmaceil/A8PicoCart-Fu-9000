@@ -44,7 +44,7 @@ below change, and what the console has of these: **Memory card** ([2600 and 7800
 your TV is set once. **Equalizer:** its seven bands are below it, each from -12 to +12 dB; they count while it is on. **High pass** takes away low tones, **low pass** high
 ones. The game is silent in the menu: you hear a change when it goes on.
 
-A joystick in either port moves it, whatever the port is set to.
+A joystick in either port moves it.
 
 ## Keys of one console
 
@@ -60,9 +60,6 @@ A joystick in either port moves it, whatever the port is set to.
 | Game Boy | `-` `=` | A darker screen, and back: the white comes down in four steps and the greys with it, black stays. A game starts one step under the brightest. (The Atari has no whites between these: its brightness goes in steps of two, 14, 12, 10, 8, 6) |
 | Atari 2600 | `L` `R` | The left and the right difficulty switch; both start at B |
 | Atari 2600 | `C` | Colour, or black and white |
-| NES, Master System | `J` `T` `D` | What is in port 1: a joystick (the start), an Atari trak-ball, a driving controller |
-| NES, Master System | `1`-`8` | The trak-ball's or controller's speed: 8, the start, moves on every count; each lower digit needs twice the counts |
-| NES, Master System | CONTROL with `J` `T` `D` `1`-`8` | The same for port 2 |
 
 In a pause or the menu, `Z`, `X`, `L`, `R` and `C` show once the game goes on (in the menu `-` and `=` move). A 5200 game has a pause of its own too, by SELECT; `P` stops every game. On the Game Boy and the
 2600 only the last key pressed in a pause counts, `S` included.
@@ -78,17 +75,17 @@ In a pause or the menu, `Z`, `X`, `L`, `R` and `C` show once the game goes on (i
 | START | START | RESET | Start | Start | RESET | PAUSE |
 | SELECT | PAUSE | SELECT | Select | Select | SELECT | RESET |
 | OPTION | RESET | PAUSE | | | | |
-| Paddles | in the games below | | | | paddles, nothing to switch on | |
+| Paddles | in the games below | | Arkanoid | | paddles, nothing to switch on | |
 | Players | 2 | 2 | 2 | 1 (port 1) | 2 | 2 |
 
 - **Joy2B+**, a joystick with more buttons on the paddle lines: not tried on a real one yet.
 - **On the 5200** Gorf, Kaboom!, Castle Crisis, Star Wars Arcade, Super Breakout and Missile Command take the
   stick as a place, not a direction: paddles work there as they are, and a joystick moves the place along.
 - **Wizard of Wor** has its one player on the 5200's second controller: the cart gives that one the Atari's port 1.
+- **Arkanoid on the NES** takes the Atari's paddles for its own knob, in either port, nothing to switch on: one pair serves two players, the first paddle player 1, the
+  second player 2, each with its button. START starts, SELECT picks one or two players. A joystick plays it too. The two Japanese ones, Arkanoid and Arkanoid II, know the paddles as
+  well (in II both play at once). Tried in simulation only, the Japanese ones with made-up programs. No other NES game the cart plays takes a paddle.
 - **Trak-ball on the 2600, 5200 and 7800:** nothing to switch on; a CX22 plays like a joystick (tried). Paddles work in 2600 games and in the 5200 games above (tried).
-- **Trak-ball** (CX22 or CX80, switched to trak-ball) and **driving controller** (CX20) on the NES
-  and Master System: they move the d-pad. Not tried on real ones there yet. A Commodore 1351 mouse in its joystick mode is a
-  stick, no key.
 
 ## What plays
 
@@ -261,9 +258,8 @@ The core, the 6502 player and the session are this fork's own code, by grimmacei
 - The NES session, the 6502 player, the views over flash and the virtual
   pad by grimmaceil, developed with Claude (Anthropic). The mappers from
   the NESdev wiki's pages (https://www.nesdev.org/wiki/Mapper; several of
-  them are Disch's notes); the trak-ball from Atari's CX22 service manual
-  and CX80 manual, the driving controller from the Altirra Hardware
-  Reference Manual (behaviour only).
+  them are Disch's notes), Arkanoid's knob too (https://www.nesdev.org/wiki/Arkanoid_controller);
+  which files are the Japanese games: the table of FCEUX (https://github.com/TASEmulators/fceux).
 
 ### Game Boy
 

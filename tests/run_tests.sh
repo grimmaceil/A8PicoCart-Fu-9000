@@ -334,18 +334,19 @@ done
 # (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); a store to each other board's latch (nes/test_boards.cpp);
 # the latches of MMC2 and MMC4 in the picture, the cycle counters to their line, 71's sprite 0 (nes/test_fetch.cpp); the sound's
 # duties, triangle, note lengths and the halted triangle's step against NESdev's (nes/test_apu.cpp), a scan line's sample each voice's mean over it and the
-# notes' pitch (nes/test_mean.cpp: the chip's voices stepped every CPU cycle); then a game of the user's,
+# notes' pitch (nes/test_mean.cpp: the chip's voices stepped every CPU cycle); Arkanoid's knob from the Atari's paddles (nes/test_knob.cpp:
+# a made-up file with the game's CRC, then the user's game, NES_ARKANOID: SKIP without it); then a game of the user's,
 # its sectors scattered: every picture's lines in order, a sound sample a scan line (NES_ROM names the game;
 # SKIP without it); then the banked games of Tasks D3-D5, each by its size and CRC-32 (SKIP without it), 1,500
 # frames (Start at 310, 610, 910, 1210: into play, a pause, play): NES_CONTRA, Contra (U) (mapper 2, graphics RAM),
 # NES_SMBDH, Super Mario Bros - Duck Hunt (U) (mapper 66), NES_TETRIS, Tetris (U) [!] (mapper 1, MMC1), NES_SMB3, Super
 # Mario Bros 3 (U) (PRG 1) (mapper 4, MMC3)
 for u in nes_video cvideo video; do gcc -std=c11 -O2 -ffunction-sections -c "$FW/$u.c" -o "$OUT/${u}_rmw.o"; done
-for t in test_rmw test_irq test_boards test_fetch test_apu test_mean; do
+for t in test_rmw test_irq test_boards test_fetch test_apu test_mean test_knob; do
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
 		"$FW/nes/infones/InfoNES.cpp" "$FW/nes/infones/K6502.cpp" "$FW/nes/infones/InfoNES_pAPU.cpp" \
 		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT"/{nes_video,cvideo,video}_rmw.o -Wl,--gc-sections -o "$OUT/$t"
-	"$OUT/$t"
+	"$OUT/$t" "${NES_ARKANOID:-}"
 done
 par "$HERE/nes/run_nes_host.sh" "$OUT/nes"
 par env NES_ROM="${NES_CONTRA:-}" NES_ID=131088:C50A8304 "$HERE/nes/run_nes_host.sh" "$OUT/contra" 1500
@@ -509,25 +510,18 @@ echo "vsim: PASS ($runs runs: version 1 and version 2 clips of both standards on
 # SHIFT, a key (KBCODE) and a Joy2B+'s buttons 2 and 3 in each port (POKEY's pot scan modelled; button 3: x bit 1)
 # held, none of them a stop (ESC after it); core 1 missing the split's $D5F4 or counting it twice (missplit,
 # dupsplit), or missing the field end's (missend: the bottom's last record tagged too): the field end's tag check
-# steps it to a top, a resync; the encoders (Task E4: vid_in_irq's decoders on the
-# stick a line, vpad.c; vsim's own model of each device): a CX22 trak-ball rolled both ways and reversed at frame 300
-# (NTSC and PAL), at 7,000 counts a second (a rising edge every 2.2 lines: the decoder's top rate), on port 2 (CONTROL
-# T), at speed 3 (a step of 32 counts: none at 600 a second), and with no key (a stick: its lines the d-pad); a CX20
-# at 64 and -3,000 changes a second (NTSC and PAL); in every case a press in the pads of the frame
+# steps it to a top, a resync; the pots to the emulator as they are (nes_pot: Arkanoid's paddles); in every case a press in the pads of the frame
 # whose field is 2 or 3 after the one it was written in (ns_frame's two-field wait, v0.0.12), the sticks' too; the zoomed
 # view (Z: key=key held, set=z): on, off and on in play, on in a pause: every picture whole in the view its keys left; the narrow
 # view (X): on and off in play, with no say while zoomed, on in a pause, no stop and no pause; S
-# (set=s): the two joystick ports changed over, the sticks, triggers, Joy2B+s and an encoder to the other pad, SHIFT and SPACE not; back; in a pause
+# (set=s): the two joystick ports changed over, the sticks, triggers and Joy2B+s to the other pad, SHIFT and SPACE not; back; in a pause
 for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600 reset=300.230 key=esc" "600 float=100.50.37" \
 		"600 slow=20000 key=esc" "600 slow=16000 key=esc" "600 quit=100" "600 key=esc pause=400" "600 key=p" \
 		"600 key=esc fault=dropclock@100:150" "600 key=esc fault=dupclock@100:230" "600 key=esc fault=slip@100" \
 		"600 key=esc fault=missplit@100" "600 key=esc fault=dupsplit@100" "600 key=esc fault=missend@100" \
 		"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" \
-		"200 key="{up,right2,fire,fire2,shift,space,start,joy2,joy2b}" set=s" "200 key=fire set=s1s" "600 key=esc pause=400 set=s@505" "600 enc=t:600:-400@300 set=ts" \
-		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
-		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \
-		"600 machine=pal enc=t:600:-400@300 set=t" "600 key=esc set=z1z8z@100" "600 machine=pal key=esc pause=300 set=z@405" \
-		"600 key=esc set=x18x@100" "600 key=esc set=zxzx@100" "600 machine=pal key=esc pause=300 set=x@400" "600 key=esc pause=400.m" "600 key=esc menu="40{0,1}{,.p,.fire,.esc,.end}; do
+		"200 key="{up,right2,fire,fire2,shift,space,start,joy2,joy2b}" set=s" "200 key=fire set=s-s" "600 key=esc pause=400 set=s@505" "600 key=esc set=z-z=z@100" "600 machine=pal key=esc pause=300 set=z@405" \
+		"600 key=esc set=x-=x@100" "600 key=esc set=zxzx@100" "600 machine=pal key=esc pause=300 set=x@400" "600 key=esc pause=400.m" "600 key=esc menu="40{0,1}{,.p,.fire,.esc,.end}; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done
@@ -538,13 +532,13 @@ python3 "$HERE/sms/mksms.py" "$OUT/cv" > /dev/null
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in split tall drop keys pak4; do vsim "$OUT/cv/$g.sms" 600 key=esc source=sms machine=$machine gtia=$gtia; done; done
-	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z1z8z@100,"pause=330 set=z@435",set=x18x@100,set=zxzx@100,"pause=330 set=x@430",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
-			"600 "{float=100.50.37,quit=100,key=p} "600 enc=t:600:-400@300 set=t" "600 enc=d:64 set=d" \
+	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z-z=z@100,"pause=330 set=z@435",set=x-=x@100,set=zxzx@100,"pause=330 set=x@430",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
+			"600 "{float=100.50.37,quit=100,key=p} \
 			"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" "200 key="{up2,fire,shift,space}" set=s"; do
 		vsim "$OUT/cv/split.sms" $args source=sms machine=$machine
 	done
 	for args in "tall 105" drop\ {90..93}; do		# (Z with 224 lines; about drop's step to 192 in frame 93, whose next two pictures black the rows)
-		vsim "$OUT/cv/${args% *}.sms" 600 key=esc set=z8z@${args#* } source=sms machine=$machine
+		vsim "$OUT/cv/${args% *}.sms" 600 key=esc set=z-z@${args#* } source=sms machine=$machine
 	done
 done
 vsimgo

@@ -7,7 +7,7 @@
 extern const uint8_t font8[96][8];		// (music.c's)
 
 enum { NES = 1 << CV_NES, GB = 1 << CV_GB, VCS = 1 << CV_VCS, A52 = 1 << CV_A52, A78 = 1 << CV_A78, ALL = NES | GB | VCS | A52 | A78 };
-enum { VAL, GO, END, SAVE, PORTS, DEV, SPEED, BAND };	// a line's kind: VAL n values of bits sh on in *v; BAND: the equalizer's *v, -6 to 6; DEV, SPEED: the port sh's (vpad_set's keys)
+enum { VAL, GO, END, SAVE, PORTS, BAND };	// a line's kind: VAL n values of bits sh on in *v; BAND: the equalizer's *v, -6 to 6
 static const char db[] = "-12dB\0-10dB\0" "-8dB\0" "-6dB\0" "-4dB\0" "-2dB\0" "0dB\0" "+2dB\0" "+4dB\0" "+6dB\0" "+8dB\0" "+10dB\0" "+12dB";
 #define EQ(i, name)	{NES | GB, BAND, 13, 0, (uint8_t *)&set.mus.eq[i], name, db}
 static const struct { uint8_t m, kind, n, sh, *v; const char *name, *word; } item[] = {		// (word: the values', each after the one before's 0)
@@ -25,10 +25,6 @@ static const struct { uint8_t m, kind, n, sh, *v; const char *name, *word; } ite
 	EQ(0, "- 62Hz"), EQ(1, "- 125Hz"), EQ(2, "- 250Hz"), EQ(3, "- 500Hz"), EQ(4, "- 1kHz"), EQ(5, "- 2kHz"), EQ(6, "- 4kHz"),		// (the player's names)
 	{NES | GB, VAL, 9, 0, &set.mus.high, "High pass", tone_high},
 	{NES | GB, VAL, 8, 0, &set.mus.low, "Low pass", tone_low},
-	{NES, DEV, 3, 0, 0, "Port 1", "Stick\0Trak-ball\0Driving"},
-	{NES, SPEED, 8, 0, 0, "Speed 1", "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8"},
-	{NES, DEV, 3, 1, 0, "Port 2", "Stick\0Trak-ball\0Driving"},
-	{NES, SPEED, 8, 1, 0, "Speed 2", "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8"},
 	{ALL, PORTS, 2, 0, 0, "Ports", "1 2\0" "2 1"},
 	{ALL ^ A52, SAVE, 1, 0, 0, "Save prefs", ""},		// (the game's, the memory card, the settings: what a session's end writes)
 	{ALL, END, 1, 0, 0, "End the game", ""},
@@ -51,25 +47,19 @@ static int lines(int m)
 }
 static int value(int i, const vpad_t p[2])
 {
-	const vpad_t *q = &p[item[i].sh ^ p->sw];
 	switch (item[i].kind) {
 	case VAL: return *item[i].v >> item[i].sh & (item[i].n == 2 ? 1 : 255);
 	case BAND: return (int8_t)*item[i].v + 6;
 	case PORTS: return p->sw ^ (cv.key == 0x3E);		// (S: as the game goes on, session.h: the 2600's core must see the key)
-	case DEV: return q->dev;
-	case SPEED: return 7 - q->sp;
 	}
 	return 0;
 }
 static void change(int i, int to, vpad_t p[2])
 {
-	static const uint8_t key[11] = {0x01, 0x2D, 0x3A, 0x1F, 0x1E, 0x1A, 0x18, 0x1D, 0x1B, 0x33, 0x35};		// J T D, 1 to 8
 	switch (item[i].kind) {
 	case VAL: *item[i].v ^= (value(i, p) ^ to) << item[i].sh; break;
 	case BAND: *item[i].v = to - 6; break;
 	case PORTS: cv.key = cv.key == 0x3E ? 0xFF : 0x3E; break;
-	case DEV: vpad_set(key[to] | item[i].sh << 7, p); break;
-	case SPEED: vpad_set(key[3 + to] | item[i].sh << 7, p); break;
 	}
 }
 

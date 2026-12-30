@@ -78,12 +78,12 @@ const char *a52_open(const uint16_t *l, uintptr_t b, uint32_t size)
 static int inputs(void)
 {
 	static const u8 keys[12][2] = { {0x1F,0x3F}, {0x1E,0x3D}, {0x1A,0x3B}, {0x18,0x37}, {0x1D,0x35}, {0x1B,0x33}, {0x33,0x2F}, {0x35,0x2D}, {0x30,0x2B}, {0x32,0x25}, {0x07,0x27}, {0x06,0x23} };	/* 1-9, 0, *, + for # */
-	static const u8 way[4] = { 114, 6, 220, 114 }; static const int16_t none[4];
+	static const u8 way[4] = { 114, 6, 220, 114 };
 	u8 r[RAW_REGS]; int k = -1;
 	for (int i = 0; i < RAW_REGS; i++) r[i] = a52_raw[i];
 	if (key() == 0x1C) return 1;
 	if (pad[0].sw) vpad_ports(r);
-	vpad_scan(r, none, pad);
+	vpad_scan(r, pad);
 	for (int i = 0; i < 2; i++) { int b = pad[i].b, j = i ^ flip; S.trig[j] = !(b & 1); S.pot[2 * j] = way[b >> 6]; S.pot[2 * j + 1] = way[b >> 4 & 3]; }
 	int b = pad[0].b, sel = ~S.conmask & 3, top = sel < 2 && pad[sel ^ flip].b & 2;
 	if (posn) {

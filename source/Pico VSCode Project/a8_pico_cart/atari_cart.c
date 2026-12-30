@@ -1419,9 +1419,7 @@ static bool __attribute__((noinline)) bank3_cmd_switch(bool tested)
 /*
  A game's inputs (nplayer's, cplayer's writes to $D5E0-$D5E9: vpad.h's RAW_*), core 0's half: core 1
  (emulate_video) puts a write it has no use for into the inter-core FIFO as the cycle's pins, one store to SIO, and
- this, at SIO_IRQ_PROC0 while game_run runs, keeps it in vpad_irq (vpad_in, inline: PORTA's change through the
- encoders' decoders, SKSTAT held for the KBCODE written after it). An interrupt a write: the decoders need the
- sticks of every scan line. The hand-back's writes ($D5EB on) fall outside RAW_REGS. A video has no inputs and no
+ this, at SIO_IRQ_PROC0 while game_run runs, keeps it in vpad_irq (vpad_in, inline: SKSTAT held for the KBCODE written after it), an interrupt a write. The hand-back's writes ($D5EB on) fall outside RAW_REGS. A video has no inputs and no
  handler: its hand-back's writes fill the FIFO's 8 and are dropped there (no stall), and the next launch drains it
 */
 void __not_in_flash_func(vid_in_irq)(void)

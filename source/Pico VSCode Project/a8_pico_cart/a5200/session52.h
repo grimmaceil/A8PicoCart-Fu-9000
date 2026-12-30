@@ -18,7 +18,7 @@ static int key(void)
 {
 	int q = a52_raw[RAW_SKSTAT] & 4 ? 0xFF : a52_raw[RAW_KBCODE] & 0x3F, k = q != kd ? q : 0xFF;
 	kd = q;
-	if (k == 0x3E) vpad_set(k, pad), PORTS;
+	if (k == 0x3E) vpad_swap(pad), PORTS;
 	if (k == 0x0A || k == 0x25) { int p = 1 + (k & 1); S.mute = S.mute < p ? p : 0; }
 	return k;
 }
@@ -42,7 +42,7 @@ static inline __attribute__((always_inline)) void session(void field(fld_t *), i
 			f->next = f; fields_menu(f, o.y, o.n); __dmb(); fl[~n & 1].next = f;
 			while (S.mute && !end && !vid_quit_req) {
 				shown(); end = key() == 0x1C; int k = osd_field(&o, m, pad, (const u8 *)a52_raw); if (k) S.mute = 0, end |= k == 2; }
-			if (cv.key == 0x3E) vpad_set(0x3E, pad), PORTS;		/* (the menu's Ports: a press of S) */
+			if (cv.key == 0x3E) vpad_swap(pad), PORTS;		/* (the menu's Ports: a press of S) */
 			S.all = 1; GOON; continue; }						/* every register of the game's again */
 		if (vid_quit_req) return;
 		if (a52_raw[10]) {				/* A5_GO: the player is at go, so the RAM under the window is filled (a5player.asm, fill). Nothing writes that RAM while the cartridge is on,

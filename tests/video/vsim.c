@@ -12,11 +12,11 @@
 //        [float=FRAME.LINE.CYCLE [floatn=FIELDS] [ret=menu|sled|video] [fdma] [floatcyc=CYCLES]]
 //   vsim GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME[.m]|menu=FRAME[.p|.fire|.esc|.end]] [slow=US] [quit=FRAME] [key=...] [held] [machine=...]
 //        [gtia=...] [at=CYCLE] [float=...] [fault=dropclock|dupclock|slip|missplit|dupsplit|missend[@FRAME[:LINE]]]
-//        [enc=t:X:Y[@F]|d:R[@F]] [enc2=...] [set=KEYS]
+//        [set=KEYS[@FRAME]]
 //        (key= also up|down|left|right|up2|down2|left2|right2: the sticks; esc, p; joy2, joy3, joy2b, joy3b: a
 //        Joy2B+'s buttons 2 and 3, port 1's, port 2's)
 //   vsim GAME.SMS [FRAMES] source=sms [as source=nes]
-//   vsim GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [as source=nes, but enc=] [set=KEYS[@FRAME]]
+//   vsim GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [as source=nes]
 //
 // source=nes: the NES cartridge's session (FW/session.h, the cart's one copy of it) on the same
 // transport, the NES player (nplayer.h: no margin-mask players, GTIA 10's eight registers set once, no key stop,
@@ -69,22 +69,12 @@
 // line whose button is up latches at once (1), any other 228 at the scan's end (its button held, nothing there);
 // before the first POTGO the OS's last scan (final); key=joy* puts the Joy2B+ in that port from the start (held:
 // its button down till frame 60, its line first seen charging then), so its press reaches the record a field after
-// a stick's (the age below counts from the write). The encoders (Task E4): enc= puts one in port 1, enc2= in port
-// 2, its lines into PORTA's nibble at each instruction from the beam's time t (the run's cycles at the CPU's clock,
-// mirrored at frame F: reversed there), from frame 0: t:X:Y a CX22 trak-ball in its trak-ball mode, X and Y counts
-// a second (+ right, down): an axis at u = X t, its motion line (the second) frac(u) >= .5, its direction line (the
-// first) latched at each rising edge of it to the velocity's sign (the 4013: FSM table 1-1), a count there; d:R a
-// CX20 driving controller, R changes a second (+ clockwise): its Gray code at floor(R t), clockwise 00 10 11 01,
-// its y lines 11. set=KEYS presses the setting keys, each down 10 frames from frame 30, the next at 40, ... (j t d
-// a port's device, 1-8 its speed; ^ before one: with CONTROL, port 2's; KBCODE and SKSTAT bit 2): each port's device
-// and speed in ns_pad the last pressed key's within 3 frames of it, and kept (none: stick and a step a count, as
-// keys j and 8); z the view, the zoomed one (nes_line2, nes_pack2) and back: every picture whole in the view the presses 5 frames
+// a stick's (the age below counts from the write).
+// set=KEYS presses the session's keys, each down 10 frames from frame 30, the next at 40, ... (KBCODE
+// and SKSTAT bit 2; a - or = between two of the same: nothing in play): z the view, the zoomed one (nes_line2, nes_pack2) and back: every picture whole in the view the presses 5 frames
 // before it or by now leave, a pause's too (key=key the same); x the normal view's blend, the narrow one (nes_narrow: nes_pack3) and back,
 // the same way, no key while zoomed; both set before the open, as a second session finds them: a game starts in the normal view, its
-// blend nes_pack's. Once a port's device is its encoder's: every frame at speed 0 the sum of its dx (dy) since then the
-// model's counts within 1 (no drift, no wrong sign, a reversal too), at speed sp its dx the frame's counts (one
-// more or less: an edge at either end) over 2^sp toward 0, its d-pad their signs (a frame of 2 counts or more: Right, Down for +; Left, Up for -); a CX20's
-// dy 0. Before it the port is a stick: its lines the d-pad (the model scan). The stop: ESC alone (key=esc at FRAMES; any other key= at FRAMES,
+// blend nes_pack's. The stop: ESC alone (key=esc at FRAMES; any other key= at FRAMES,
 // then ESC 10 frames on: that key mustn't stop it), the frame's field, the fade (from where the field before
 // ended), QUIT; never a VID_REG_STOP write. The pause: a P press (pause=FRAME: P down there for 100 frames, then
 // up 20 and down again, the press that resumes; key=p: P at FRAMES, ESC then ends it paused) keeps the session in
@@ -486,35 +476,15 @@ static uint8_t in_val[RAW_REGS], in_sk = 0xFF;	// the record as the 6502 last re
 static long in_seq = -1, age_lo = 99, age_hi;	// the field core 1 played as the 6502 last wrote them (-1: not yet); fields
 									// from it to the one the frame that takes them makes, fewest and most
 static long st_seq = -1, st_lo = 99, st_hi;	// ... the sticks' the same (st_seq: the field core 1 played at the last)
-// enc=, enc2= (Task E4): a port's encoder, its lines into PORTA's nibble at each instruction (atari_step): kind 't' a
-// CX22 trak-ball in its trak-ball mode (v: X, Y counts a second, + right, down), 'd' a CX20 (v[0]: changes a second, +
-// clockwise); rev the frame it reverses at (-1 never: the time mirrored from trev, the time then); the model: the
-// trak-ball's direction lines as its 4013 latched them, its motion lines, the CX20's position g; cnt its counts (x, y),
-// signed, every rising edge (a CX20's change) since the start. The checks (nes_frame): on, the port's device the
-// encoder's at the last frame, at speed sp; base, last the counts then, sum the dx (dy) since; nf frames checked,
-// worst the largest |sum - counts| at sp 0
-static struct enc_s { char kind; double v[2]; long rev; double trev; int dir[2], mot[2]; long g, cnt[2];
-	bool on; int sp; long base[2], last[2], sum[2], nf, worst; const char *arg; } enc[2] = {{.rev = -1, .trev = -1}, {.rev = -1, .trev = -1}};
-// set=: the setting keys, each down 10 frames from frame 30 (KBCODE, CONTROL bit 7: port 2's), and what each sets as
-// the HRM's key table has them (j, t, d a port's device 0-2, 1-8 its speed 7-0; -1 the other); source=gb, a26: the core's
-// keys, -1 both
-static struct { uint8_t code; int8_t dev, sp; } set_k[16];
+// set=: the session's keys, each down 10 frames from frame 30 (KBCODE)
+static uint8_t set_k[16];
 static int set_n;
 static long set_at = 30;			// (set=KEYS@FRAME)
-static void set_state(long f, int q, int *dev, int *sp)		// port q's device and speed after the keys down by frame f
-{
-	*dev = *sp = 0;
-	for (int i = 0; i < set_n && set_at + 10 * i <= f; i++)
-		if (set_k[i].code >> 7 == q) {
-			if (set_k[i].dev >= 0) *dev = set_k[i].dev;
-			if (set_k[i].sp >= 0) *sp = set_k[i].sp;
-		}
-}
 static int swaps(long f)			// the S presses by frame f, odd: the ports changed over
 {
 	int z = 0;
 	for (int i = 0; i < set_n && set_at + 10 * i <= f; i++)
-		z += set_k[i].code == 0x3E;
+		z += set_k[i] == 0x3E;
 	return z & 1;
 }
 static uint8_t kpad[2];				// key='s NES buttons, pad 1's and pad 2's (none: key, esc, p)
@@ -612,7 +582,7 @@ static int view(long f)				// the view the Z and X presses by frame f leave, as 
 {
 	int z = kz * ((held && f >= 0) + (f >= key_at)), x = 0;
 	for (int i = 0; i < set_n && set_at + 10 * i <= f; i++)
-		z += set_k[i].code == 0x17, x ^= set_k[i].code == 0x16 && !(z & 1);		// (X: no key while zoomed)
+		z += set_k[i] == 0x17, x ^= set_k[i] == 0x16 && !(z & 1);		// (X: no key while zoomed)
 	return z & 1 ? 2 : x ? 4 : 1;
 }
 void nes_sound(int raw)
@@ -672,19 +642,17 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 		uint8_t rec[RAW_REGS];
 		memcpy(rec, in_val, RAW_REGS);
 		if (mp[0].sw != ns_pad[0].sw)	// (S: within 3 frames of the press, the ports' lines and seen bits with it)
-			vpad_set(0x3E, mp);
+			vpad_swap(mp);
 		if (mp[0].sw != swaps(frames) && mp[0].sw != swaps(frames - 3))
 			err("%s frame %ld: the ports changed over %d", who, nframes, mp[0].sw);
 		if (mp[0].sw)
 			vpad_ports(rec);
-		for (int q = 0; q < 2; q++)		// (the session's devices and speeds: checked on their own below)
-			mp[q].dev = ns_pad[q].dev, mp[q].sp = ns_pad[q].sp;
-		vpad_scan(rec, vpad_irq.n, mp);
+		vpad_scan(rec, mp);
 		uint8_t w[2] = {vpad_core(&mp[0], vpad_nes), vpad_core(&mp[1], vpad_nes)};
 		if (cvm)		// (the Game Boy's from it, port 1's: A B Select Start, Right Left Up Down; the 2600's inputs are the record itself)
 			w[0] = (w[0] & 15) | (w[0] & 0x80) >> 3 | (w[0] & 0x40) >> 1 | (w[0] & 0x30) << 2, w[1] = 0, pad[0] = cv.pad;
 		const uint8_t *in = cvm ? cv.raw : vid_in;
-		if (memcmp(in, rec, RAW_REGS) || memcmp(ns_pad, mp, sizeof mp) || pad[0] != w[0]
+		if (memcmp(in, rec, RAW_REGS) || (!cvm && memcmp(nes_pot, rec + RAW_POT0, 4)) || memcmp(ns_pad, mp, sizeof mp) || pad[0] != w[0]
 				|| pad[1] != w[1] || (!joy && (mp[0].x | mp[1].x))) {
 			char t[2][3 * RAW_REGS + 1];
 			for (int i = 0; i < RAW_REGS; i++)
@@ -700,46 +668,6 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	if (!r && st_seq >= 0) {	// (the sticks')
 		long a = (long)ns_n - st_seq;
 		st_lo = a < st_lo ? a : st_lo, st_hi = a > st_hi ? a : st_hi;
-	}
-	for (int q = 0; q < 2 && !r; q++) {
-		// set=: each port's device and speed the last key's within 3 frames of it, and kept (none: a stick, a step a count)
-		int d0, s0, d1, s1;
-		vpad_t *v = &ns_pad[q ^ ns_pad[0].sw];
-		set_state(frames - 3, q, &d0, &s0), set_state(frames, q, &d1, &s1);
-		if (!((v->dev == d0 && v->sp == s0) || (v->dev == d1 && v->sp == s1)))
-			err("%s frame %ld: port %d's device %d, speed %d (the keys': %d, %d or by now %d, %d)", who, nframes, q + 1, v->dev, v->sp, d0, s0, d1, s1);
-		// an encoder once its port's device is its own: at speed 0 the sum of dx (dy) the model's counts since within 1
-		// (the decoder's last sample under a line old: an edge or none at either end; every edge seen, each level over
-		// a line), at sp its dx within a count at either end of the frame's over 2^sp toward 0, its d-pad their signs
-		// (2 or more: the + way alone, Right or Down; the - way, Left or Up); a CX20's dy 0
-		struct enc_s *e = &enc[q];
-		bool on = e->kind && v->dev == (e->kind == 't' ? 1 : 2);
-		if (!on || !e->on || v->sp != e->sp) {		// (from here: the counts' baseline, the decoder set in this frame)
-			e->on = on, e->sp = v->sp;
-			for (int j = 0; j < 2; j++)
-				e->base[j] = e->last[j] = e->cnt[j], e->sum[j] = 0;
-			continue;
-		}
-		e->nf++;
-		for (int j = 0; j < 2; j++) {
-			long d = e->cnt[j] - e->last[j], dx = j ? v->dy : v->dx, w = 0;
-			e->last[j] = e->cnt[j];
-			if (e->kind == 'd' && j) {
-				if (dx)
-					err("%s frame %ld: port %d's CX20 dy %ld", who, nframes, q + 1, dx);
-				continue;
-			}
-			if (!v->sp) {
-				e->sum[j] += dx, w = labs(e->sum[j] - (e->cnt[j] - e->base[j]));
-				e->worst = w > e->worst ? w : e->worst;
-			} else
-				for (long k = -1, ok = 0; k <= 1 && !ok; k++, w = !ok)
-					ok = dx == (d + k < 0 ? -(-(d + k) >> v->sp) : (d + k) >> v->sp);
-			unsigned b = v->b >> 4 & (j ? 3 : 12), pl = j ? 2 : 8, mi = j ? 1 : 4;
-			if (w > (v->sp ? 0 : 1) || (!v->sp && ((d >= 2 && b != pl) || (d <= -2 && b != mi))))
-				err("%s frame %ld: port %d's %c (%s) %s %ld (sum %ld), the model's %ld this frame (%ld since), its d-pad $%X", who, nframes, q + 1,
-					j ? 'y' : 'x', e->arg, j ? "dy" : "dx", dx, e->sum[j], d, e->cnt[j] - e->base[j], b);
-		}
 	}
 	key_on += !r && (kz ? vid_in[RAW_KBCODE] == 0x17 : kx ? ns_pad[kx - 1].x >> 1 & 1
 		: (kpad[0] | kpad[1]) && (ns_pad[0].b & kpad[0]) == kpad[0] && (ns_pad[1].b & kpad[1]) == kpad[1]);	// (the NES's pads, checked above)
@@ -856,7 +784,7 @@ int cv_frame(void)
 	if (cvm == CV_VID)
 		vhold ^= cv.key == 0x0A, holds += cv.key == 0x0A;
 	else if (cv.key != 0xFF) {
-		if (cv.key != (nkeys < set_n ? set_k[nkeys].code : kc ? kc : 0xFF))
+		if (cv.key != (nkeys < set_n ? set_k[nkeys] : kc ? kc : 0xFF))
 			err("%s frame %ld: key %d given to the core is $%02X", who, nframes, nkeys + 1, cv.key);
 		nkeys++, zoom ^= cv.key == 0x17;
 		grey += cv.key == 0x0F ? grey < 4 : -(cv.key == 0x0E && grey);
@@ -1438,34 +1366,7 @@ static int atari_step(void)
 	if (nes && frames >= 310 && frames < 320)
 		sms ? (trig0 = 0) : (consol &= 6);		// (the game's start: button 1, fire; NES Start: START, the Atari's)
 	if (frames >= set_at && (frames - set_at) / 10 < set_n)		// set=: a setting key down, 10 frames
-		skstat &= 0xFB, kbcode = set_k[(frames - set_at) / 10].code;
-	for (int q = 0; q < 2; q++) {		// enc=, enc2=: the encoders' lines now, from the beam's time (mirrored at rev)
-		struct enc_s *e = &enc[q];
-		if (!e->kind)
-			continue;
-		double t = ncyc * cyc_us * 1e-6;
-		if (e->rev >= 0 && frames >= e->rev && e->trev < 0)
-			e->trev = t;
-		int back = e->trev >= 0;
-		unsigned nib;
-		if (back)
-			t = 2 * e->trev - t;
-		if (e->kind == 't') {		// the motion line frac(u) >= .5; at its rise the direction latched, a count
-			for (int j = 0; j < 2; j++) {
-				double u = e->v[j] * t;
-				int m = u - floor(u) >= 0.5;
-				if (m && !e->mot[j])
-					e->dir[j] = (e->v[j] > 0) != back, e->cnt[j] += e->dir[j] ? 1 : -1;
-				e->mot[j] = m;
-			}
-			nib = e->dir[0] | e->mot[0] << 1 | e->dir[1] << 2 | e->mot[1] << 3;
-		} else {					// the Gray code at floor(R t): clockwise 00 10 11 01, y's lines 11
-			long g = (long)floor(e->v[0] * t);
-			e->cnt[0] += g - e->g, e->g = g;
-			nib = 0xC | (unsigned)"\0\2\3\1"[g & 3];
-		}
-		porta = (porta & ~(0xF << 4 * q)) | nib << 4 * q;
-	}
+		skstat &= 0xFB, kbcode = set_k[(frames - set_at) / 10];
 	if (pot_up != 15)		// the pots as the beam passes: a Joy2B+ line, its button up, latches its line's count (1 at least), any other 228 at the scan's end
 		for (long i = 0, n = (long)((ncyc - potgo) / 114); i < 4; i++)
 			if (!(pot_up >> i & 1) && ((joy >> i / 2 & 1 && !(jdown >> i & 1)) || n >= 228))
@@ -1536,19 +1437,6 @@ static int ses_end(int r)
 	if (cvm == CV_VID)
 		printf("the step %u to %u/65536 (the machine's ratio %.2f)%s; %ld lines mapped for the other GTIA; %s\n", step_lo, step_hi, ratio, vok ? "" : ": WRONG", hues,
 			expect ? "each field against the file" : "the structure alone (noexpect)");
-	// an encoder whose device the keys set: checked (enc=, set=)
-	bool eok = true;
-	char et[2][128];
-	for (int q = 0; q < 2; q++) {
-		int d, k;
-		set_state(LONG_MAX, q, &d, &k);
-		eok &= !enc[q].kind || d != (enc[q].kind == 't' ? 1 : 2) || enc[q].nf > 0;
-		if (enc[q].kind)
-			snprintf(et[q], sizeof et[q], "enc=%s (device %d, speed %d at the end): %ld frames checked, at speed 0 the counts within %ld",
-				enc[q].arg, ns_pad[q ^ ns_pad[0].sw].dev, ns_pad[q ^ ns_pad[0].sw].sp, enc[q].nf, enc[q].worst);
-		else
-			snprintf(et[q], sizeof et[q], "a stick (device %d, speed %d)", ns_pad[q ^ ns_pad[0].sw].dev, ns_pad[q ^ ns_pad[0].sw].sp);
-	}
 	// source=gb, a26: every key given to the core once, the file's list in the fourth window's place as it was put there
 	int keys = cvm == CV_VID ? 0 : set_n + !!kc * (1 + held), listed = 1;
 	for (int k = 0; cvm && cvm != CV_VID && k < VID_WIN_SIZE / 2; k++)
@@ -1556,7 +1444,7 @@ static int ses_end(int r)
 	bool ok = r == 1 && safety == 0 && fok && vok && (cvm ? landed && checked && nkeys == keys && listed : pblank && (sms || heap == NES_HEAP)) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
 		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? (esc_at < key_at ? esc_at : key_at) - 3 - 2 * (rs + rb + sl + sp) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
-		&& kok && pok && aok && tok && eok;
+		&& kok && pok && aok && tok;
 	char q[48] = "still in its session", rst[80] = "", pd[768];
 	if (back_frame >= 0)
 		snprintf(q, sizeof q, "back %ld fields after it", back_frame - quit_frame);
@@ -1578,7 +1466,7 @@ static int ses_end(int r)
 		return !ok;
 	}
 	snprintf(pd + strlen(pd), sizeof pd - strlen(pd), "; the sticks %ld writes, one a line (%ld field ends of %ld), in the pads of the frame whose "
-		"field is %ld to %ld on; set=%d keys, %ld pictures zoomed, %ld narrow; port 1 %s; port 2 %s%s", st_all, st_ends, LN, st_lo, st_hi, set_n, zpics, xpics, et[0], et[1], eok ? "" : " (an encoder NOT checked)");
+		"field is %ld to %ld on; set=%d keys, %ld pictures zoomed, %ld narrow", st_all, st_ends, LN, st_lo, st_hi, set_n, zpics, xpics);
 	char hp[64] = "";
 	if (!sms)
 		snprintf(hp, sizeof hp, "the emulator's RAM %ld bytes (%d wanted); ", heap, NES_HEAP);
@@ -1683,34 +1571,16 @@ int main(int argc, char **argv)
 			pause_f = atol(argv[i] + 6), pause_by = strchr(argv[i], '.') ? strchr(argv[i], '.') + 1 : "p";
 		else if (!strncmp(argv[i], "menu=", 5))
 			pause_f = atol(argv[i] + 5), pause_k = "m", pause_by = strchr(argv[i], '.') ? strchr(argv[i], '.') + 1 : "m";
-		else if (!strncmp(argv[i], "enc=", 4) || !strncmp(argv[i], "enc2=", 5)) {		// t:X:Y[@F], d:R[@F]
-			struct enc_s *e = &enc[argv[i][3] == '2'];
-			const char *a = e->arg = strchr(argv[i], '=') + 1, *at = strchr(a, '@');
-			int n = sscanf(a, "%c:%lf:%lf", &e->kind, &e->v[0], &e->v[1]);
-			if (!((e->kind == 't' && n == 3) || (e->kind == 'd' && n >= 2))) { printf("%s?\n", argv[i]); return 2; }
-			if (e->kind == 'd')
-				e->v[1] = 0;
-			if (at)
-				e->rev = atol(at + 1);
-		} else if (!strncmp(argv[i], "set=", 4)) {		// j t d 1-8, ^ before one: CONTROL (HRM key table)
-			static const char dg[] = "\x1F\x1E\x1A\x18\x1D\x1B\x33\x35", jtd[] = "jtd", core[] = "z-=lrcsx";		// (the cores' keys: the design's sections 4, 5)
+		else if (!strncmp(argv[i], "set=", 4)) {		// the cores' and the session's (HRM key table; the design's sections 4, 5)
+			static const char core[] = "z-=lrcsx";
 			for (const char *k = argv[i] + 4; *k && set_n < 16; k++) {
 				const char *q = strchr(core, *k);
 				if (*k == '@') {
 					set_at = atol(k + 1);
 					break;
 				}
-				if (q) {
-					set_k[set_n].code = (uint8_t)"\x17\x0E\x0F\0\x28\x12\x3E\x16"[q - core], set_k[set_n].dev = -1, set_k[set_n++].sp = -1;
-					continue;
-				}
-				int c = *k == '^' ? (k++, 0x80) : 0;
-				const char *w = *k ? strchr(jtd, *k) : NULL;
-				if (w)
-					set_k[set_n].code = (uint8_t)(c | "\x01\x2D\x3A"[w - jtd]), set_k[set_n].dev = (int8_t)(w - jtd), set_k[set_n++].sp = -1;
-				else if (*k >= '1' && *k <= '8')
-					set_k[set_n].code = (uint8_t)(c | dg[*k - '1']), set_k[set_n].dev = -1, set_k[set_n++].sp = (int8_t)('8' - *k);
-				else { printf("%s?\n", argv[i]); return 2; }
+				if (!q) { printf("%s?\n", argv[i]); return 2; }
+				set_k[set_n++] = (uint8_t)"\x17\x0E\x0F\0\x28\x12\x3E\x16"[q - core];
 			}
 		}
 		else { printf("%s?\n", argv[i]); return 2; }

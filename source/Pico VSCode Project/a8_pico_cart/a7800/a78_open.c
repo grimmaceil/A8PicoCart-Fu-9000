@@ -43,12 +43,12 @@ void a78_port(u32 a, u32 v) { if (a & 1) S.da = v; else S.oa = v; pins(); }
    down, right before left; INPT4-5, either of a stick's, 0. START is RESET, SELECT SELECT, OPTION PAUSE; the difficulty switches stay at B */
 static int inputs(void)
 {
-	static const int16_t none[4]; u8 r[RAW_REGS];
+	u8 r[RAW_REGS];
 	for (int i = 0; i < RAW_REGS; i++) r[i] = a52_raw[i];
 	int k = key(); if (k == 0x1C) return 1;
 	if (k == 0x3D) set.grey ^= 1, S.newcol = 1;		/* G: a black and white TV's picture. Fewer colours a line, so fewer pixels go without theirs */
 	if (pad[0].sw) vpad_ports(r);
-	vpad_scan(r, none, pad);
+	vpad_scan(r, pad);
 	int c = r[RAW_CONSOL]; S.stick = ~((pad[0].b & 0xF0) | pad[1].b >> 4); pins(); S.swchb = 0xF4 | (c & 3) | (c & 4) << 1;
 	for (int i = 0; i < 2; i++) { int f = pad[i].b & 3; S.in[8 + 2 * i] = f >> 1 << 7; S.in[9 + 2 * i] = f << 7; S.in[12 + i] = f ? 0 : 0x80; }
 	return 0;

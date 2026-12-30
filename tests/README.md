@@ -44,7 +44,7 @@ anyone's is needed: the files are made up here. What needs one of the user's pri
 |---|---|
 | `SLED_TESTS=1` | `test_reset_sled`: slow, for a change to `reset_sled.c` or the menu ROM's `ResetSled` |
 | `MUS_DIR` | the reference players and real tunes for [the music's cores](#the-musics-cores-musicrun_sh) |
-| `NES_ROM`, `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, `NES_SMB3` | games for [the NES's emulator](#the-ness-emulator-nesrun_nes_hostsh); `NES_ROM` for `vsim source=nes` too |
+| `NES_ROM`, `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, `NES_SMB3`, `NES_ARKANOID` | games for [the NES's emulator](#the-ness-emulator-nesrun_nes_hostsh); `NES_ROM` for `vsim source=nes` too |
 | `GB_DIR`, `A26_DIR`, `SMS_ROM`, `SMS_DIR`, `ZEX` | games and exercisers for the other cores |
 
 The OS ROMs in `tests/altirra/roms` (`test_tape`) are left out where they aren't.
@@ -596,17 +596,17 @@ The real UF2 is the next section's.
 **The consoles' sessions:** a game in the clip's place, the cart's own `session.h` with the machine's real core, and its
 6502 player (`nplayer.h`, `cplayer.h`). The core itself takes no Atari time (`slow=US` gives it some).
 
-    run_vsim.sh GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [set=KEYS[@FRAME]] [as source=nes, but enc=]
+    run_vsim.sh GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [as source=nes]
     run_vsim.sh GAME.SMS [FRAMES] source=sms [as source=nes]
     run_vsim.sh GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME[.m]|menu=FRAME[.p|.fire|.esc|.end]] [slow=US] [quit=FRAME] [key=NAME] [held]
-                [enc=t:X:Y[@F]|d:R[@F]] [enc2=...] [set=KEYS] [fault=...] [float=...] [machine=...] [gtia=...]
+                [set=KEYS[@FRAME]] [fault=...] [float=...] [machine=...] [gtia=...]
 
 - **`source=gb`, `source=a26`** check every line of every field: its registers (six; four in the last 11 lines and line
   0), each once, by value and, beside a picture, on its cycle; the bytes ANTIC reads, the rows as the core left them;
   none of the three pictures drawn into while it is shown; the inputs as the 6502 read them, once a field.
 - **`source=nes`** checks the HIP picture (GTIA 9 on even fields, 10 on odd), every field over two ring slots with the
   split at scan line 200, the sticks read every line, the pads the emulator gets, the pause, RESET, and the stop by ESC
-  alone. `enc=`: a trak-ball (`t`) or a driving controller (`d`) in port 1, `enc2=` in port 2.
+  alone. `set=`: the session's keys, one after the other.
 - **`source=sms`** is `source=nes` in every check, with the Master System's core; the rows its picture leaves out are
   black.
 - The state, the cartridge's RAM and the shared `cv` are full of `$A5` before the open, as a second session finds them.
@@ -697,8 +697,7 @@ In `run_tests.sh`. Made-up games, a card and a wait stood in for (`a52shim/`), c
   registers, no player under thin letters, both colours of thick ones at 160 pixels, a register kept for a colour that
   comes back.
 - **`test_vpad.c`** (`vpad.c`, the pads of every console's session): the record's ten registers, as the 6502 writes
-  them, to both ports' pads; a core's map; the session's keys; a trak-ball's and a driving controller's counts into the
-  d-pad, the setting keys; a Joy2B+'s buttons on the pot lines (228 is a button down only on a line that read below it
+  them, to both ports' pads; a core's map; the session's keys, the two ports changed over; a Joy2B+'s buttons on the pot lines (228 is a button down only on a line that read below it
   before).
 
 Against real games these two cores are compared by hand, outside the repository: the 5200 with atari800, the 7800 with
@@ -785,6 +784,9 @@ Made-up files, no game's code:
 - **`nes/test_mean.cpp`**: a scan line's sound sample is its voice's mean over that line, not a point of it (a point
   makes false tones): the pulses, the triangle and the noise against the chip's voice stepped every CPU cycle; and each
   note's pitch within 1 cent of NESdev's.
+- **`nes/test_knob.cpp`**: the Atari's paddles as Arkanoid's knob: a made-up program with the game's CRC reads both ports; the whole
+  turn count by count, either port, both players, the Famicom's wiring and Arkanoid II's, a Joy2B+ and any other game untouched. With `NES_ARKANOID` (Arkanoid (U), 49,168 bytes,
+  `32FB0583` past the header) the game itself: its ship where the paddle is, in each player's turn.
 
 ## The Master System's core: `sms/run_sms.sh`
 

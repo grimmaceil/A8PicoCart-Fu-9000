@@ -335,6 +335,8 @@ Every change to the files above since the import commit
    mean, 128 (APU Triangle: "ultrasonic frequencies are averaged into constant output at roughly half amplitude"; the
    pop at the change is the chip's). One byte stored, no `memset`: a line is one sample (edit 3's row).
    `InfoNES_pAPUInit` zeroes `ApuC3Index` with the others' (CPU power up state: after reset phase 0, the output 15).
+26. `K6502_rw.h`, the pads' reads (2026-12-30; `tests/nes/test_knob.cpp`): the latches' bits 8-31, 0 but in Arkanoid (`../nes_port.cpp`), come
+   with the pad's bit: `$4016` bit 1, `$4017` bits 4, 3 and 1, its knob and button.
 
 Mapper 0 is compiled through `../nes_mapper0.cpp`, which includes
 `mapper/InfoNES_Mapper_000.cpp` as upstream's `InfoNES_Mapper.cpp` did.

@@ -188,7 +188,7 @@ How to play them: [manual/Console-Games.md](manual/Console-Games.md).
   `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
   the packer, the sound level, the iNES check, the timing text),
   `FW/session.c`/`.h` (the session on core 0, all the consoles'), `FW/vpad.c`/`.h` (the
-  virtual pad and the encoders' decoders), `FW/arena.h` (the NES row of
+  virtual pad), `FW/arena.h` (the NES row of
   `cart_ram`), `source/Atari Boot ROM/nplayer.asm` (the 6502 player;
   `tools/mkrom.py` writes `FW/nplayer.h`).
 - **Upstream's changes** are taken by hand: `UPSTREAM.md` names the pinned

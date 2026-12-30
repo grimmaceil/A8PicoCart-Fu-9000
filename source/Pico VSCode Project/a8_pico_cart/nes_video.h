@@ -57,10 +57,12 @@ extern uintptr_t nes_chr[24];
 // nes_hsync, MMC3's scan line counter) and NES_LOW (a latch below $8000: the board's write is MapperSram, a write to
 // $6000-$7FFF, and MapperApu, one to $4018-$5FFF, too), NES_LAT (MMC2, MMC4: tiles $FD and $FE the picture fetches go to nes_fetch) and
 // NES_CNT (a counter of the 6502's cycles: MapperHSync is nes_cycles); it and NES_LEN: a frame as long as the chip's
-// (InfoNES's own is 88 cycles longer). NES_SWAP: mapper 232's submapper 1
+// (InfoNES's own is 88 cycles longer). NES_SWAP: mapper 232's submapper 1. NES_KNOB: Arkanoid, its knob from the Atari's paddles
+// (nes_port.cpp); NES_KNOB_FC: wired as the Famicom's, Arkanoid and II in Japan; NES_KNOB_2: II's places
 enum { NES_P16 = 1, NES_CROM = 2, NES_CRAM = 4, NES_ONE = 8, NES_MMC1 = 16, NES_MMC3 = 32, NES_4SCR = 64, NES_LOW = 128, NES_LAT = 256,
-	NES_CNT = 512, NES_LEN = 1024, NES_SWAP = 2048 };
+	NES_CNT = 512, NES_LEN = 1024, NES_SWAP = 2048, NES_KNOB = 4096, NES_KNOB_FC = 8192, NES_KNOB_2 = 16384 };
 extern uint16_t nes_f;
+extern uint8_t nes_pot[4];			// the Atari's pots, POT0-3 as POKEY counts them, a frame's (session.h): paddles for a NES_KNOB game (nes_port.cpp)
 // bit n: graphics slot n shows graphics RAM, so a $2007 write to it is stored (K6502_rw.h): all or none, but a board with both
 // (mapper 119)
 extern uint8_t nes_wr;
