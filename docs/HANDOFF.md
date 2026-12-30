@@ -9,7 +9,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Nothing since v0.4.2 is pushed (2026-12-27: `main`, tag and release `v0.4.2`) |
 | The release | **v0.4.2**, firmware commit `55f266f`, `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`) |
-| The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`: paddles in the NES's Arkanoid, on the Master System and the 7800, the dancer's shoulders, videos on the shared player, trackers at twice the rate, a settings menu in every console (`M`, all of it at once; `P` only pauses), the sound's filters, kept settings, a memory card, Save prefs; on cart 2 since 2026-12-30 (cart 3: v0.4.2.33). v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`: paddles in the NES's Arkanoid, on the Master System and the 7800, the dancer's shoulders, videos on the shared player, trackers at twice the rate, a settings menu in every console (`M`, all of it at once; `P` only pauses), the sound's filters, kept settings, a memory card, Save prefs; on carts 2 and 3 since 2026-12-30. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-29, the PDF made from them. They describe the test build; what the release hasn't got is said once, on the manual's list and in the README |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -27,7 +27,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
    "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
    **v0.4.2.14** adds the folder's list with the music going on, the dance floor and the fine scopes ([TEST-LOG.md](TEST-LOG.md)): the list is the new menu's first piece.
    **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists; **v0.4.2.16** to **.19** mend the pictures the user named.
-   **v0.4.2.20 to .34:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles; **first: what the two paddle tests on cart 2 show, the 2600's reading waits for it**; what to try: [TEST-LOG.md](TEST-LOG.md).
+   **v0.4.2.20 to .34:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles; the 2600's reading is right (its test "seems fine"); open: the 7800's paddle test, the trak-ball games on the NES, Master System and Game Boy; what to try: [TEST-LOG.md](TEST-LOG.md).
    Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
    then whether consoles as `.a8p` files on the drive pay.
 2. **The next release**, when the user calls a test build good: its name and the push are their word. Then: the version, the UF2 into `firmware/`, the README's table and the manual's
@@ -139,7 +139,7 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.4.2.33** since 2026-12-30 13:03, 426 files, about 2 MB free (before it: `2026-12-30-cart3-v04231b` in `cart-files`). `\2600` 123 games, 25 for paddles. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
+| **3** (volume 562177BD) | **v0.4.2.34** since 2026-12-30 14:45, 442 files, 0.5 MB free (before it: `2026-12-30-cart3-v04233` in `cart-files`). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
 | **2** (volume 56217749) | **v0.4.2.34** since 2026-12-30, 0.3 MB free. `\7800` 25 games and `\2600`, each with `0 PADDLE TEST`, `\SMS` six paddle games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: the other `\SMS` games, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
