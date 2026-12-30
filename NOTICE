@@ -183,7 +183,12 @@ ATX is Jorge Cwik's VAPI format; CAS is Ernest R. Schreurs', read from
     atari800's documentation and Tomasz Krasuski's A8CAS. An ATR's write
     protect bit: https://x868k.com/retro/a8/atr.html.
 The Joy2B+ joystick: ascrnet, https://github.com/ascrnet/Joy2Bplus.
-The NES's boards: the NESdev wiki, https://www.nesdev.org/wiki/Mapper.
+The NES's boards: the NESdev wiki, https://www.nesdev.org/wiki/Mapper. Which
+    files are the Japanese games, and the colours' brightness: the tables of FCEUX,
+    https://github.com/TASEmulators/fceux.
+The memory card: AtariAge's SaveKey, after the memory in the AtariVox by Richard
+    Hutchinson, https://store.atariage.com/products/atarivox-speech-synthesizer;
+    FW/savekey.c is from its chip's data sheet.
 The Game Boy's cartridges: Pan Docs, https://gbdev.io/pandocs/; mGBA by
     Jeffrey Pfau, https://github.com/mgba-emu/mgba; hhugboy,
     https://github.com/tzlion/hhugboy; the Mooneye Test Suite by Joonas
@@ -320,7 +325,8 @@ THE SOFTWARE.
   libayemu, by Alexander Sashnov, https://github.com/asashnov/libayemu, GPL 2
   or later; libkss, by Mitsutaka Okazaki,
   https://github.com/digital-sound-antiques/libkss, ISC; MED's own player, proplayer.a,
-  by Teijo Kinnunen, in https://github.com/KONEY/octamed_playroutines_amiga.
+  by Teijo Kinnunen, in https://github.com/KONEY/octamed_playroutines_amiga; the VGM
+  specification, https://vgmrips.net/wiki/VGM_Specification.
 
 What is whose, file by file: FW/trk/UPSTREAM.md, FW/mos/UPSTREAM.md, FW/gbs/UPSTREAM.md, FW/vgm/UPSTREAM.md, FW/ay/UPSTREAM.md, FW/spc/UPSTREAM.md, FW/mp3/UPSTREAM.md. The pictures (FW/vis.c, ear.h,
 visart.h) and the session (FW/music.c) are this fork's own. "Diamonds" is drawn

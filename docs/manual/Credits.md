@@ -38,14 +38,14 @@ From the original A8PicoCart manual (revision 3, 30/9/2023):
   PR #1), reimplemented from its description (that code is GPL-3.0; none of
   it is copied).
 - **How the cartridge types bank:** the Atari800 emulator's `DOC/cart.txt`
-  and Altirra's Hardware Reference Manual (Avery Lee), behaviour only.
+  and [Altirra](https://www.virtualdub.org/altirra.html)'s Hardware Reference Manual (Avery Lee), behaviour only.
 - **Disk and tape formats** (behaviour only, no code): ATX is Jorge Cwik's
   (ijor) VAPI format, read from its public description and Altirra's
-  Hardware Reference Manual on how an 810 reads, steps and retries; CAS is
+  Hardware Reference Manual on how an 810 reads, steps and retries; an ATR's write protect bit: https://x868k.com/retro/a8/atr.html; CAS is
   Ernest R. Schreurs' cassette format, read from its description in the
   atari800 emulator's documentation and A8CAS (Tomasz Krasuski).
 - **The 400/800's hardware:** the Atari 400/800 Service Manual and Field
-  Service Manual; Peter Dell's (WUDSN) Atari 800 notes; the atari800
+  Service Manual; Peter Dell's ([WUDSN](https://www.wudsn.com)) Atari 800 notes; the [atari800](https://github.com/atari800/atari800)
   emulator's and the MiSTer Atari 800 core's cartridge notes.
 
 ## Games of other consoles
@@ -71,7 +71,22 @@ stands on:
 - The Mega Drive's `.VGM`: written after MAME's `fm.cpp` (Jarek Burczynski, Tatsuyuki Satoh), in [libvgm](https://github.com/ValleyBell/libvgm).
 - `.MP3`: [minimp3](https://github.com/lieff/minimp3) by lieff.
 - The text under the pictures: [font8x8](https://github.com/dhepper/font8x8) by Daniel Hepper.
-- The flying toasters: Jack Eastman's idea, from After Dark (Berkeley Systems, 1989); ours are drawn anew.
+- The flying toasters: Jack Eastman's idea, from After Dark (Berkeley Systems, 1989); ours are drawn anew. "Diamonds" is drawn after the Atari Video Music of 1977.
+- **The dance floor's dances** are real dancers': "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from
+  NSF EIA-0196217." It is [Carnegie Mellon University's motion capture database](http://mocap.cs.cmu.edu), read as Bruce Hahne's
+  [BVH files](https://github.com/una-dinosauria/cmu-mocap). The mascot and the asterisk are drawn after Anthropic's Claude Code, the dancer with the glasses is a friendly
+  cartoon of its head, Dario Amodei; Anthropic has no part in this and doesn't endorse it.
+
+Read for facts, or run beside ours on a PC to compare, none of their code in the player: [Game_Music_Emu](https://github.com/libgme/game-music-emu) by Shay Green and
+others, [reSID](https://github.com/daglem/reSID) by Dag Lem, [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) by its authors,
+[gbsplay](https://github.com/mmitch/gbsplay) by Tobias Diedrich, Christian Garbs and others, [Nuked-OPN2](https://github.com/nukeykt/Nuked-OPN2) by Alexey Khokholov,
+[libayemu](https://github.com/asashnov/libayemu) by Alexander Sashnov, [libkss](https://github.com/digital-sound-antiques/libkss) by Mitsutaka Okazaki, MED's own player by
+Teijo Kinnunen ([octamed_playroutines_amiga](https://github.com/KONEY/octamed_playroutines_amiga)), and the
+[VGM specification](https://vgmrips.net/wiki/VGM_Specification) of vgmrips.
+
+**The Atari ST converter** for a PC, `tools/sndh2vgz`: AtariAudio again, with [Musashi](https://github.com/kstenerud/Musashi) by Karl Stenerud, the ICE unpacker by Hans
+Wessels, LZH by Haruhiko Okumura and Kerwin F. Medina, and the tunes' lengths by Benjamin Gerard and the SNDH community in it; and
+[zlib](https://github.com/madler/zlib) by Jean-loup Gailly and Mark Adler.
 
 Each one's terms: [NOTICE](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob/main/NOTICE), section 11.
 
@@ -83,7 +98,7 @@ Each one's terms: [NOTICE](https://github.com/grimmaceil/A8PicoCart-Fu-9000/blob
   BSD-style). The inflate decoder is an altered version of Mark Adler's puff.c
   ([zlib](https://github.com/madler/zlib)).
 - [MADS](https://github.com/tebe6502/Mad-Assembler) by Tomasz Biela (the
-  6502 code), the Arm GNU Toolchain, CMake.
+  6502 code), the Arm GNU Toolchain with libgcc and [newlib](https://sourceware.org/newlib/), CMake.
 - Tests: [Altirra](https://www.virtualdub.org/altirra.html) by Avery Lee
   (the test emulator), [GHDL](https://github.com/ghdl/ghdl) by Tristan Gingold,
   [rp2040js](https://github.com/wokwi/rp2040js) by Uri

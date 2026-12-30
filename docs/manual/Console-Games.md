@@ -286,7 +286,8 @@ The core, the 6502 player and the session are this fork's own code, by grimmacei
   v0.93J files are under the GNU GPL version 2 (its `readme.html`: "GPL2").
   His repository, with a later version:
   https://github.com/jay-kumogata/InfoNES. It is based on pNesX by Racoon,
-  NesterJ and nester by Darren Ranalli, and DarcNES by Alastair Bridgewater.
+  NesterJ and nester by Darren Ranalli ([a copy](https://github.com/pqrs-org/NesterDC)), and DarcNES by Alastair Bridgewater
+  ([a copy](https://github.com/iPodLinux-Community/iDarcNES)); its processor thanks VirtuaNES by Norix.
 - **pico-infones** by Shuichi Takano: InfoNES on the Raspberry Pi Pico
   (GPL version 3): https://github.com/shuichitakano/pico-infones
 - **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel, where the
@@ -299,7 +300,7 @@ The core, the 6502 player and the session are this fork's own code, by grimmacei
   pad by grimmaceil, developed with Claude (Anthropic). The mappers from
   the NESdev wiki's pages (https://www.nesdev.org/wiki/Mapper; several of
   them are Disch's notes), Arkanoid's knob too (https://www.nesdev.org/wiki/Arkanoid_controller);
-  which files are the Japanese games: the table of FCEUX (https://github.com/TASEmulators/fceux).
+  which files are the Japanese games, and the colours' brightness: the tables of FCEUX (https://github.com/TASEmulators/fceux).
 
 ### Game Boy
 
@@ -334,6 +335,8 @@ firmware's `gb/UPSTREAM.md`.
   that tell the cartridge boards apart (most of them MESS's), the pictures
   to compare with. None of its code is copied.
   https://github.com/stella-emu/stella
+- **The SaveKey,** the memory card for the 2600 and 7800: AtariAge's, after the memory in the
+  [AtariVox](https://store.atariage.com/products/atarivox-speech-synthesizer) by Richard Hutchinson. Ours is written from its chip's data sheet.
 - The session, the 6502 player and the picture's code (the Game Boy's too) by
   grimmaceil, developed with Claude (Anthropic).
 
