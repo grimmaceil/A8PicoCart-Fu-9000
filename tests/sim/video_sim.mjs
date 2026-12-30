@@ -562,7 +562,7 @@ const SAVFILE = (MUS ? 'SETTINGS' : SAVED === 'card' ? 'SAVEKEY' : clipPath.spli
 const EQ = ['62Hz', '125Hz', '250Hz', '500Hz', '1kHz', '2kHz', '4kHz'].map((s) => `- ${s}|0dB`);
 const menuPic = (up, said) => {
 	const t = [...(CV === 'GP' ? ['Go on', 'View|Full', 'Brightness|4', 'Equalizer|Off', ...EQ, 'High pass|Off', 'Low pass|Off', 'Ports|1 2'] : CV ? ['Go on', 'Picture|Color', 'Left difficulty|B', 'Right difficulty|B', 'Memory card|In', 'Ports|1 2']
-		: ['Go on', 'Picture|Smooth', 'View|Full', 'Equalizer|Off', ...EQ, 'High pass|Off', 'Low pass|Off', 'Port 1|Stick', 'Speed 1|8', 'Port 2|Stick', 'Speed 2|8', 'Ports|1 2']), 'Save prefs' + (said ? '|' + said : ''), 'End the game'];
+		: ['Go on', 'Picture|Smooth', 'View|Full', 'Equalizer|Off', ...EQ, 'High pass|Off', 'Low pass|Off', 'Ports|1 2']), 'Save prefs' + (said ? '|' + said : ''), 'End the game'];
 	const sel = up && t.length - up;
 	const font = [...fw('font8.h').matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)), n = 9 * t.length, px = new Uint8Array(160 * n);
 	t.forEach((s, r) => {
