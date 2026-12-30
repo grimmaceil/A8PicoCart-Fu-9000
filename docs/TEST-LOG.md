@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.31: P pauses, M is the menu
 
-**On cart 2** since 2026-12-30 (369 files the same after it). Commit `4cc31ba`, md5 `0340560d7376cf9f3a81f60933a80374`. The user, 2026-12-30: "Pause should pause and leave the game up with 'p' use 'm' for your menu", and "Show the whole osd at once don't scroll it in the middle"
+**On carts 2 and 3** since 2026-12-30 (369 and 406 files, the same after it). Commit `4cc31ba`, md5 `0340560d7376cf9f3a81f60933a80374`. The user, 2026-12-30: "Pause should pause and leave the game up with 'p' use 'm' for your menu", and "Show the whole osd at once don't scroll it in the middle"
 (that was v0.4.2.30, never flashed). In every console `P` stops the game with its picture up, silent; `M` opens the menu, from the game or a pause; either key goes on. Every line of the menu shows, nine scan lines each for ten, the equalizer's bands too while it is off: 20 lines on the NES
 and Master System, 16 on the Game Boy, 8 on the 2600, 7 on the 7800, 3 on the 5200. To see on a TV: the first and the last line, both in the picture; and the picture in a pause: as steady as in the game.
 **Suites:** the simulated Atari's players 155 runs, 0 unexpected, `P` and `M` on each; `run_tests` rc 0 (on `41deefa`: one planted fault's expected message corrected, the build the same). The bus simulation and Altirra not again: the menu's program and the engine are v0.4.2.25's, byte for byte but the version.
