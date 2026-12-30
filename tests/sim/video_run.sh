@@ -160,9 +160,9 @@ cvruns() {
 	[ ! -f "${A26_ROM:-}" ] || $1 "$A26_ROM" 50 "46:3=6 49:3=7" machine=ntsc key=start fields=43
 	$1 split.sms 43 "" machine=ntsc key=joy2 fields=46		# (line interrupts; a picture that moves: another frame's isn't this one's)
 	$1 split.sms 43 Z machine=ntsc key=joy2 fields=46 keys=20:key		# (Z at field 20: the aspect view's two fields)
-	# every button of both pads, RESET, two PAUSEs: the game shows what it saw of them, and where in the frame a PAUSE came
-	$1 keys.sms 43 "20:1=11 20:2=11 22:1=00 22:2=00 23:1=22 23:2=22 25:1=00 25:2=00 26:1=48 26:2=48 28:1=00 28:2=00 29:1=84 29:2=84 31:1=00 31:2=00 32:1=08 32:2=08 34:1=00 34:2=00" machine=ntsc xl key=fire fields=46 \
-		keys=17:up,17:fire,17:up2,17:fire2,20:down,20:shift,20:down2,20:space,23:left,23:start,23:left2,26:right,26:select,26:right2,29:start
+	# every button of both pads, RESET, two PAUSEs: the game shows what it saw of them, and where in the frame a PAUSE came (from field 21 on: it starts four fields in, sms_core.c's boot)
+	$1 keys.sms 43 "24:1=11 24:2=11 26:1=00 26:2=00 27:1=22 27:2=22 29:1=00 29:2=00 30:1=48 30:2=48 32:1=00 32:2=00 33:1=84 33:2=84 35:1=00 35:2=00 36:1=08 36:2=08 38:1=00 38:2=00" machine=ntsc xl key=fire fields=46 \
+		keys=21:up,21:fire,21:up2,21:fire2,24:down,24:shift,24:down2,24:space,27:left,27:start,27:left2,30:right,30:select,30:right2,33:start
 	$1 tall.sms 43 "" machine=pal key=select fields=46		# (224 lines, on a PAL ANTIC's 239)
 	$1 tall.sms 43 Z machine=pal key=select fields=46 keys=20:key
 	$1 drop.sms 43 "" machine=ntsc xl key=select fields=46		# (192 lines, 14 frames after 224: black above and below)

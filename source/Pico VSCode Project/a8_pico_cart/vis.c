@@ -827,6 +827,6 @@ void vis_frame(void)
 	case VIS_FINE: fine(); break;
 	case VIS_NONE: black(); break;
 	}
-	if (mu.roll)
+	if (mu.roll && v->pic != VIS_SPACE)		// (space moves by itself, and what left it at the top would come in again below)
 		turn(mu_row(0), 10 * mu.roll, 10 * MU_ROWS), turn(mu_line, mu.roll, MU_ROWS);
 }

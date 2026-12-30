@@ -233,8 +233,8 @@ static void turned(void)
 			mu_t m = mu;
 			vis_frame(), memcpy(one, win, sizeof win), memcpy(lines, mu_line, sizeof lines), mu = m;
 			mu.roll = n, vis_frame();
-			for (int y = 0; y < 192; y++)
-				CHECK(!memcmp(win + 16 + 40 * y, one + 16 + 40 * ((y + n) % 192), 40) && mu_line[y] == lines[(y + n) % 192], "turned: picture %d by %d: line %d", pic, n, y);
+			for (int y = 0, s = pic == VIS_SPACE ? 0 : n; y < 192; y++)		// (deep space stays: what leaves at the top came in again below)
+				CHECK(!memcmp(win + 16 + 40 * y, one + 16 + 40 * ((y + s) % 192), 40) && mu_line[y] == lines[(y + s) % 192], "turned: picture %d by %d: line %d", pic, n, y);
 		}
 }
 

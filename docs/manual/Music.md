@@ -44,7 +44,7 @@ the power off too, and work in [NES, Master System and Game Boy games](Console-G
 
 It comes 10 seconds after the last key: the picture alone, on the whole screen. Fire goes on to the next
 picture. Any other key or stick wakes the controls and does nothing else, `Esc` too. After ten more minutes the picture
-rolls slowly upwards, so that nothing burns in (the menu's screen saver too). The border is always black.
+rolls slowly upwards, so that nothing burns in (the menu's screen saver too; deep space, which moves by itself, doesn't). The border is always black.
 
 **Phosphor saver** switches the roll off and on.
 
