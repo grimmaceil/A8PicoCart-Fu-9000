@@ -42,7 +42,7 @@ the beginning.** Everything below works on an XL/XE too.
 
 ## After v0.4.2: not released yet
 
-In the test builds, the newest is v0.4.2.21 (29 December 2026). The release, v0.4.2, doesn't have these:
+In the test builds, the newest is v0.4.2.25 (29 December 2026). The release, v0.4.2, doesn't have these:
 
 - **Atari 7800 games** (`.A78`) in full colour (tried); `G` makes one grey.
 - **Saved games**: a NES, Game Boy or Master System cartridge's battery saves are kept on the cart's
@@ -54,6 +54,10 @@ In the test builds, the newest is v0.4.2.21 (29 December 2026). The release, v0.
   and a screen saver: [Music](Music.md#the-controls).
 - **The folder's list with the music going on**, and **playlists** (not tried yet): [Music](Music.md#the-list).
 - **A screen saver in the menu**, and the highlight comes back to where it was (not tried yet): [The Menu](The-Menu.md#the-screen-saver).
+- **A memory card** for the 2600 and 7800 games that know one, and **Save now** (not tried yet): [The memory card](Console-Games.md#the-memory-card).
+- **A menu in a game's pause**, with the music player's equalizer and filters, and settings kept with the power off (not tried yet):
+  [The pause's menu](Console-Games.md#the-pauses-menu).
+- **Trackers in better sound**, the Amiga's tunes brighter (not tried yet).
 - **`P` pauses a video** (not tried yet): [Videos](Printer-Text-and-Videos.md#videos).
 - **Older `.MED` tunes** of the Amiga, those of MED 2.10 to 3 (tried).
 - **`/CART.LOG`**, a short log for [reporting a problem](Troubleshooting.md#reporting-a-problem).

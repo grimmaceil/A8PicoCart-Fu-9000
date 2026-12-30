@@ -74,7 +74,7 @@ release, v0.4.2, but for the first list.
 
 ### After v0.4.2: not released yet
 
-In the test builds; the newest is v0.4.2.21 (2026-12-29). "Tried" means on the user's Ataris.
+In the test builds; the newest is v0.4.2.25 (2026-12-29). "Tried" means on the user's Ataris.
 
 - **Atari 7800 games** (`.A78`) in full colour (tried).
 - **Saved games:** a NES, Game Boy or Master System cartridge's battery saves are kept as `NAME.SAV` beside the game
@@ -584,6 +584,10 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * v0.4.2.16 to v0.4.2.19: the savers' pictures as the user wants them: the cracktro's texts, the dancers, plain static.
   * v0.4.2.20: videos on the music's player, their own gone; `P` pauses one. Not tried yet.
   * v0.4.2.21: the player's phosphor saver (the slow roll) can be switched off, and stays so. Not tried yet.
+  * v0.4.2.22: trackers mixed at twice the rate; the Amiga's tunes as an Amiga plays them. Not tried yet.
+  * v0.4.2.23: `P` in a NES, Master System, Game Boy or 2600 game opens a menu of its settings, kept in `/SETTINGS.SAV`. Not tried yet.
+  * v0.4.2.24: the music player's equalizer and filters in NES, Master System and Game Boy games. Not tried yet.
+  * v0.4.2.25: a memory card (SaveKey) for the 2600 and 7800 games that know one, Save now, the pause's menu in 7800 and 5200 games too. Not tried yet.
 
 ## Credits
 
