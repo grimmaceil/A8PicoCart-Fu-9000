@@ -19,6 +19,18 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.34: paddles on the Master System and the 7800; deep space whole, in pixel art
+
+**On cart 2** since 2026-12-30 (371 files, the same after it; then the two paddle tests and six Master System paddle games). Commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`.
+- **Master System:** Sega's paddle from the Atari's, in seven games (Woody Pop, Galactic Protector for two, Megumi Rescue, BMX Trial, OutRun, OutRun 3-D, Super Racing: this one wants them in port 1, or `S`). The user on v0.4.2.33: "ok this works. What about sms?" A game starts four fields later, as the paddle is read first.
+- **7800:** `INPT0-3` read paddles. No game for them is at hand ("I need a paddle game for 7800"), so [our own](../tests/pads/): `\7800\0 PADDLE TEST.A78` shows each paddle's place, lowest and highest, a star for its button, and a bat with a ball; `SELECT` starts the counts again. To see: end to end about 1 to 380, and it plays.
+- **2600, nothing changed:** "2600 is only using 30% of the range", "Hold 2600 fix until I have a result". The result comes from `\2600\0 PADDLE TEST.A26`, a bar for each paddle: over the whole turn from empty to the picture's height = the reading is right and the games use a part of it; short of that = our number is wrong.
+- The NES's and the 5200's paddles are "calibrated well/fine already", and "I'm not experiencing jitter": settled, no averaging.
+- **Deep space:** "asteroids and nebula are appearing in and out of rectangle windows": boxes too small for what they hold, two left before the picture's edge. Now whole, square pixels in five shades, nebulas that fade out. And no roll there ("the phosphor save rolling! that one doesn't need it"): what left at the top came in again below.
+
+**Suites:** `run_tests` rc 0, all seven games among them (on `5b5ad75`: the roll is the one change since; its test is `test_vis`, passed). The simulated Atari's players: 155 runs, 1 unexpected (the first build): the test's first presses came before the game looks, now four fields later; corrected. That one and the 37 that draw the player's pictures again on this build: 38 runs, 0 unexpected.
+The bus simulation and Altirra not again: the menu's program and the bus loops are v0.4.2.25's but for the version.
+
 ## v0.4.2.33: the dancer has shoulders; Atari paddles in the NES's Arkanoid
 
 **On carts 2 and 3** since 2026-12-30 (369 and 406 files, the same after it; `Arkanoid (U).nes` put on cart 2; on cart 3 nineteen more 2600 games for paddles, "(paddle)" in their names, and the 5200's Gorf). Commit `f0207d8`, md5 `e63b250158d15dcd896ed665d8110364`. The user, 2026-12-30: "arms sometimes detach at the shoulders in the music screen saver. The arms are in the right place. A couple shoulder nubs." The shirt goes from shoulder to shoulder, under both arms.

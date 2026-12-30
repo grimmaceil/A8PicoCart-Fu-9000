@@ -9,12 +9,12 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Nothing since v0.4.2 is pushed (2026-12-27: `main`, tag and release `v0.4.2`) |
 | The release | **v0.4.2**, firmware commit `55f266f`, `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`) |
-| The test build | **v0.4.2.33**, commit `f0207d8`, md5 `e63b250158d15dcd896ed665d8110364`: paddles in the NES's Arkanoid, the dancer's shoulders, videos on the shared player, trackers at twice the rate, a settings menu in every console (`M`, all of it at once; `P` only pauses), the sound's filters, kept settings, a memory card, Save prefs; on carts 2 and 3 since 2026-12-30. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`: paddles in the NES's Arkanoid, on the Master System and the 7800, the dancer's shoulders, videos on the shared player, trackers at twice the rate, a settings menu in every console (`M`, all of it at once; `P` only pauses), the sound's filters, kept settings, a memory card, Save prefs; on cart 2 since 2026-12-30 (cart 3: v0.4.2.33). v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-29, the PDF made from them. They describe the test build; what the release hasn't got is said once, on the manual's list and in the README |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
 Tower Toppler "better", saves both ways (Super Mario Land 2 on the 800XL), RESET from a game, the two MED 4 tunes play, a trak-ball in
-7800, 2600, 5200 and the Atari's own games, and the paddles (2026-12-30: "like a joystick"; **no trak-ball code, in the menus neither**).
+7800, 2600, 5200 and the Atari's own games, the paddles, well calibrated and without jitter on the NES and 5200, and Arkanoid with them (2026-12-30: "like a joystick"; **no trak-ball code, in the menus neither**).
 
 **Not reported yet:** Commando's title; Xevious and Impossible Mission, as smooth as before v0.4.2.11?; the 7800's sound since v0.4.2.10; Xenophobe;
 how long the screen is black at `ESC` after a save, and the wait at RETURN on a file; on the 5200 RESET a few seconds into Congo Bongo on the 800,
@@ -27,7 +27,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
    "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
    **v0.4.2.14** adds the folder's list with the music going on, the dance floor and the fine scopes ([TEST-LOG.md](TEST-LOG.md)): the list is the new menu's first piece.
    **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists; **v0.4.2.16** to **.19** mend the pictures the user named.
-   **v0.4.2.20 to .33:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles in Arkanoid; what to try: [TEST-LOG.md](TEST-LOG.md).
+   **v0.4.2.20 to .34:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles; **first: what the two paddle tests on cart 2 show, the 2600's reading waits for it**; what to try: [TEST-LOG.md](TEST-LOG.md).
    Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
    then whether consoles as `.a8p` files on the drive pay.
 2. **The next release**, when the user calls a test build good: its name and the push are their word. Then: the version, the UF2 into `firmware/`, the README's table and the manual's
@@ -39,7 +39,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. **The next release:** is v0.4.2.33 good enough, what is it called, and may it be pushed?
+2. **The next release:** is v0.4.2.34 good enough, what is it called, and may it be pushed?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -57,7 +57,7 @@ Saved up while they are away; ask them together when they are at the PC.
 - **The release has [the review's nine faults](superpowers/specs/2026-12-27-review-findings.md)**, eight in 5200 games; mended since v0.4.2.1. Left there, on purpose: RESET in the 110 ms after a 5200 game's start
   gives MEMO PAD; RealSports Baseball reads no controls for up to a third of a second while it talks; the dot (question 6).
 - **7800:** a line with more colours than the Atari can change in time shows some wrong (One-on-One's scoreboard, streaks in Commando's logo); Fatal Run, Planet Smashers, Impossible Mission and One-on-One show fewer pictures. The core's
-  overlay has 40 bytes left.
+  overlay has 72 bytes left.
 - **8K machines: the menu stays black**: the banner at $1000-$1E7E lies over the OS's screen, and the cart is ready at the last moment. It would take `MEASURE_SETTLE_MS` about 50 and the banner served from $8000-$9FFF (the user's idea; it fits). Not asked for
   as work; nobody here has such a machine.
 - **CTIA machines:** no GTIA modes: videos, NES, Master System and the music's pictures are wrong there.
@@ -140,7 +140,7 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 | Cart | State |
 |---|---|
 | **3** (volume 562177BD) | **v0.4.2.33** since 2026-12-30 13:03, 426 files, about 2 MB free (before it: `2026-12-30-cart3-v04231b` in `cart-files`). `\2600` 123 games, 25 for paddles. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
-| **2** (volume 56217749) | **v0.4.2.33** since 2026-12-30 12:18, 1.3 MB free. `\7800` 25 games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: `\SMS`, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
+| **2** (volume 56217749) | **v0.4.2.34** since 2026-12-30, 0.3 MB free. `\7800` 25 games and `\2600`, each with `0 PADDLE TEST`, `\SMS` six paddle games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: the other `\SMS` games, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
 A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOLUME -Backup FOLDER` (it copies the files first), then eject.
