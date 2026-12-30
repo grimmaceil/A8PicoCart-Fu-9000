@@ -42,7 +42,7 @@ the beginning.** Everything below works on an XL/XE too.
 
 ## After v0.4.2: not released yet
 
-In the test builds, the newest is v0.4.2.25 (29 December 2026). The release, v0.4.2, doesn't have these:
+In the test builds, the newest is v0.4.2.34 (30 December 2026). The release, v0.4.2, doesn't have these:
 
 - **Atari 7800 games** (`.A78`) in full colour (tried); `G` makes one grey.
 - **Saved games**: a NES, Game Boy or Master System cartridge's battery saves are kept on the cart's
@@ -58,6 +58,8 @@ In the test builds, the newest is v0.4.2.25 (29 December 2026). The release, v0.
 - **A menu in a game**, `M`, with the music player's equalizer and filters, and settings kept with the power off (not tried yet):
   [The settings menu](Console-Games.md#the-settings-menu).
 - **Trackers in better sound**, the Amiga's tunes brighter (not tried yet).
+- **The Atari's paddles** in the NES's Arkanoid and in seven Master System games (tried), and on the 7800 (simulation only):
+  [Paddles](Console-Games.md).
 - **`P` pauses a video** (not tried yet): [Videos](Printer-Text-and-Videos.md#videos).
 - **Older `.MED` tunes** of the Amiga, those of MED 2.10 to 3 (tried).
 - **`/CART.LOG`**, a short log for [reporting a problem](Troubleshooting.md#reporting-a-problem).
