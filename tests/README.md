@@ -700,8 +700,8 @@ In `run_tests.sh`. Made-up games, a card and a wait stood in for (`a52shim/`), c
   comes back.
 - **`test_vpad.c`** (`vpad.c`, the pads of every console's session): the record's ten registers, as the 6502 writes
   them, to both ports' pads; a core's map; the session's keys; a trak-ball's and a driving controller's counts into the
-  d-pad, the setting keys; a trak-ball with no setting, looked at once a field at every speed: the way it is rolled and no other, and no stick
-  or pair of paddle buttons taken for one; a Joy2B+'s buttons on the pot lines (228 is a button down only on a line that read below it
+  d-pad, the setting keys; a trak-ball in a game goes through as it is, in a menu's session it is known at every speed: the way it is rolled and
+  no other, and no stick or pair of paddle buttons taken for one; a Joy2B+'s buttons on the pot lines (228 is a button down only on a line that read below it
   before).
 
 Against real games these two cores are compared by hand, outside the repository: the 5200 with atari800, the 7800 with

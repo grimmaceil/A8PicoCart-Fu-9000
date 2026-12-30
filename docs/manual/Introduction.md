@@ -57,7 +57,7 @@ In the test builds, the newest is v0.4.2.25 (29 December 2026). The release, v0.
 - **A memory card** for the 2600 and 7800 games that know one, and **Save prefs** in the pause's menu, which writes game, card and settings (not tried yet): [The memory card](Console-Games.md#the-memory-card).
 - **A menu in a game's pause**, with the music player's equalizer and filters, and settings kept with the power off (not tried yet):
   [The pause's menu](Console-Games.md#the-pauses-menu).
-- **A trak-ball in every menu**, the music player and the console games, with nothing to set (not tried yet): [Console Games](Console-Games.md#keys-of-one-console).
+- **A trak-ball in every menu** and the music player, with nothing to set (not tried yet): [The Menu](The-Menu.md#the-joystick).
 - **Trackers in better sound**, the Amiga's tunes brighter (not tried yet).
 - **`P` pauses a video** (not tried yet): [Videos](Printer-Text-and-Videos.md#videos).
 - **Older `.MED` tunes** of the Amiga, those of MED 2.10 to 3 (tried).

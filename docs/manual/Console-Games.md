@@ -85,12 +85,11 @@ In a pause, `Z`, `X`, `L`, `R` and `C` show once the game goes on (`-` and `=` m
 - **On the 5200** Gorf, Kaboom!, Castle Crisis, Star Wars Arcade, Super Breakout and Missile Command take the
   stick as a place, not a direction: paddles work there as they are, and a joystick moves the place along.
 - **Wizard of Wor** has its one player on the 5200's second controller: the cart gives that one the Atari's port 1.
-- **Trak-ball** (CX22 or CX80, switched to trak-ball): nothing to set. From its first roll up or left the cart knows it, and rolling it is
-  pushing the stick that way, in the pause's menu and in 5200, 7800, NES, Master System and Game Boy games. (In simulation only so far.)
-- **Trak-ball on the 2600:** a game gets the port's lines as they are, once
+- **Trak-ball on the 5200:** a CX22 plays without a key (tried).
+- **Trak-ball on the 2600:** nothing to switch on. A game gets the port's lines as they are, once
   a frame. A real CX22 works; switched to joystick it is a stick in every game.
-- **On the NES and Master System** `T` (or the pause's menu) adds a speed for the trak-ball, and `D` is for a **driving controller** (CX20): it
-  moves the d-pad. Not tried on real ones there yet. A Commodore 1351 mouse in its joystick mode is a
+- **Trak-ball** (CX22 or CX80, switched to trak-ball) and **driving controller** (CX20) on the NES
+  and Master System: they move the d-pad. Not tried on real ones there yet. A Commodore 1351 mouse in its joystick mode is a
   stick, no key.
 
 ## What plays
