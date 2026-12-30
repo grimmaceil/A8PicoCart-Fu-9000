@@ -8,10 +8,9 @@
 
 #include "cvideo.h"
 
-#define OSD_ROWS		8		// lines of text at most, OSD_LINE scan lines each, 20 letters
-#define OSD_LINE		10
-typedef struct { uint8_t y, n, sel, top, held; const char *said; } osd_t;		// (the pause loop's own, no .bss: all 0 is "none open") the band's first row and its rows; the item in
-									// hand, the first shown; what is down of stick and keys; Save prefs's answer
+#define OSD_LINE		9		// scan lines a line of text, 20 letters: all of a console's lines show, the NES's 20 in 180, the Game Boy's 16 in its 1:1 picture's 144
+typedef struct { uint8_t y, n, sel, held; const char *said; } osd_t;		// (the pause loop's own, no .bss: all 0 is "none open") the band's first row and its rows; the item in
+									// hand; what is down of stick and keys; Save prefs's answer
 
 void osd_open(osd_t *o, int m);		// m: CV_NES (the Master System's too), CV_GB, CV_VCS, CV_A52, CV_A78: o->y, o->n
 // a field of the pause: in (vpad.h's RAW_*) moves and changes, then the band into cv's picture. 0: stay, 1: the game goes on, 2: it ends

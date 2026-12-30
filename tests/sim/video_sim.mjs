@@ -554,20 +554,21 @@ let fcache = { seq: -1, dl: NDL }, hostSeen = [];		// (hostSeen[d]: a .NES's fie
 // too, the field after its frame's: field() knows it by its missing marker)
 const nAt = [], pubAt = [], winOf = [], paused = (f) => f > 1 && nAt[f] === nAt[f - 1] && f !== fadeSeq;
 let fadeSeq = -1;
-// The pause's menu (osd.c), as this file's own idea of it: ten rows a line of text round row 120, the letters font8.h's in ANTIC E's codes 0 and 3, the first line inverse.
+// The pause's menu (osd.c), as this file's own idea of it: nine rows a line of text round row 120, every line, the letters font8.h's in ANTIC E's codes 0 and 3, the first line inverse.
 // MENU.px: a byte a pixel, 1: lit. A paused field shows it; the NES's last two show the picture again (its pair of buffers is free then)
 // savenow=: MENUS, the four it goes through (the first line in hand, the last, Save prefs, its answer), each once; MENU: the one in the window as the field starts
 const SAVFILE = (MUS ? 'SETTINGS' : SAVED === 'card' ? 'SAVEKEY' : clipPath.split(/[\\/]/).pop().replace(/\..*/, '').toUpperCase()).padEnd(8) + 'SAV';
+const EQ = ['62Hz', '125Hz', '250Hz', '500Hz', '1kHz', '2kHz', '4kHz'].map((s) => `- ${s}|0dB`);
 const menuPic = (up, said) => {
-	const all = [...(CV === 'GP' ? ['Go on', 'View|Full', 'Brightness|4', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Ports|1 2'] : CV ? ['Go on', 'Picture|Color', 'Left difficulty|B', 'Right difficulty|B', 'Memory card|In', 'Ports|1 2']
-		: ['Go on', 'Picture|Smooth', 'View|Full', 'Equalizer|Off', 'High pass|Off', 'Low pass|Off', 'Port 1|Stick', 'Speed 1|8', 'Port 2|Stick', 'Speed 2|8', 'Ports|1 2']), 'Save prefs' + (said ? '|' + said : ''), 'End the game'];
-	const t = all.slice(up ? -8 : 0, up ? undefined : 8), sel = up && t.length - up;
-	const font = [...fw('font8.h').matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)), n = 10 * t.length, px = new Uint8Array(160 * n);
+	const t = [...(CV === 'GP' ? ['Go on', 'View|Full', 'Brightness|4', 'Equalizer|Off', ...EQ, 'High pass|Off', 'Low pass|Off', 'Ports|1 2'] : CV ? ['Go on', 'Picture|Color', 'Left difficulty|B', 'Right difficulty|B', 'Memory card|In', 'Ports|1 2']
+		: ['Go on', 'Picture|Smooth', 'View|Full', 'Equalizer|Off', ...EQ, 'High pass|Off', 'Low pass|Off', 'Port 1|Stick', 'Speed 1|8', 'Port 2|Stick', 'Speed 2|8', 'Ports|1 2']), 'Save prefs' + (said ? '|' + said : ''), 'End the game'];
+	const sel = up && t.length - up;
+	const font = [...fw('font8.h').matchAll(/0x([0-9A-F]{2})/g)].map((m) => parseInt(m[1], 16)), n = 9 * t.length, px = new Uint8Array(160 * n);
 	t.forEach((s, r) => {
 		const [a, b = ''] = s.split('|'), line = (' ' + a).padEnd(19 - b.length) + b + ' ';
-		for (let y = 0; y < 10; y++) for (let x = 0; x < 160; x++) px[(10 * r + y) * 160 + x] = +(r === sel) ^ (y && y < 9 ? font[8 * ((line.charCodeAt(x >> 3) || 32) - 32) + y - 1] >> (7 - (x & 7)) & 1 : 0);
+		for (let y = 0; y < 9; y++) for (let x = 0; x < 160; x++) px[(9 * r + y) * 160 + x] = +(r === sel) ^ (y ? font[8 * ((line.charCodeAt(x >> 3) || 32) - 32) + y - 1] >> (7 - (x & 7)) & 1 : 0);
 	});
-	return { y: 120 - n / 2, n, px };
+	return { y: 120 - (n >> 1), n, px };
 };
 const MENUS = CLIP || MUS ? [] : SAVENOW < 0 ? [menuPic(0)] : [menuPic(0), menuPic(1), menuPic(2), menuPic(2, 'Done')];
 let MENU = MENUS[0], menuI = 0;

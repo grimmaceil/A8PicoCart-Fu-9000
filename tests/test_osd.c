@@ -1,5 +1,5 @@
 // Host tests for osd.c, the menu in a console game's pause: each console's lines as text (read back out of the picture by the font), stick, trigger and keys, the values it
-// changes, a list longer than the band, the rows around it untouched.
+// changes, every line shown, the rows around it untouched.
 #include <stdio.h>
 #include <string.h>
 #include "osd.h"
@@ -55,7 +55,7 @@ static void start(int mach)
 }
 static void is(const char *const *want, int n)
 {
-	CHECK(o.n == (n < OSD_ROWS ? n : OSD_ROWS) * OSD_LINE && o.y + o.n / 2 == 120, "%d lines from %d", o.n, o.y);
+	CHECK(o.n == n * OSD_LINE && o.y + o.n / 2 == 120 && o.y >= 24 && o.y + o.n <= 216, "%d lines from %d", o.n, o.y);
 	for (int r = 0; r < o.n / OSD_LINE; r++)
 		CHECK(!strcmp(line(&o, r), want[r]), "line %d: \"%s\", not \"%s\"", r, line(&o, r), want[r]);
 }
@@ -66,7 +66,8 @@ int main(void)
 	start(CV_GB);
 	in[RAW_TRIG0] = 0, osd_open(&o, m), osd_field(&o, m, p, in), in[RAW_TRIG0] = 1;
 	CHECK(!osd_field(&o, m, p, in), "fire was down as it opened");
-	is((const char *[]){"* Go on", " View          Full", " Brightness       4", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Ports          1 2", " Save prefs", " End the game"}, 9);
+	is((const char *[]){"* Go on", " View          Full", " Brightness       4", " Equalizer      Off", " - 62Hz         0dB", " - 125Hz        0dB", " - 250Hz        0dB", " - 500Hz        0dB", " - 1kHz         0dB", " - 2kHz         0dB", " - 4kHz         0dB", " High pass      Off", " Low pass       Off", " Ports          1 2", " Save prefs", " End the game"}, 16);
+	CHECK(o.y >= 48 && o.y + o.n <= 192, "%d to %d: outside the 1:1 picture", o.y, o.y + o.n);
 	for (int y = 0; y < 239; y++)
 		CHECK((cv_row(y)[0] == 0x5A) == (y < o.y || y >= o.y + o.n), "row %d", y);
 	CHECK(press(FIRE, -1) == 1, "fire on Go on");
@@ -83,7 +84,7 @@ int main(void)
 	press(0, 0x07);
 	CHECK(set.gb_size == 1 && !strcmp(line(&o, 1), "* View           1:1"), "%s", line(&o, 1));
 	press(0, 0x06), press(UP, -1), press(UP, -1);
-	CHECK(o.sel == 8 && press(0, 0x0C) == 2, "RETURN on End the game");
+	CHECK(o.sel == 15 && press(0, 0x0C) == 2, "RETURN on End the game");
 	press(DOWN, -1);
 	CHECK(o.sel == 0 && osd_key(0x0E) && osd_key(0x21) && !osd_key(0x17), "round, the keys");
 	// held: once
@@ -91,7 +92,7 @@ int main(void)
 	for (int i = 0; i < 60; i++) osd_field(&o, m, p, in);
 	CHECK(o.sel == 1, "held: %d", o.sel);
 	in[RAW_PORTA] = 0xFF, osd_field(&o, m, p, in);
-	// the sound: the bands' lines are there while the equalizer is on; -12 to +12 dB and no further; the corners, the music player's
+	// the sound: the equalizer's bands, its lines there on or off; -12 to +12 dB and no further; the corners, the music player's
 	press(DOWN, -1), press(DOWN, -1), press(RIGHT, -1);
 	CHECK(set.mus.on == 1 && !strcmp(line(&o, 3), "* Equalizer       On") && !strcmp(line(&o, 4), " - 62Hz         0dB") && !strcmp(line(&o, 7), " - 500Hz        0dB"), "%s,%s", line(&o, 3), line(&o, 4));
 	press(DOWN, -1);
@@ -101,22 +102,22 @@ int main(void)
 	CHECK(set.mus.eq[0] == 6 && !strcmp(line(&o, 4), "* - 62Hz       +12dB"), "%d %s", set.mus.eq[0], line(&o, 4));
 	for (int i = 0; i < 6; i++) press(DOWN, -1);
 	press(LEFT, -1);
-	CHECK(set.mus.eq[6] == -1 && !strcmp(line(&o, 7), "* - 4kHz        -2dB"), "%d %s", set.mus.eq[6], line(&o, 7));
+	CHECK(set.mus.eq[6] == -1 && !strcmp(line(&o, 10), "* - 4kHz        -2dB"), "%d %s", set.mus.eq[6], line(&o, 10));
 	press(DOWN, -1), press(LEFT, -1), press(RIGHT, -1), press(RIGHT, -1);
-	CHECK(set.mus.high == 2 && !strcmp(line(&o, 7), "* High pass     60Hz"), "%d %s", set.mus.high, line(&o, 7));
+	CHECK(set.mus.high == 2 && !strcmp(line(&o, 11), "* High pass     60Hz"), "%d %s", set.mus.high, line(&o, 11));
 	press(DOWN, -1), press(FIRE, -1);
-	CHECK(set.mus.low == 1 && !strcmp(line(&o, 7), "* Low pass      6kHz"), "%d %s", set.mus.low, line(&o, 7));
+	CHECK(set.mus.low == 1 && !strcmp(line(&o, 12), "* Low pass      6kHz"), "%d %s", set.mus.low, line(&o, 12));
 	for (int i = 0; i < 9; i++) press(UP, -1);
 	press(LEFT, -1);
-	CHECK(!set.mus.on && !strcmp(line(&o, 0), " View          Full") && !strcmp(line(&o, 2), "* Equalizer      Off") && !strcmp(line(&o, 7), " End the game"), "the list short again: %s, %s", line(&o, 0), line(&o, 7));
+	CHECK(!set.mus.on && !strcmp(line(&o, 0), " Go on") && !strcmp(line(&o, 3), "* Equalizer      Off") && !strcmp(line(&o, 4), " - 62Hz       +12dB") && !strcmp(line(&o, 15), " End the game"), "all of it still: %s, %s", line(&o, 3), line(&o, 15));
 	memset(&set.mus, 0, sizeof set.mus);
 	// Save prefs: the game's and the settings, once a fire, the menu stays; left and right are nothing to it
-	for (int i = 0; i < 4; i++) press(DOWN, -1);
+	for (int i = 0; i < 11; i++) press(DOWN, -1);
 	press(RIGHT, -1);
-	CHECK(!saves && !strcmp(line(&o, 6), "* Save prefs"), "%d %s", saves, line(&o, 6));
-	CHECK(!press(FIRE, -1) && saves == 17 && !strcmp(line(&o, 6), "* Save prefs    Done"), "%d %s", saves, line(&o, 6));
+	CHECK(!saves && !strcmp(line(&o, 14), "* Save prefs"), "%d %s", saves, line(&o, 14));
+	CHECK(!press(FIRE, -1) && saves == 17 && !strcmp(line(&o, 14), "* Save prefs    Done"), "%d %s", saves, line(&o, 14));
 	no = "Drive full: not saved", press(0, 0x0C);
-	CHECK(saves == 34 && !strcmp(line(&o, 6), "* Save prefs  Failed"), "%d %s", saves, line(&o, 6));
+	CHECK(saves == 34 && !strcmp(line(&o, 14), "* Save prefs  Failed"), "%d %s", saves, line(&o, 14));
 	no = 0;
 
 	// the 2600: its switches, both sticks move the menu; the ports by the key the core must see
@@ -143,22 +144,23 @@ int main(void)
 	start(CV_A52);
 	is((const char *[]){"* Go on", " Ports          1 2", " End the game"}, 3);
 
-	// the NES: more lines than the band; a port's device sets its decoder; the stick goes on moving the menu after that
+	// the NES: the most lines, all of them shown; a port's device sets its decoder; the stick goes on moving the menu after that
 	start(CV_NES);
-	is((const char *[]){"* Go on", " Picture     Smooth", " View          Full", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Port 1       Stick", " Speed 1          8"}, 13);
+	is((const char *[]){"* Go on", " Picture     Smooth", " View          Full", " Equalizer      Off", " - 62Hz         0dB", " - 125Hz        0dB", " - 250Hz        0dB", " - 500Hz        0dB", " - 1kHz         0dB", " - 2kHz         0dB", " - 4kHz         0dB", " High pass      Off", " Low pass       Off", " Port 1       Stick", " Speed 1          8",
+		" Port 2       Stick", " Speed 2          8", " Ports          1 2", " Save prefs", " End the game"}, 20);
 	press(DOWN, -1), press(FIRE, -1), press(DOWN, -1);
-	for (int i = 0; i < 4; i++) press(DOWN, -1);
+	for (int i = 0; i < 11; i++) press(DOWN, -1);
 	press(RIGHT, -1);
-	CHECK(set.sharp == 1 && p[0].dev == 1 && !p[1].dev && vpad_irq.dec[0] && !vpad_irq.dec[1] && !strcmp(line(&o, 6), "* Port 1   Trak-ball"), "%s", line(&o, 6));
+	CHECK(set.sharp == 1 && p[0].dev == 1 && !p[1].dev && vpad_irq.dec[0] && !vpad_irq.dec[1] && !strcmp(line(&o, 13), "* Port 1   Trak-ball"), "%s", line(&o, 13));
 	press(DOWN, -1);
-	CHECK(o.sel == 7, "the stick after Trak-ball: %d", o.sel);
+	CHECK(o.sel == 14, "the stick after Trak-ball: %d", o.sel);
 	press(UP, -1);
 	press(0, 0x0F), press(0, 0x06);
-	CHECK(p[0].sp == 1 && !strcmp(line(&o, 7), "* Speed 1          7"), "speed %d", p[0].sp);
+	CHECK(p[0].sp == 1 && !strcmp(line(&o, 14), "* Speed 1          7"), "speed %d", p[0].sp);
 	for (int i = 0; i < 5; i++) press(0, 0x0F);
-	CHECK(o.top == 5 && !strcmp(line(&o, 7), "* End the game") && !strcmp(line(&o, 0), " Low pass       Off"), "%d %s", o.top, line(&o, 7));
+	CHECK(!strcmp(line(&o, 19), "* End the game") && !strcmp(line(&o, 0), " Go on"), "%s", line(&o, 19));
 	press(0, 0x0F);
-	CHECK(o.top == 0 && !strcmp(line(&o, 0), "* Go on"), "%s", line(&o, 0));
-	printf("test_osd (the lines, stick and keys, the values, the ports, a long list): %s\n", bad ? "FAIL" : "PASS");
+	CHECK(!strcmp(line(&o, 0), "* Go on"), "%s", line(&o, 0));
+	printf("test_osd (the lines, stick and keys, the values, the ports, every line shown): %s\n", bad ? "FAIL" : "PASS");
 	return bad != 0;
 }

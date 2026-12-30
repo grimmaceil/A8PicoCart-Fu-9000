@@ -739,7 +739,7 @@ they must show from the consoles' documents, not from the core.
   against bytes written out by hand; the sound of the consoles: without a filter the levels of v0.4.2.23 to the bit, the
   high and low pass and the equalizer by a sine through them, a boost turned down instead of cut off.
 - **`test_osd.c`** (`osd.c`), the pause's menu: each console's lines read back out of the picture by the font, stick, fire and
-  keys, every kind of value, the bands' lines that come and go, a list longer than the band. In `vsim`: `pause=FRAME` with
+  keys, every kind of value, every line on the screen (the NES's 20), inside the Game Boy's 1:1 picture. In `vsim`: `pause=FRAME` with
   `.fire` (Go on), `.esc`, `.end` (End the game). Save prefs on the whole cart, core 1 beside the flash writes, and a 2600's memory card: `video_run.sh`'s `savenow=`, `saved=card`.
 - **`test_cplayer.py`** (`cplayer.h`, the 6502's side of a Game Boy, 2600 or music session), cycle by cycle with ANTIC's
   DMA: each of the six registers once a line, on its cycle; every WSYNC by cycle 103; the split, the inputs, the end,

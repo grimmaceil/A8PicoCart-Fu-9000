@@ -7,7 +7,7 @@
 extern const uint8_t font8[96][8];		// (music.c's)
 
 enum { NES = 1 << CV_NES, GB = 1 << CV_GB, VCS = 1 << CV_VCS, A52 = 1 << CV_A52, A78 = 1 << CV_A78, ALL = NES | GB | VCS | A52 | A78 };
-enum { VAL, GO, END, SAVE, PORTS, DEV, SPEED, BAND };	// a line's kind: VAL n values of bits sh on in *v; BAND: the equalizer's *v, -6 to 6, shown while that is on; DEV, SPEED: the port sh's (vpad_set's keys)
+enum { VAL, GO, END, SAVE, PORTS, DEV, SPEED, BAND };	// a line's kind: VAL n values of bits sh on in *v; BAND: the equalizer's *v, -6 to 6; DEV, SPEED: the port sh's (vpad_set's keys)
 static const char db[] = "-12dB\0-10dB\0" "-8dB\0" "-6dB\0" "-4dB\0" "-2dB\0" "0dB\0" "+2dB\0" "+4dB\0" "+6dB\0" "+8dB\0" "+10dB\0" "+12dB";
 #define EQ(i, name)	{NES | GB, BAND, 13, 0, (uint8_t *)&set.mus.eq[i], name, db}
 static const struct { uint8_t m, kind, n, sh, *v; const char *name, *word; } item[] = {		// (word: the values', each after the one before's 0)
@@ -39,7 +39,7 @@ static int nth(int m, int k)		// the machine's line k, its place in item; past t
 {
 	int i = -1;
 	for (k++; k; k--)
-		while (++i < ITEMS && (!(item[i].m >> m & 1) || (item[i].kind == BAND && !set.mus.on)));
+		while (++i < ITEMS && !(item[i].m >> m & 1));
 	return i;
 }
 static int lines(int m)
@@ -77,9 +77,8 @@ bool osd_key(uint8_t k) { return k == 0x0E || k == 0x0F || k == 0x06 || k == 0x0
 
 void osd_open(osd_t *o, int m)
 {
-	int n = lines(m);
-	o->n = (n < OSD_ROWS ? n : OSD_ROWS) * OSD_LINE, o->y = 120 - o->n / 2;
-	o->sel = o->top = 0, o->held = 0xFF;		// (what is down as it opens counts once it was up)
+	o->n = lines(m) * OSD_LINE, o->y = 120 - o->n / 2;
+	o->sel = 0, o->held = 0xFF;		// (what is down as it opens counts once it was up)
 }
 
 int osd_field(osd_t *o, int m, vpad_t p[2], const uint8_t *in)
@@ -105,22 +104,18 @@ int osd_field(osd_t *o, int m, vpad_t p[2], const uint8_t *in)
 		return item[i].kind == GO ? 1 : 2;
 	else if (down & 3)
 		o->sel = (o->sel + (down & 1 ? n - 1 : 1)) % n;
-	int rows = o->n / OSD_LINE;
-	n = lines(m) - rows;		// (the equalizer turned off takes its bands' lines away)
-	o->top = o->top > n ? n : o->top;
-	o->top = o->sel < o->top ? o->sel : o->sel >= o->top + rows ? o->sel - rows + 1 : o->top;
 
-	for (int r = 0; r < rows; r++) {
+	for (int r = 0; r < n; r++) {
 		char t[20];
-		uint8_t x = o->top + r == o->sel ? 0xFF : 0;
-		i = nth(m, o->top + r);
+		uint8_t x = r == o->sel ? 0xFF : 0;
+		i = nth(m, r);
 		const char *w = item[i].kind == SAVE && o->said ? o->said : cv_word(item[i].word, value(i, p));
 		memset(t, ' ', sizeof t);
 		memcpy(t + 1, item[i].name, strlen(item[i].name)), memcpy(t + 19 - strlen(w), w, strlen(w));
 		for (int l = 0; l < OSD_LINE; l++) {
 			uint8_t *d = cv_row(o->y + r * OSD_LINE + l);
 			for (int c = 0; c < 20; c++) {
-				int g = x ^ (l && l < 9 ? font8[t[c] - 32][l - 1] : 0), u;
+				int g = x ^ (l ? font8[t[c] - 32][l - 1] : 0), u;
 				for (int h = 4; h >= 0; h -= 4)			// four pixels a byte, each its bit twice: codes 0 and 3
 					u = g >> h & 15, u = (u | u << 2) & 0x33, u = (u | u << 1) & 0x55, *d++ = u * 3;
 			}
