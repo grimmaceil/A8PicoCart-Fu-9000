@@ -19,14 +19,12 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
-## v0.4.2.27: a trak-ball in every menu, Save prefs
+## v0.4.2.29: Save prefs; no trak-ball code
 
-**On cart 2** since 2026-12-29 (369 files the same after it), not tried yet. Commit `45d3b12`, md5 `75f5e65b6120876773806e3a2aee78cc`. The user, on v0.4.2.25: "The trackball doesn't work in the cart menus and as soon as it is selected you lose control"; ""Save State" in osd should be
-"save Prefs"". The pause's menu left out a port set to Trak-ball, its button too; the cart's menu took the ball's lines for a stick's. Now a ball shows itself (its motion line changes while its direction's is down: no stick), in the
-cart's menu, the pause's, the player and the games but the 2600's, whose games get the lines; what is in the port counts, not what it is set to. The menu's line is **Save prefs**, its answer Done or Failed; it writes game, card and settings as before.
-**Suites:** the bus simulation 534 runs and the simulated Atari's players 152, 0 unexpected; Altirra 6 parts, 0 failures; `run_tests` rc 0, with `test_menu_stick`, new.
-To try, a CX22 switched to trak-ball, its first roll up or left: the cart's menu, a page on and back, fire; `P` in a NES game, Port 1 to Trak-ball with the stick, then on with the stick, then with the ball; the music player;
-a 5200 game (Centipede), a Game Boy game. Known: in the pause's menu and the games that read the port once a field, a roll of about 60 counts a second goes slower than one beside it.
+**On cart 3** since 2026-12-30 (406 files the same after it). Commit `f6ca27c`, md5 `fc25a7c158fbb34de61da43536c3d5e3`: v0.4.2.25 and two changes. The pause's menu has **Save prefs** (answers Done, Failed) for Save now; and it takes the joystick whatever the port is set to (the user: "as soon as it is selected you lose control"): a condition less.
+**v0.4.2.27** (`45d3b12`, on cart 2 since 2026-12-29) and **.28** (`400d25e`, never flashed) had code for a trak-ball in the menus, the player and the games: **out again**. The user, 2026-12-30: "NO NO TRACKBALL CODE, TRACKBALL SUCKS IN THE MENU"; "it works
+fine on the 7800 2600 5200 and a8 already. It's like a joystick and doesn't need any special care. The paddles work already too. I just haven't tested the encoder style driving paddle successfully, mine might be bad."
+**Suites:** the simulated Atari's players 152 runs, 0 unexpected; `run_tests` rc 0. The bus simulation and Altirra not again: the menu's program and the engine are v0.4.2.25's, byte for byte but the version.
 
 ## v0.4.2.26: the dance floor's pictures two fields each (a trial, not merged)
 

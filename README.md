@@ -588,7 +588,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * v0.4.2.23: `P` in a NES, Master System, Game Boy or 2600 game opens a menu of its settings, kept in `/SETTINGS.SAV`. Not tried yet.
   * v0.4.2.24: the music player's equalizer and filters in NES, Master System and Game Boy games. Not tried yet.
   * v0.4.2.25: a memory card (SaveKey) for the 2600 and 7800 games that know one, Save now, the pause's menu in 7800 and 5200 games too. Not tried yet.
-  * v0.4.2.27: a trak-ball works in every menu, the music player and console games, with nothing to set; Save now is Save prefs. Not tried yet.
+  * v0.4.2.29: Save now is Save prefs; the joystick keeps the pause's menu whatever a port is set to. Not tried yet.
 
 ## Credits
 

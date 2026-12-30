@@ -43,7 +43,7 @@ below change, and what the console has of these: **Memory card** ([2600 and 7800
 your TV is set once. **Equalizer:** on, its seven bands show below it, each from -12 to +12 dB. **High pass** takes away low tones, **low pass** high
 ones. The game is silent in the menu: you hear a change when it goes on.
 
-A port with a trak-ball or a driving controller doesn't move the menu; the other port and the keys do.
+A joystick in either port moves it, whatever the port is set to.
 
 ## Keys of one console
 
@@ -84,9 +84,7 @@ In a pause, `Z`, `X`, `L`, `R` and `C` show once the game goes on (`-` and `=` m
 - **On the 5200** Gorf, Kaboom!, Castle Crisis, Star Wars Arcade, Super Breakout and Missile Command take the
   stick as a place, not a direction: paddles work there as they are, and a joystick moves the place along.
 - **Wizard of Wor** has its one player on the 5200's second controller: the cart gives that one the Atari's port 1.
-- **Trak-ball on the 5200:** a CX22 plays without a key (tried).
-- **Trak-ball on the 2600:** nothing to switch on. A game gets the port's lines as they are, once
-  a frame. A real CX22 works; switched to joystick it is a stick in every game.
+- **Trak-ball on the 2600, 5200 and 7800:** nothing to switch on; a CX22 plays like a joystick (tried). Paddles work in 2600 games and in the 5200 games above (tried).
 - **Trak-ball** (CX22 or CX80, switched to trak-ball) and **driving controller** (CX20) on the NES
   and Master System: they move the d-pad. Not tried on real ones there yet. A Commodore 1351 mouse in its joystick mode is a
   stick, no key.
@@ -162,7 +160,7 @@ colours are the Atari's own. It can have 25 of them on a line where the Atari ha
 - **The picture:** mostly the 7800's. In a line with many colours a small thing can have a near colour for a moment; in the fine lines (320 pixels: text, One-on-One
   Basketball, Tower Toppler) a colour can be off by more. `G` makes the picture grey, with fewer colours to go wrong.
 - **When a lot moves** (Fatal Run, Planet Smashers) some pictures are left out; the game keeps its speed and its sound.
-- **Not there:** light guns, paddles and trak-ball, the two difficulty switches, the high score cartridge, a YM2151, the boards of some newer homebrews
+- **Not there:** light guns, paddles, the two difficulty switches, the high score cartridge, a YM2151, the boards of some newer homebrews
   (`7800: board not supported`); a PAL Atari's right speed.
 - A `.A78` holds 7800 games alone: a 2600 game is a `.A26`.
 

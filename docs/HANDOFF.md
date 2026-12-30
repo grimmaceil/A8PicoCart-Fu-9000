@@ -9,11 +9,12 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Nothing since v0.4.2 is pushed (2026-12-27: `main`, tag and release `v0.4.2`) |
 | The release | **v0.4.2**, firmware commit `55f266f`, `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`) |
-| The test build | **v0.4.2.27**, commit `45d3b12`, md5 `75f5e65b6120876773806e3a2aee78cc`: videos on the shared player, trackers at twice the rate, the pause's menu in every console, the sound's filters, kept settings, a memory card, Save prefs, a trak-ball in every menu; on cart 2 since 2026-12-29. Cart 3 has v0.4.2.25. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.4.2.29**, commit `f6ca27c`, md5 `fc25a7c158fbb34de61da43536c3d5e3`: videos on the shared player, trackers at twice the rate, the pause's menu in every console, the sound's filters, kept settings, a memory card, Save prefs; on cart 3 since 2026-12-30. Cart 2 has v0.4.2.27, whose trak-ball code is out again. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-29, the PDF made from them. They describe the test build; what the release hasn't got is said once, on the manual's list and in the README |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
-Tower Toppler "better", saves both ways (Super Mario Land 2 on the 800XL), RESET from a game, the two MED 4 tunes play.
+Tower Toppler "better", saves both ways (Super Mario Land 2 on the 800XL), RESET from a game, the two MED 4 tunes play, a trak-ball in
+7800, 2600, 5200 and the Atari's own games, and the paddles (2026-12-30: "like a joystick"; **no trak-ball code, in the menus neither**).
 
 **Not reported yet:** Commando's title; Xevious and Impossible Mission, as smooth as before v0.4.2.11?; the 7800's sound since v0.4.2.10; Xenophobe;
 how long the screen is black at `ESC` after a save, and the wait at RETURN on a file; on the 5200 RESET a few seconds into Congo Bongo on the 800,
@@ -26,7 +27,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
    "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
    **v0.4.2.14** adds the folder's list with the music going on, the dance floor and the fine scopes ([TEST-LOG.md](TEST-LOG.md)): the list is the new menu's first piece.
    **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists; **v0.4.2.16** to **.19** mend the pictures the user named.
-   **v0.4.2.20 to .27:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the pause's menu and its sound, a memory card, a trak-ball in every menu; what to try: [TEST-LOG.md](TEST-LOG.md).
+   **v0.4.2.20 to .29:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the pause's menu and its sound, a memory card; what to try: [TEST-LOG.md](TEST-LOG.md).
    Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
    then whether consoles as `.a8p` files on the drive pay.
 2. **The next release**, when the user calls a test build good: its name and the push are their word. Then: the version, the UF2 into `firmware/`, the README's table and the manual's
@@ -37,8 +38,8 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 Saved up while they are away; ask them together when they are at the PC.
 
-1. v0.4.2.27 on cart 3 too, once it has been tried on cart 2? And the dance floor: a comb's edges, or one line across?
-2. **The next release:** is v0.4.2.27 good enough, what is it called, and may it be pushed?
+1. v0.4.2.29 on cart 2 too? And the dance floor: a comb's edges, or one line across?
+2. **The next release:** is v0.4.2.29 good enough, what is it called, and may it be pushed?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -70,7 +71,7 @@ Saved up while they are away; ask them together when they are at the PC.
 **Seen once, not again:** `NO DRIVE` for D2: in the ten-disk test with bank 3 (2026-12-01).
 
 **Never tried on hardware:** a PAL, mixed or SECAM machine; an XE since v0.2.2; a 400 since v0.3 (a user with a 48K one offered to test:
-[issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1)); an `.MP3` or `.AY`; the Joy2B+'s second button and a driving controller; CAR 53, 59, 69, 70; the printer, the text reader and Remember since 2026-12-01.
+[issue 1](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/1)); an `.MP3` or `.AY`; the Joy2B+'s second button; a driving controller (the user's may be bad); CAR 53, 59, 69, 70; the printer, the text reader and Remember since 2026-12-01.
 
 **Later, in the user's order when it comes up**
 
