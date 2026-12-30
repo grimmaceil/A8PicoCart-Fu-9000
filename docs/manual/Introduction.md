@@ -13,10 +13,9 @@ the beginning.** Everything below works on an XL/XE too.
 
 ![The menu](../../images/manual/menu-root.png)
 
-**The current release is v0.4.2** (27 December 2026):
+**The current release is v0.5** (30 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.4.2-b8a18492.uf2`). These pages are its manual, and name what
-[came after it](#after-v042-not-released-yet); the same pages make `A8PicoCart Manual.pdf` in the repository.
+(`a8_pico_cart-v0.5-a48add87.uf2`). These pages are its manual; the same pages make `A8PicoCart Manual.pdf` in the repository.
 
 ## What it does
 
@@ -40,9 +39,7 @@ the beginning.** Everything below works on an XL/XE too.
 
 "Tried" below means on a real Atari: an NTSC 800 and an NTSC 800XL. No PAL Atari has run it yet.
 
-## After v0.4.2: not released yet
-
-In the test builds, the newest is v0.4.2.34 (30 December 2026). The release, v0.4.2, doesn't have these:
+## New in v0.5
 
 **For the Atari itself**
 
@@ -63,7 +60,7 @@ In the test builds, the newest is v0.4.2.34 (30 December 2026). The release, v0.
 - **Saved games:** a NES, Game Boy or Master System cartridge's battery saves, on the cart's drive: [Saved games](Console-Games.md#saved-games).
 - **A memory card** for the 2600 and 7800 games that know one: [The memory card](Console-Games.md#the-memory-card).
 - **The Atari's paddles** in the NES's Arkanoid, in seven Master System games and on the 7800: [Paddles](Console-Games.md#paddles).
-- **Atari 5200 games:** right sound and colours in the 27 games where v0.4.2 slips for a while, and RESET no
+- **Atari 5200 games:** right sound and colours in the 27 games where v0.4.2 slipped for a while, and RESET no
   longer locks up a 400/800 in ten of them.
 
 Tried, but for these, which run in simulation and have no report from a real Atari yet: playlists, `P` in a video, the memory card, a NES or Master System game's
@@ -109,7 +106,7 @@ save, and paddles on the 7800. Which controllers are proven: [the list](Console-
 - 48K for a 32K 400/800 under cartridges too.
 - The USB drive no longer damages files on a much-used, nearly full drive.
   **Coming from v0.2.2, the original firmware or a build before v0.2.23,
-  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v042)**:
+  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v05)**:
   the drive is made again once.
 - Street Fighter II (sf2) runs right on the XL/XE.
 

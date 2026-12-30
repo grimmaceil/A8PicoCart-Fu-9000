@@ -15,7 +15,7 @@ slot only (why: [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge
 1. **Put the firmware on the cart** (once, and for each new release):
    [USB Drive and Firmware](USB-Drive-and-Firmware.md#flashing). Coming from
    the original A8PicoCart firmware, v0.2.2, or any build before v0.2.23,
-   follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v042)
+   follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v05)
    instead.
 2. **Copy your files to `A8-PICOCART`** from the PC: `.CAR`, `.ROM` and
    `.BIN` (cartridges), `.XEX` (programs), `.ATR`, `.XFD` and `.ATX` (disks),

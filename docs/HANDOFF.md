@@ -7,10 +7,10 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Nothing since v0.4.2 is pushed (2026-12-27: `main`, tag and release `v0.4.2`) |
-| The release | **v0.4.2**, firmware commit `55f266f`, `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`) |
-| The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`: paddles in the NES's Arkanoid, on the Master System and the 7800, the dancer's shoulders, videos on the shared player, trackers at twice the rate, a settings menu in every console (`M`, all of it at once; `P` only pauses), the sound's filters, kept settings, a memory card, Save prefs; on carts 2 and 3 since 2026-12-30. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
-| The documents | Gone through against the code on 2026-12-29, the PDF made from them. They describe the test build; what the release hasn't got is said once, on the manual's list and in the README |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. **v0.5 is made and not pushed**: `main`, the tag and the release page on GitHub are v0.4.2's (2026-12-27) |
+| The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On no cart yet. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
+| The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`, on carts 2 and 3 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The documents | Gone through against the code on 2026-12-30, for v0.5: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
 Tower Toppler "better", saves both ways (Super Mario Land 2 on the 800XL), RESET from a game, the two MED 4 tunes play, a trak-ball in
@@ -30,8 +30,8 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
    **v0.4.2.20 to .34:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles; the 2600's reading is right (its test "seems fine"); open: the 7800's paddle test, the trak-ball games on the NES, Master System and Game Boy; the Master System's paddles work, OutRun with the knob centered first (2026-12-30: "It all works!"); what to try: [TEST-LOG.md](TEST-LOG.md).
    Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
    then whether consoles as `.a8p` files on the drive pay.
-2. **The next release**, when the user calls a test build good: its name and the push are their word. Then: the version, the UF2 into `firmware/`, the README's table and the manual's
-   list "After v0.4.2", `tools/mkmenupics.py`, the PDF, `CITATION.cff`, the release page with `LICENSE` and `NOTICE`. `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
+2. **Push v0.5**, on the user's word, once it has run on their Atari: `main`, the tag `v0.5`, the release page with the UF2, `LICENSE` and `NOTICE`. `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
+   **A release's papers:** the version, the UF2 into `firmware/` (the old one stays in its tag), the README's table, block and changelog, the manual's list "New in", `NOTICE` section 8, `tools/mkmenupics.py`, `tools/manual-cover.html`, `CITATION.cff`, the PDF.
 3. Then the [open list](#open).
 
 ## Questions for the user
@@ -39,7 +39,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. **The next release:** is v0.4.2.34 good enough, what is it called, and may it be pushed?
+2. **v0.5:** does it run on their Atari, and may it be pushed?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -54,7 +54,7 @@ Saved up while they are away; ask them together when they are at the PC.
 
 **Faults known** (first check what a game needs, RAM, OS, BASIC, NTSC or PAL, against the machine it failed on)
 
-- **The release has [the review's nine faults](superpowers/specs/2026-12-27-review-findings.md)**, eight in 5200 games; mended since v0.4.2.1. Left there, on purpose: RESET in the 110 ms after a 5200 game's start
+- **5200:** left as it is, on purpose ([the review](superpowers/specs/2026-12-27-review-findings.md)): RESET in the 110 ms after a 5200 game's start
   gives MEMO PAD; RealSports Baseball reads no controls for up to a third of a second while it talks; the dot (question 6).
 - **7800:** a line with more colours than the Atari can change in time shows some wrong (One-on-One's scoreboard, streaks in Commando's logo); Fatal Run, Planet Smashers, Impossible Mission and One-on-One show fewer pictures. The core's
   overlay has 72 bytes left.
@@ -128,7 +128,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - **Rules:** one path, the simplest; tight code, dense comments (say so in every brief for an agent that writes code); the real machines decide; retest only what failed.
 - **Before a build goes on the cart:** the gates in [DEVELOPMENT.md](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart), then the user's yes.
 - **Emulation and suites run on the network's machines, not on this PC** (hal9000 is the fastest), through the one line `~/.atari-bench/dispatch.py`: [DEVELOPMENT.md](DEVELOPMENT.md#the-bench). Agents too.
-- **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's changelog, the manual's page and its list "After v0.4.2". At a release, read the known issues through ([Troubleshooting](manual/Troubleshooting.md), README): only what is still true.
+- **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's changelog, the manual's page and its list of what the release hasn't got ("After v0.5"; none yet). At a release, read the known issues through ([Troubleshooting](manual/Troubleshooting.md), README): only what is still true.
 - **After a change to a document:** `python .superpowers/tools-2026-12-24/docs26/lnk.py .` (0 bad), `python tests/check_private.py .` (PASS); after one to the manual `python tools/mkmanual.py`.
 - Commits on the work branch only, small, the reason in the message.
 - **Sessions start in `source\A8PicoCart-NES`** (the user's remote can't change folders): its `CLAUDE.md` points here, every command begins with a `cd` to this folder.

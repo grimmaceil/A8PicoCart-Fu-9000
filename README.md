@@ -15,7 +15,7 @@ a 400/800, and that was just the beginning:**
 | 25 December, v0.4 (released) | Cartridge files known by what is in them, with a list to pick from; programs to 4 MB, tapes in two parts, videos on NTSC and PAL; a drive that outlives a power cut. And [games of four other consoles](#games-of-other-consoles) |
 | 26 December, v0.4.1 (released) | [Music](#music): the Atari's own, C64, Amiga, Atari ST, Spectrum, PC and console tunes, and MP3, with pictures that move to them |
 | 27 December, v0.4.2 (released) | [Atari 5200 games](#games-of-other-consoles) in full colour; an Atari with 16K starts by itself |
-| 28 to 30 December, test builds | [After v0.4.2](#after-v042-not-released-yet): the music player's controls, playlists and screen savers; Atari 7800 games in full colour, a settings menu, saved games, paddles; better sound |
+| 30 December, v0.5 (released) | [Music with controls](#music), an equalizer, playlists and screen savers; [Atari 7800 games](#games-of-other-consoles) in full colour, a settings menu, saved games and paddles for the consoles; better sound |
 
 > **For the Atari, 400 to XE:** [64 cartridge types](#cartridges), 2K to 4 MB, 30 more than the
 > original; [disks, tapes and programs](#disks-tapes-and-programs); a printer, a text reader and
@@ -29,25 +29,20 @@ a 400/800, and that was just the beginning:**
 > follows below. Same PCB and purple Pico clone as the original: only the
 > firmware changes.
 >
-> **The release is v0.4.2** (2026-12-27):
-> [`firmware/a8_pico_cart-v0.4.2-b8a18492.uf2`](firmware/a8_pico_cart-v0.4.2-b8a18492.uf2),
-> md5 `b8a1849274ac7b50867f17c13af701df`, the only firmware file in
+> **The release is v0.5** (2026-12-30):
+> [`firmware/a8_pico_cart-v0.5-a48add87.uf2`](firmware/a8_pico_cart-v0.5-a48add87.uf2),
+> md5 `a48add877553a87a9bcb74dfb9ffa427`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
-> New since v0.4.1:
+> New since v0.4.2:
 >
-> - **Atari 5200 games:** `.A52` files, and `.CAR` files of the 5200's types, in the 5200's own colours, with
->   joystick, paddles or trak-ball ([keys](#games-of-other-consoles)).
-> - **A 400/800 with only 16K** starts the menu at power-on (it went to the Memo Pad).
-> - **Programs and tapes** show their screen on a machine with 16K, and with 32K when `K=48K` is off (it stayed black).
+> - **Music with controls:** an equalizer, high and low pass, back and on in a tune, a loop, playlists, the folder's list with the music going on, and fifteen pictures
+>   that are screen savers too, in the menu as well ([keys](#music)).
+> - **Atari 7800 games** (`.A78`) in full colour ([keys](#games-of-other-consoles)).
+> - **For all the consoles:** `M`, a menu of picture, sound and ports, kept with the power off; saved games; a memory card for the 2600 and 7800; the Atari's paddles on the
+>   NES and the Master System; and `-` `=` for a Game Boy that is too bright on a TV.
+> - **Clearer sound** everywhere, and the Atari 5200's games mended.
 >
-> New in v0.4.1, since v0.4:
->
-> - **Music:** RETURN on a tune plays it, with pictures that move to it: `.SAP`, `.SID`, `.MOD`, `.MED`, `.YM`, `.PT3`, `.NSF`,
->   `.SPC`, `.MP3` and [many more](#music).
-> - **Mr. Robot** starts without asking for RETURN, and the cart writes no log files any more.
-> - **Master System games:** hi-hats that were silent are heard.
->
-> What the test builds have added since: [After v0.4.2](#after-v042-not-released-yet). Version by version: the [Changelog](#changelog).
+> All of it: [New in v0.5](#new-in-v05). Version by version: the [Changelog](#changelog).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in
@@ -58,9 +53,9 @@ a 400/800, and that was just the beginning:**
 > plugging it into a PC by USB, and copy the UF2 to the `RPI-RP2` drive
 > that appears. The cart comes back as the `A8-PICOCART` drive: copy your
 > `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files,
-> your music, and the consoles' `.A78` (after v0.4.2), `.A52`, `.A26`, `.NES`, `.GB`, `.GBC` and `.SMS` there, in folders if you like, and eject it before unplugging. **Coming
+> your music, and the consoles' `.A78`, `.A52`, `.A26`, `.NES`, `.GB`, `.GBC` and `.SMS` there, in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
-> take the [upgrade steps](#upgrading-to-v042) instead:** the drive is made
+> take the [upgrade steps](#upgrading-to-v05) instead:** the drive is made
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
@@ -70,11 +65,9 @@ a 400/800, and that was just the beginning:**
 ![The menu after power-on, on an 800XL](images/manual/menu-root.png)
 
 None of this is in the original A8PicoCart (upstream's last firmware, 2023-10-29). It is all in the
-release, v0.4.2, but for the first list.
+release, v0.5.
 
-### After v0.4.2: not released yet
-
-In the test builds; the newest is v0.4.2.34 (2026-12-30).
+### New in v0.5
 
 - **For the Atari itself:** [music with controls](#music), an equalizer and filters, the folder's list with the music going on, playlists, fifteen pictures and
   a screen saver, in the menu too; clearer sound; `P` pauses a video; older `.MED` tunes; `/CART.LOG`, a short log for reporting a problem.
@@ -83,7 +76,7 @@ In the test builds; the newest is v0.4.2.34 (2026-12-30).
   NES's Arkanoid and seven Master System games.
 - **Mended in the 5200's games:** a sound or a colour that went wrong for a while in 27 of 71; RESET no longer locks up a 400/800.
 
-One by one, and what has no report from a real Atari yet: [the manual's list](docs/manual/Introduction.md#after-v042-not-released-yet).
+One by one, and what has no report from a real Atari yet: [the manual's list](docs/manual/Introduction.md#new-in-v05).
 
 ### The Atari 400 and 800
 
@@ -200,11 +193,11 @@ through POKEY's four volume registers, as the videos' sound.
 - **Other computers':** C64 (`.SID`), Amiga (`.MOD`, `.MED`, `.AHX`, `.HVL`), Atari ST (`.VGZ`, `.YM`; `.SNDH` through
   [`tools/sndh2vgz`](tools/sndh2vgz/README.md) on a PC), Spectrum and Amstrad (`.PT3`, `.AY`, `.VTX`), PC (`.S3M`, `.XM`, `.IT`).
 - **Consoles':** `.NSF`, `.GBS`, `.SPC`, and the Mega Drive's and Master System's `.VGM` and `.VGZ`. And `.MP3`, up to 8 MB.
-- **Fifteen pictures and seven sets of colours** (six pictures in v0.4.2).
+- **Fifteen pictures and seven sets of colours**.
 
 ![The player's controls](images/manual/music-controls.png)
 
-Under the picture are the controls (after v0.4.2). **Up and down pick one, left and right change it:** the file, the time (10 seconds back and on), the loop, the tune in the
+Under the picture are the controls. **Up and down pick one, left and right change it:** the file, the time (10 seconds back and on), the loop, the tune in the
 file, the phosphor saver, the equalizer, the high and low pass, the picture, the colours.
 
 | Key | What it does |
@@ -221,7 +214,7 @@ Every control, every file type and what isn't played: [Music](docs/manual/Music.
 
 ### Games of other consoles
 
-`.A78` (Atari 7800, [after v0.4.2](#after-v042-not-released-yet)), `.A52` (Atari 5200), `.A26` (Atari 2600; its `.BIN` and `.ROM` too), `.NES`, `.GB`, `.GBC`
+`.A78` (Atari 7800), `.A52` (Atari 5200), `.A26` (Atari 2600; its `.BIN` and `.ROM` too), `.NES`, `.GB`, `.GBC`
 and `.SMS` (Sega Master System) files play from the menu
 like the Atari's own, picture and sound, on every machine. The keys are the same in all of them:
 
@@ -229,12 +222,12 @@ like the Atari's own, picture and sound, on every machine. The keys are the same
 |---|---|
 | `ESC` | Ends the game: the menu again |
 | `P` | Pause, the picture stays; `P` again goes on |
-| `M` | [The settings menu](docs/manual/Console-Games.md#the-settings-menu) (after v0.4.2): picture, equalizer and filters, ports, **Save prefs**; `M` again goes on |
+| `M` | [The settings menu](docs/manual/Console-Games.md#the-settings-menu): picture, equalizer and filters, ports, **Save prefs**; `M` again goes on |
 | `S` | Swaps the two joystick ports, sticks and paddles alike: leave a joystick in one and paddles in the other, no plugging and unplugging |
 | START, SELECT | The console's Start (a 2600's and 7800's RESET) and Select (a 5200's PAUSE) |
 | SHIFT, SPACE | The second button of player 1, of player 2 |
-| `-` `=` | Game Boy (after v0.4.2): [the brightness](docs/manual/Console-Games.md#the-game-boys-brightness), five steps. The white comes down, black stays |
-| `X`, `Z` | NES, Master System: a sharper picture (after v0.4.2); the whole picture at its right width. Game Boy: `Z`, its own 144 lines |
+| `-` `=` | Game Boy: [the brightness](docs/manual/Console-Games.md#the-game-boys-brightness), five steps. The white comes down, black stays |
+| `X`, `Z` | NES, Master System: a sharper picture; the whole picture at its right width. Game Boy: `Z`, its own 144 lines |
 | `G` | 7800: a grey picture, for games whose colours smear |
 | `L` `R`, `C` | 2600: the difficulty switches; colour, or black and white |
 | `0`-`9` `*` `#`, OPTION | 5200: the keypad; its RESET. On a 7800 OPTION is PAUSE |
@@ -242,7 +235,7 @@ like the Atari's own, picture and sound, on every machine. The keys are the same
 ![The settings menus: NES and Master System, Game Boy, Atari 2600, Atari 7800](images/manual/console-menu.png)
 
 The Atari 7800, 5200 and 2600 play in full colour, the others in grey. A NES, Game Boy or Master System game's
-battery saves are kept as `NAME.SAV` beside the game when you leave it with `ESC` (after v0.4.2).
+battery saves are kept as `NAME.SAV` beside the game when you leave it with `ESC`.
 
 **Controllers proven on a real Atari,** nothing to switch on: a joystick everywhere; the Atari's paddles on the 2600, the 5200, in the NES's Arkanoid and in six Master System
 games; a CX22 Trak-Ball on the 2600, 5200 and 7800. The table, with what isn't tried yet: [Controllers](docs/manual/Console-Games.md#controllers-that-are-proven).
@@ -267,7 +260,7 @@ All of it, which cartridges play, and **whose work the emulators are, with links
   full drive a write could land on another file's sector, without an
   error. The drive is now 30,600 sectors, and a write that finds no room
   fails with a write error on the PC. (This is why the drive must be made
-  again once when upgrading: [the steps](#upgrading-to-v042).)
+  again once when upgrading: [the steps](#upgrading-to-v05).)
 - It outlives a power cut while the cart writes.
 - A new drive gets the folders `/BASIC-ROM` and `/PRINTER`.
 
@@ -294,7 +287,7 @@ All of it, which cartridges play, and **whose work the emulators are, with links
 On the user's Ataris: an 800 (OS rev. B NTSC, with 48K, 32K and 16K) and an 800XL (64K, XL OS rev. 2). Each feature's last
 result, machine by machine: [docs/400-800-PORT.md](docs/400-800-PORT.md#status); build by build: [docs/TEST-LOG.md](docs/TEST-LOG.md).
 
-**Since v0.4.2, the test builds** (2026-12-28 to 30): "It all works!", of v0.4.2.34. The Atari's paddles work in Arkanoid and the Master System's games, the CX22 in the 2600's Centipede. Before it: "nes sounds better"; the Game Boy "looks great on the tv"; of the 7800's games
+**v0.5** (2026-12-30): "It all works!", of its last test build, v0.4.2.34, the same but for the number. The Atari's paddles work in Arkanoid and the Master System's games, the CX22 in the 2600's Centipede. Before it: "nes sounds better"; the Game Boy "looks great on the tv"; of the 7800's games
 "the color is good on most", Robotron works, One-on-One's and Tower Toppler's picture is better since v0.4.2.11; a Game Boy game's save was
 there after the next start; two old `.MED` tunes play. The suites pass: 534 simulated sessions of cartridges and disks, 155 of
 videos, music and console games, and 212 cases in Altirra.
@@ -320,8 +313,6 @@ XE since v0.2.2.
 
 ## Known issues and limits
 
-- **The release, v0.4.2, in Atari 5200 games:** in 27 of 71 a sound or a colour goes wrong for a while (Mr. Do!'s Castle, Mountain King),
-  and in ten RESET can lock up a 400/800 (Congo Bongo is one): leave them with `ESC`. Mended in the test builds since.
 - **An Atari with 8K** shows no menu: 16K is the least.
 - **Games for an XL/XE** don't run on a 400/800, from any cartridge: Flicky and Street Fighter II (sf2)
   use the RAM under the OS ROM, which a 400/800 doesn't have. **Prince of Persia needs 128K** (a 130XE or an
@@ -416,11 +407,11 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.4.2. The full manual, with every
+How to use what the fork adds, as of v0.5. The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
-### Upgrading to v0.4.2
+### Upgrading to v0.5
 
 From v0.2.2, from upstream's own firmware, or from any build before
 v0.2.23 (their drive has 30,716 sectors; v0.3's and later ones 30,600), the drive
@@ -429,7 +420,7 @@ must be made again once:
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash** v0.4.2 ([firmware/README.md](firmware/README.md), "Flashing",
+2. **Flash** v0.5 ([firmware/README.md](firmware/README.md), "Flashing",
    steps 1-3; copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
@@ -447,7 +438,7 @@ In short; all of it is in [the manual](docs/manual/README.md).
 | RETURN, fire | Starts the highlighted file, or opens the folder |
 | the arrow keys, `-` `=`, the stick (port 1 or 2) | Up and down; `*` `+`, cursor right and left, the stick right and left: a page on and back |
 | `B`; `Esc` | Up a folder; the search |
-| `>` `<` | A disk onto the drive list and the last one off: ten at most, the first four are D1: to D4:. On a tune: the playlist (after v0.4.2) |
+| `>` `<` | A disk onto the drive list and the last one off: ten at most, the first four are D1: to D4:. On a tune: the playlist |
 | OPTION, `P`, `R`, `K` | The switches BASIC, PRINTER, REMEMBER, and 48K (on a 32K 400/800): inverse is on |
 | `X` | Boots the Atari with no cartridge image |
 | `?` | The diagnostics |
@@ -591,33 +582,19 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * `LICENSE` and `NOTICE`.
 * 26 Dec 2026 - (Fu 9000) Release v0.4.1: a music player with pictures (SAP and the Atari trackers, SID, MOD, MED, AHX, HVL, S3M, XM, IT, YM, VGM, PT3, AY, VTX, NSF, GBS, SPC, MP3; SNDH through `tools/sndh2vgz` on a PC); Mr. Robot without the RETURN prompt; no log files; the Master System's fastest noise (hi-hats) heard.
 * 27 Dec 2026 - (Fu 9000) Release v0.4.2: Atari 5200 games (`.A52`, and `.CAR` of the 5200's types), played by the Atari's own ANTIC, GTIA and POKEY; the menu comes up by itself on a 400/800 with 16K; a program or a tape has its screen in RAM with 16K, and with 32K and `K=48K` off.
-* 28 to 30 Dec 2026 - (Fu 9000) Test builds after v0.4.2, **not released** ([build by build](docs/TEST-LOG.md); numbers left out never went on a cart, or were taken back):
-  * v0.4.2.1: nine faults of v0.4.2 mended, eight of them in the 5200 games (a sound or a colour wrong for a while in 27 of 71; RESET on a 400/800 that locked up 10 games; a 5200 game is refused while a cartridge is in the 800's right slot); five of the menu's messages show their last letter; 7,480 bytes of unused code gone.
-  * v0.4.2.2: clearer sound for everything that plays samples (the levels follow POKEY's real, uneven sum), truer notes in NES games; `X` for a sharper NES or Master System picture; USB serial `F` tests the flash at the cartridges' own clock.
-  * v0.4.2.3: the NES's triangle voice (the bass) holds its level at a note's end, as the chip does.
-  * v0.4.2.4: `-` and `=` in a Game Boy game tone down the white and the greys, black stays black.
-  * v0.4.2.5: NES, Game Boy and Master System games with a battery keep their saves, `NAME.SAV`, written at `ESC`.
-  * v0.4.2.6: `/CART.LOG`, a short log for bug reports.
-  * v0.4.2.7: five finds of a review of these mended, one of them a save that could overwrite another game's.
-  * v0.4.2.8: Atari 7800 games (`.A78`, to 512K, played from the flash) in full colour on the Atari's own ANTIC, GTIA and POKEY.
-  * v0.4.2.9: Robotron: 2084 and Xenophobe play; `G` for a grey 7800 picture; Game Boy games start one step darker.
-  * v0.4.2.10: clean 7800 sound (three lines of every field stood still, a jump in every tone 60 times a second).
-  * v0.4.2.11: a better 7800 picture in lines of many colours and in the fine 320-pixel mode (One-on-One Basketball, Tower Toppler, Commando's title), in grey too.
-  * v0.4.2.12: the music player plays MED 4 modules (MED 2.10 to 3.x), with the synth sounds' command E.
-  * v0.4.2.13: the music player's controls: an equalizer, high and low pass, back and on in a tune, a loop, a screen saver; seven more pictures, the scope in colour.
-  * v0.4.2.14: `Esc` in the music player opens the folder's list with the music going on, texts too; a dance floor of real dancers' moves and fine scopes among the pictures.
-  * v0.4.2.15: a screen saver in the menu, a picture by chance; the highlight comes back to the file or folder it was on; playlists (`.M3U`), made with `>` in the menu or on a PC.
-  * v0.4.2.16 to v0.4.2.19: the savers' pictures as the user wants them: the cracktro's texts, the dancers, plain static.
-  * v0.4.2.20: videos on the music's player, their own gone; `P` pauses one.
-  * v0.4.2.21: the player's phosphor saver (the slow roll) can be switched off, and stays so.
-  * v0.4.2.22: trackers mixed at twice the rate; the Amiga's tunes as an Amiga plays them.
-  * v0.4.2.23: a menu of the console's settings in a NES, Master System, Game Boy or 2600 game, kept in `/SETTINGS.SAV` (on `P`; on `M` since v0.4.2.31).
-  * v0.4.2.24: the music player's equalizer and filters in NES, Master System and Game Boy games.
-  * v0.4.2.25: a memory card (SaveKey) for the 2600 and 7800 games that know one, Save now, the menu in 7800 and 5200 games too.
-  * v0.4.2.29: Save now is Save prefs; the joystick keeps the menu.
-  * v0.4.2.31: `P` only pauses, the picture stays; `M` opens the menu, all its lines at once.
-  * v0.4.2.33: the Atari's paddles in the NES's Arkanoid, two players on one port.
-  * v0.4.2.34: paddles in seven Master System games and on the 7800; deep space in pixel art, whole.
+* 30 Dec 2026 - (Fu 9000) Release v0.5 (test builds v0.4.2.1 to v0.4.2.34 before it, 28 to 30 December: [build by build](docs/TEST-LOG.md)):
+  * music: the player's controls, an equalizer, high and low pass, back and on in a tune, a loop; the folder's list with the music going on; playlists (`.M3U`); nine more pictures, among them a dance floor
+    of real dancers' moves; trackers mixed at twice the rate, the Amiga's as an Amiga plays them; MED 4 modules (MED 2.10 to 3.x);
+  * a screen saver in the player and in the menu, with a slow roll against burn-in that can be switched off; the menu's highlight comes back to the file or folder it was on;
+  * Atari 7800 games (`.A78`, to 512K, played from the flash) in full colour on the Atari's own ANTIC, GTIA and POKEY; `G` for a grey picture;
+  * every console: `P` pauses with the picture up, `M` opens a menu of its settings, kept in `/SETTINGS.SAV`; the music player's equalizer and filters in NES, Master System and Game Boy games;
+  * saves: a NES, Game Boy or Master System cartridge's battery (`NAME.SAV`), a memory card (SaveKey) for the 2600 and 7800, **Save prefs** without leaving the game;
+  * the Game Boy's brightness on `-` and `=`: the white and the greys come down, black stays; `X` for a sharper NES or Master System picture;
+  * the Atari's paddles in the NES's Arkanoid, in seven Master System games and on the 7800;
+  * clearer sound for everything that plays samples (the levels follow POKEY's real, uneven sum), truer notes in NES games;
+  * nine faults of v0.4.2 mended, eight of them in the 5200 games (a sound or a colour wrong for a while in 27 of 71; RESET on a 400/800 that locked up ten; a 5200 game is refused while a cartridge is in the
+    800's right slot); five of the menu's messages show their last letter;
+  * videos on the music's player, `P` pauses one; `/CART.LOG`, a short log for bug reports.
 
 ## Credits
 

@@ -19,6 +19,11 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.5: the release, v0.4.2.34 under its name
+
+**On no cart yet, not pushed.** Commit `51045da`, md5 `a48add877553a87a9bcb74dfb9ffa427`; the user, 2026-12-30: "Make it v0.5". The one line that differs from v0.4.2.34 is the version's; it is in the menu's banner whole again (a test build's last digits didn't fit).
+Its suites, all of them on this UF2: `run_tests` rc 0; the bus simulation 534 runs, 0 unexpected; videos, music and console games 155 runs, 0 unexpected; Altirra, 0 failures in its 6 parts.
+
 ## v0.4.2.34: paddles on the Master System and the 7800; deep space whole, in pixel art
 
 **On carts 2 and 3** since 2026-12-30 (371 and 426 files, the same after it; then the two paddle tests on both, Master System paddle games, six and five, and on cart 3 trak-ball games, "(trak-ball)" in their names). Commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`.

@@ -6,7 +6,7 @@
 
 | Rows | What's there |
 |---|---|
-| 0-4 | The banner, with the firmware's version (`V0.4.2`) at its top left |
+| 0-4 | The banner, with the firmware's version (`V0.5`) at its top left |
 | 5-21 | The files: 17 to a page, folders first, then by name ([the type list](#the-type-list): its header on row 5, the types from row 6) |
 | 22 | The help line: `Ret=Run < >=Drive B=Back X=Boot Esc=Find` (`[Search results]` at its right after a search, `X=Boot Esc=Back` in [the type list](#the-type-list)) |
 | 23 | The switch line: `Option=BASIC P=PRINTER R=REMEMBER K=48K` |
@@ -66,12 +66,12 @@ and 4 aren't read).
 | left on a list's first entry, first page | In a folder, a search's results or the type list: as `b` (back) |
 | fire | As RETURN (on the press) |
 
-Back in the menu, the highlight is on the file opened last, and out of a folder on that folder. (Not in the release, v0.4.2.)
+Back in the menu, the highlight is on the file opened last, and out of a folder on that folder.
 
 ## The screen saver
 
 After two minutes without a key or the stick, one of the [music's pictures](Music.md#the-pictures) comes by chance, without a sound. Any key, the
-stick or fire only ends it: the menu starts again, the highlight where it was. Not over a search's results or the type list. (Not in the release.)
+stick or fire only ends it: the menu starts again, the highlight where it was. Not over a search's results or the type list.
 
 ## What RETURN does
 

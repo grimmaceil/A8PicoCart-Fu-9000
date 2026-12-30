@@ -46,8 +46,6 @@ firmware starts on when it is wired right; for other boards, and for the 5 V, th
 
 ## Known issues and limits
 
-- **The release, v0.4.2, in Atari 5200 games:** in 27 of 71 a sound or a colour goes wrong for a while (Mr. Do!'s Castle, Mountain King),
-  and in ten RESET can lock up a 400/800 (Congo Bongo is one): leave them with `ESC`. Mended in the test builds since.
 - **Atari 800: the cart in the right slot fries the Pico.** Left slot only:
   [The Atari 400 and 800](Atari-400-and-800.md#the-right-cartridge-slot).
 - **An Atari with 8K** shows no menu: 16K is the least ([why](Atari-400-and-800.md#the-least-it-needs-16k-and-a-gtia-for-some-pictures)).
@@ -141,6 +139,6 @@ No message, but no BASIC on a 400/800 or a 1200XL: see `/BASIC-ROM` in
 
 Say which Atari (400, 800, XL, XE; its RAM), what you started and what the
 screen showed. **Add the file `CART.LOG`** from the cart's drive (connect the cart to a PC by USB; the menu doesn't show it): plain text, 4 KB
-at most, with what was started, how it ended and what the cart measured, nothing else. The release v0.4.2 and those before it write none: then a photo of the menu after one `?` and after
+at most, with what was started, how it ended and what the cart measured, nothing else. Releases before v0.5 write none: then a photo of the menu after one `?` and after
 a second ([what they show](The-Menu.md)). Issues:
 https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues

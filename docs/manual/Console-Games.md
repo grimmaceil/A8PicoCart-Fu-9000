@@ -5,9 +5,6 @@ every machine, 400 to XE: **Atari 7800, Atari 5200, Atari 2600, NES, Game Boy an
 the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 [Credits and links](#credits-and-links).
 
-The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the memory card, the settings menu (`M`), kept settings, `X`, the Game Boy's
-brightness (`-` `=`), and paddles on the NES, the Master System and the 7800 ([After v0.4.2](Introduction.md#after-v042-not-released-yet)).
-
 ## Keys in every game
 
 | Key | What it does |

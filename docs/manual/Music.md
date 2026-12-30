@@ -35,9 +35,6 @@ it:** the stick, or the cursor keys with or without CONTROL. The one in hand is 
 | `P` | Pause, and on again |
 | `Esc` | [The folder's list](#the-list), the music goes on. `Esc` there: the menu |
 
-(The release, v0.4.2, has six pictures and no controls: left and right change the file, up and down the tune in it, `Esc` ends the music. The controls, the
-equalizer, the filters, the screen saver, the list and playlists came after it.)
-
 ### The equalizer and the filters
 
 ![The equalizer's sliders over the tune's spectrum](../../images/manual/music-equalizer.png)
@@ -122,7 +119,7 @@ change by themselves after 64 beats; `C` changes them at once.
 | Mega Drive, Master System | `.VGM`, `.VGZ` |
 | Any | `.MP3` |
 
-- `.MED` files are played from those of MED 2.10 on. The release, v0.4.2, plays only the newer ones, which begin with `MMD`.
+- `.MED` files are played from those of MED 2.10 on.
 - An Amiga's tunes are played as an Amiga plays them, each sample held until the next, a PC's with a line drawn between
   two samples; both are mixed at twice the Atari's rate, then filtered down to it.
 - An Amiga's names work too: `mod.name`, `med.name`, `ahx.name`, `thx.name`, `hvl.name`.
