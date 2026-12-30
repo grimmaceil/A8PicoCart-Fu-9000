@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.33: the dancer has shoulders; Atari paddles in the NES's Arkanoid
 
-**Not flashed yet.** Commit `f0207d8`, md5 `e63b250158d15dcd896ed665d8110364`. The user, 2026-12-30: "arms sometimes detach at the shoulders in the music screen saver. The arms are in the right place. A couple shoulder nubs." The shirt goes from shoulder to shoulder, under both arms.
+**On cart 2** since 2026-12-30 (369 files, the same after it; `Arkanoid (U).nes` put into its NES folder). Commit `f0207d8`, md5 `e63b250158d15dcd896ed665d8110364`. The user, 2026-12-30: "arms sometimes detach at the shoulders in the music screen saver. The arms are in the right place. A couple shoulder nubs." The shirt goes from shoulder to shoulder, under both arms.
 "Use tennis paddles. two players per port if applicable" (v0.4.2.32, `f415b01`, never flashed): Arkanoid is known by its CRC, the paddles by their pots, in either port: the first is player 1's, the second player 2's, each with its button.
 Arkanoid and Arkanoid II of Japan too (II's two players at once). Out of the NES's and Master System's menu, keys and code: trak-ball, driving controller and their speeds ("this is not asked for").
 To try: Arkanoid with paddles in port 1, then in port 2; START, or SELECT for two players; the ship from wall to wall over the knob's turn, steady when the knob is; each player's button. The dance floor: his arms on his shirt in every dance.
