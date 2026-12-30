@@ -15,7 +15,8 @@ display list to simplify, color and grey"; "Sound would also be part of consoles
   - NES, Master System (grey, HIP): the pair of buffers not shown, one list (blank, mode E rows, blank), PRIOR 0 for those fields; the rest is black (PRIOR
     is once a field there). COLPF2 is GTIA 10's 12, COLBK 0: set for good by nplayer. At the end the picture shows for two fields before the game goes on: only
     then is core 1 past the menu's pair, and its lists are the picture's again.
-  - 5200, 7800 (the Atari's own chips): a field of its own, the same rows. Third step.
+  - 5200, 7800 (the Atari's own chips): a field of its own (`fields_menu`), the same rows by a list in the window, every register that shows or sounds set, then the inputs' reads. It is
+    shown again and again; the game's next field asks for every register.
 - **Its state is the pause loop's own** (session.h, on the stack): the RAM is full. Items are a table in flash: a name, the setting's place, its range,
   its words. Code: `osd.c`, flash, core 0; nothing of a game's frame touched.
 
@@ -37,7 +38,8 @@ The 2600, 7800 and 5200 have no such stage: their volumes go to POKEY as they ar
 A **SaveKey** (AtariVox's memory: a 24LC256, 32K, on port 2's lines) always plugged in: games that know it (homebrew, high scores) keep their data, the
 others never see it: it answers only what the console itself drives. A stick in port 2 works beside it. One card for all games, `/SAVEKEY.SAV`, by
 `save.c`. NES, Game Boy, Master System: their cartridges' own saves, as now. The 7800's High Score Cartridge: no, its ROM is Atari's.
-**"Save now"** in the menu, for every save: written while the game is paused, if a flash write beside core 1 proves safe (all it runs is in RAM).
+**"Save now"** in the menu, for every save, written while the game is paused. The flash answers nothing meanwhile: all that core 1 runs and reads in a session is in RAM
+(`tests/ram_only.sh` holds it; a jump table of the XL's loop wasn't), core 0 stands still with its interrupts off, and the same field is shown again.
 
 ## Steps, each a test build
 

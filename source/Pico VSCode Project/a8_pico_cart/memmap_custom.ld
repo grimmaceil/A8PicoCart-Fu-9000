@@ -272,6 +272,7 @@ SECTIONS
     /* a 7800 session's (a7800/): the same fields, its own variables behind them; a78_open keeps the file's sector list (2,050 bytes) behind those while it clears them */
     .a78_ram __f52_end (NOLOAD) : { *a7800/*.obj(.bss* COMMON) . = ALIGN(4); __a78_end = .; }
     ASSERT(__a78_end + 2052 <= __arena_end - 3664, "a 7800 session runs into the menu's work area")
+    ASSERT(__a78_end <= cart_ram + 85396, "a 7800 session runs into the memory card (arena.h's AR_CARD)")
 
     /* Start and end symbols must be word-aligned */
     .scratch_x : {

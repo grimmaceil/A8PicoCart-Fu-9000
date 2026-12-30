@@ -12,7 +12,7 @@ cart pulled out too soon can lose what was just copied.
   a `README.TXT`) and `/PRINTER` if they're missing.
 - A new drive also has `WELCOME.TXT`.
 - What else the cart writes there itself: your prints (`/PRINTER`), games' saves (`NAME.SAV` beside the
-  [game](Console-Games.md#saved-games)), the settings of the consoles and the music player (`SETTINGS.SAV`) and `CART.LOG`, a log of 4 KB at most ([for a report](Troubleshooting.md#reporting-a-problem)).
+  [game](Console-Games.md#saved-games)), the 2600's and 7800's [memory card](Console-Games.md#the-memory-card) (`SAVEKEY.SAV`), the settings of the consoles and the music player (`SETTINGS.SAV`) and `CART.LOG`, a log of 4 KB at most ([for a report](Troubleshooting.md#reporting-a-problem)).
   All of them can be deleted.
 - When the drive is full, a copy fails with a write error on the PC; it
   never lands on another file. (Up to v0.2.22, and in the original

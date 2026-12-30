@@ -6,6 +6,9 @@
 #include "save.h"
 #include "font8.h"
 int cv_frame(void) { return 1; }	// (video.c's)
+static int saves; static const char *no;	// (save.c's: how often, what they answer)
+const char *save_close(void) { saves++; return no; }
+const char *set_save(void) { saves += 16; return 0; }
 static uint8_t win[8192], bot[8192], in[RAW_REGS];
 static int bad;
 #define CHECK(c, ...) do { if (!(c)) bad++, printf("FAIL %d: ", __LINE__), printf(__VA_ARGS__), putchar('\n'); } while (0)
@@ -63,7 +66,7 @@ int main(void)
 	start(CV_GB);
 	in[RAW_TRIG0] = 0, osd_open(&o, m), osd_field(&o, m, p, in), in[RAW_TRIG0] = 1;
 	CHECK(!osd_field(&o, m, p, in), "fire was down as it opened");
-	is((const char *[]){"* Go on", " View          Full", " Brightness       4", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Ports          1 2", " End the game"}, 8);
+	is((const char *[]){"* Go on", " View          Full", " Brightness       4", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Ports          1 2", " Save now", " End the game"}, 9);
 	for (int y = 0; y < 239; y++)
 		CHECK((cv_row(y)[0] == 0x5A) == (y < o.y || y >= o.y + o.n), "row %d", y);
 	CHECK(press(FIRE, -1) == 1, "fire on Go on");
@@ -80,7 +83,7 @@ int main(void)
 	press(0, 0x07);
 	CHECK(set.gb_size == 1 && !strcmp(line(&o, 1), "* View           1:1"), "%s", line(&o, 1));
 	press(0, 0x06), press(UP, -1), press(UP, -1);
-	CHECK(o.sel == 7 && press(0, 0x0C) == 2, "RETURN on End the game");
+	CHECK(o.sel == 8 && press(0, 0x0C) == 2, "RETURN on End the game");
 	press(DOWN, -1);
 	CHECK(o.sel == 0 && osd_key(0x0E) && osd_key(0x21) && !osd_key(0x17), "round, the keys");
 	// held: once
@@ -105,25 +108,44 @@ int main(void)
 	CHECK(set.mus.low == 1 && !strcmp(line(&o, 7), "* Low pass      6kHz"), "%d %s", set.mus.low, line(&o, 7));
 	for (int i = 0; i < 9; i++) press(UP, -1);
 	press(LEFT, -1);
-	CHECK(!set.mus.on && !strcmp(line(&o, 0), " Go on") && !strcmp(line(&o, 3), "* Equalizer      Off") && !strcmp(line(&o, 7), " End the game"), "the list short again: %s, %s", line(&o, 0), line(&o, 7));
+	CHECK(!set.mus.on && !strcmp(line(&o, 0), " View          Full") && !strcmp(line(&o, 2), "* Equalizer      Off") && !strcmp(line(&o, 7), " End the game"), "the list short again: %s, %s", line(&o, 0), line(&o, 7));
 	memset(&set.mus, 0, sizeof set.mus);
+	// Save now: the game's and the settings, once a fire, the menu stays; left and right are nothing to it
+	for (int i = 0; i < 4; i++) press(DOWN, -1);
+	press(RIGHT, -1);
+	CHECK(!saves && !strcmp(line(&o, 6), "* Save now"), "%d %s", saves, line(&o, 6));
+	CHECK(!press(FIRE, -1) && saves == 17 && !strcmp(line(&o, 6), "* Save now      Done"), "%d %s", saves, line(&o, 6));
+	no = "Drive full: not saved", press(0, 0x0C);
+	CHECK(saves == 34 && !strcmp(line(&o, 6), "* Save now Not saved"), "%d %s", saves, line(&o, 6));
+	no = 0;
 
 	// the 2600: its switches, both sticks move the menu; the ports by the key the core must see
 	start(CV_VCS);
-	is((const char *[]){"* Go on", " Picture      Color", " Left difficulty  B", " Right difficulty B", " Ports          1 2", " End the game"}, 6);
+	is((const char *[]){"* Go on", " Picture      Color", " Left difficulty  B", " Right difficulty B", " Memory card     In", " Ports          1 2", " Save now", " End the game"}, 8);
 	press(DOWN << 4, -1), press(LEFT << 4, -1), press(DOWN, -1), press(RIGHT, -1);
 	CHECK(cv.sw == (0x3F ^ 8 ^ 0x40) && !strcmp(line(&o, 1), " Picture      B & W") && !strcmp(line(&o, 2), "* Left difficulty  A"), "$%02X", cv.sw);
 	press(DOWN, -1), press(DOWN, -1), press(FIRE, -1);
-	CHECK(cv.key == 0x3E && !strcmp(line(&o, 4), "* Ports          2 1"), "$%02X %s", cv.key, line(&o, 4));
+	CHECK(set.nocard == 1 && !strcmp(line(&o, 4), "* Memory card    Out"), "%s", line(&o, 4));
+	press(LEFT, -1), press(DOWN, -1), press(FIRE, -1);
+	CHECK(!set.nocard && cv.key == 0x3E && !strcmp(line(&o, 5), "* Ports          2 1"), "$%02X %s", cv.key, line(&o, 5));
 	press(FIRE, -1);
 	CHECK(cv.key == 0xFF, "the ports back: $%02X", cv.key);
 
 	cv.key = 0x17, press(FIRE, -1);
 	CHECK(cv.key == 0x3E, "after a Z: $%02X", cv.key);
 
+	// the 7800 and the 5200: the same table (their field: test_a78.c, test_a52.c)
+	start(CV_A78);
+	is((const char *[]){"* Go on", " Picture      Color", " Memory card     In", " Ports          1 2", " Save now", " End the game"}, 6);
+	press(DOWN, -1), press(RIGHT, -1), press(DOWN, -1), press(RIGHT, -1);
+	CHECK(set.grey == 1 && set.nocard == 1 && !strcmp(line(&o, 1), " Picture       Grey") && !strcmp(line(&o, 2), "* Memory card    Out"), "%s", line(&o, 1));
+	set.grey = set.nocard = 0;
+	start(CV_A52);
+	is((const char *[]){"* Go on", " Ports          1 2", " End the game"}, 3);
+
 	// the NES: more lines than the band; a port's device sets its decoder; a trak-ball's lines are no stick
 	start(CV_NES);
-	is((const char *[]){"* Go on", " Picture     Smooth", " View          Full", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Port 1       Stick", " Speed 1          8"}, 12);
+	is((const char *[]){"* Go on", " Picture     Smooth", " View          Full", " Equalizer      Off", " High pass      Off", " Low pass       Off", " Port 1       Stick", " Speed 1          8"}, 13);
 	press(DOWN, -1), press(FIRE, -1), press(DOWN, -1);
 	for (int i = 0; i < 4; i++) press(DOWN, -1);
 	press(RIGHT, -1);
@@ -132,8 +154,8 @@ int main(void)
 	CHECK(o.sel == 6, "a trak-ball moves the menu");
 	press(0, 0x0F), press(0, 0x06);
 	CHECK(p[0].sp == 1 && !strcmp(line(&o, 7), "* Speed 1          7"), "speed %d", p[0].sp);
-	for (int i = 0; i < 4; i++) press(0, 0x0F);
-	CHECK(o.top == 4 && !strcmp(line(&o, 7), "* End the game") && !strcmp(line(&o, 0), " High pass      Off"), "%d %s", o.top, line(&o, 7));
+	for (int i = 0; i < 5; i++) press(0, 0x0F);
+	CHECK(o.top == 5 && !strcmp(line(&o, 7), "* End the game") && !strcmp(line(&o, 0), " Low pass       Off"), "%d %s", o.top, line(&o, 7));
 	press(0, 0x0F);
 	CHECK(o.top == 0 && !strcmp(line(&o, 0), "* Go on"), "%s", line(&o, 0));
 	printf("test_osd (the lines, stick and keys, the values, the ports, a long list): %s\n", bad ? "FAIL" : "PASS");

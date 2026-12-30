@@ -31,7 +31,7 @@
 #include "sms/sms.h"
 #include "music.h"
 #include "a5200/a5200.h"
-#include "save.h"
+#include "savekey.h"
 
 // atari_cart.c's (vsim.c has its own of the vid_* set: no header has them). cart_ram is a word as defined (GCC aligns
 // an ARM global array to 4, arena.h's places are words); an extern of chars alone, and the M0+ (no unaligned access)
@@ -217,7 +217,7 @@ int game_open(char *path, char *msg)
 	} else if (!m && mach == CV_A78) {		// a 7800's: the same transport
 		ov_load(c52);
 		ov_load(a78);
-		m = a78_open((uint16_t *)(void *)cart_ram, base, size);
+		m = a78_open(&cart_ram[AR_CARD], (uint16_t *)(void *)cart_ram, base, size);
 	} else if (!m) {
 		uint16_t *list = (uint16_t *)(void *)&cart_ram[AR_CV_SEC];
 		uint8_t *ram = &cart_ram[AR_GB_RAM];
@@ -229,7 +229,7 @@ int game_open(char *path, char *msg)
 			ov_load(vcs);
 		vid_session_open(mach == CV_GB ? gplayer_img : aplayer_img, bin);	// the colour player (cplayer.asm)
 		memcpy(list, ram, VID_WIN_SIZE);
-		m = mach == CV_GB ? gb_open(heap, ram, list, base, size) : vcs_open(heap, list, base, size);
+		m = mach == CV_GB ? gb_open(heap, ram, list, base, size) : vcs_open(heap, &cart_ram[AR_CARD], list, base, size);
 		if (!m)
 			ns_open(&cart_ram[AR_CV_BOT], bin, 3);
 	}
@@ -246,6 +246,8 @@ int game_open(char *path, char *msg)
 		save_open(path, fno.fname, &cart_ram[AR_GB_RAM], gb_battery());
 	else if (mach == CV_SMS)
 		save_open(path, fno.fname, &cart_ram[AR_NES_END], SMS_RAM);
+	else if (mach != CV_A52)	// the memory card, one for every game: a new one's bytes are all $FF
+		memset(&cart_ram[AR_CARD], 0xFF, SKEY_SIZE), strcpy(path, "/"), save_open(path, "SAVEKEY", &cart_ram[AR_CARD], SKEY_SIZE);
 	return 0;
 }
 

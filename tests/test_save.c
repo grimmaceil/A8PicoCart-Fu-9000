@@ -113,6 +113,11 @@ int main(void)
 	start(menu, zelda, 8192);
 	ram[8191] ^= 1;
 	CHECK(!save_close() && get(sav) == 8192 && !memcmp(was, ram, 8192), "one byte");
+	// ... the pause's Save now, then the session's end: written once; changed after it: again
+	int now = writes;
+	CHECK(!save_close() && writes == now, "saved twice: %d writes more", writes - now);
+	ram[0] ^= 1;
+	CHECK(!save_close() && writes > now && get(sav) == 8192 && !memcmp(was, ram, 8192), "saved again");
 	// no battery (0 bytes): the file there is left alone, whatever the RAM does
 	start(menu, zelda, 0);
 	CHECK(ram[0] == 0xFF, "no battery, and a file read");

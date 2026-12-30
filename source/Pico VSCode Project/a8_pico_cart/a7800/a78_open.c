@@ -10,16 +10,17 @@
 static void late(void);
 #define PORTS	(void)0
 #define LATE late()
+#define GOON S.newcol = 1	/* (grey or not) */
 #include "../a5200/session52.h"
 extern u8 __a52_start[], __a78_end[];	/* the arena as this session has it; there is room for the list behind it */
 static u16 list[(0x80000 + 128 + 511) / 512];
 
 /* size: the file's. The header (.a78, 128 bytes: atarimuseum's; bytes 53-54 the board, 57 bit 0 PAL) may be missing or say nothing of the banks: then by size */
-const char *a78_open(const uint16_t *l, uintptr_t b, uint32_t size)
+const char *a78_open(uint8_t *ram, const uint16_t *l, uintptr_t b, uint32_t size)
 {
 	memcpy(__a78_end, l, sizeof list); memset(__a52_start, 0, __a78_end - __a52_start); memcpy(list, __a78_end, sizeof list);	/* (l lies where the fields will) */
 	const u8 *h = (const u8 *)(b + (list[0] << 9)); int t = 0; u32 e;
-	S.nl = 262;
+	S.nl = 262; S.card.m = ram; S.card.out = 0xFF; S.card.pin = 12; S.stick = 255;
 	if (!memcmp(h + 1, "ATARI7800", 9)) S.hdr = 128, size -= 128, t = h[53] << 8 | h[54], S.nl = h[57] & 1 ? 312 : 262;
 	if (!size || size & 0xFFF || size > 0x80000) return "7800: wrong file size";
 	if (t & 0x7020) return "7800: board not supported";		/* RAM in banks, Souper, bank sets */
@@ -34,6 +35,10 @@ const char *a78_open(const uint16_t *l, uintptr_t b, uint32_t size)
 	return 0;
 }
 
+/* SWCHA's pins: the sticks', the game's own outputs, the memory card's data. Port A is seldom written but for the card: from flash */
+static void pins(void) { u8 v = S.oa | ~S.da; skey_pins(&S.card, v); S.swcha = S.stick & v & S.card.out; }
+void a78_port(u32 a, u32 v) { if (a & 1) S.da = v; else S.oa = v; pins(); }
+
 /* once a field; 1: ESC. Two buttons a stick, as the 7800's own has: fire is the left one, the second (SHIFT, SPACE for port 2, a Joy2B+'s) the right one. INPT0-3 are 1 when
    down, right before left; INPT4-5, either of a stick's, 0. START is RESET, SELECT SELECT, OPTION PAUSE; the difficulty switches stay at B */
 static int inputs(void)
@@ -44,7 +49,7 @@ static int inputs(void)
 	if (k == 0x3D) set.grey ^= 1, S.newcol = 1;		/* G: a black and white TV's picture. Fewer colours a line, so fewer pixels go without theirs */
 	if (pad[0].sw) vpad_ports(r);
 	vpad_scan(r, none, pad);
-	int c = r[RAW_CONSOL]; S.swcha = ~((pad[0].b & 0xF0) | pad[1].b >> 4); S.swchb = 0xF4 | (c & 3) | (c & 4) << 1;
+	int c = r[RAW_CONSOL]; S.stick = ~((pad[0].b & 0xF0) | pad[1].b >> 4); pins(); S.swchb = 0xF4 | (c & 3) | (c & 4) << 1;
 	for (int i = 0; i < 2; i++) { int f = pad[i].b & 3; S.in[8 + 2 * i] = f >> 1 << 7; S.in[9 + 2 * i] = f << 7; S.in[12 + i] = f ? 0 : 0x80; }
 	return 0;
 }
@@ -56,4 +61,4 @@ static void late(void)
 	if (d < 0 || d > (int)len * 5) due = now;		/* (early: it waits for the Atari; far off: the start, a pause) */
 	for (; now - due >= len; due += len) a78_skip();
 }
-void a78_main(void) { session(a78_field); }
+void a78_main(void) { session(a78_field, CV_A78); }

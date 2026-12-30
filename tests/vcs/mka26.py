@@ -591,6 +591,54 @@ def novs(inp):
     return rom, r
 
 
+def card(inp):
+    """The memory card on port 2 (SWCHA: bit 3 its clock, bit 2 its data; SWACNT gives the data to the card), as games drive one: a byte read at $1234, $22 more
+    written there, read again. Line 30: what was there (card=), 31: what is now, 32: $84, if every byte but the last read was acknowledged"""
+    r = Rom(0xF000)
+    r.b(0x4C, 0, 0)                                             # over the subroutines
+    PA, DA = (0x80, 2), (0x81, 2)                               # SWCHA, SWACNT
+    lda = lambda v, *a: r.b(0xA9, v, *(x for at in a for x in (0x8D, *at)))
+    start = r.here()
+    lda(12, PA, DA), lda(8, PA), lda(0, PA), r.b(0x60)
+    stop = r.here()
+    lda(8, PA), lda(12, PA), r.b(0x60)
+    write = r.here()                                            # A; $82 gathers what wasn't acknowledged
+    r.b(0x85, 0x80, 0xA2, 8)
+    n = r.here()
+    r.b(0xA9, 0, 0x06, 0x80, 0x90, 2, 0xA9, 4, 0x8D, *PA, 0x09, 8, 0x8D, *PA, 0x29, 4, 0x8D, *PA, 0xCA, 0xD0)
+    r.b(n - r.here() - 1 & 255)
+    lda(8, DA, PA), r.b(0xAD, *PA, 0x29, 4, 0x05, 0x82, 0x85, 0x82), lda(0, PA), lda(12, DA), r.b(0x60)
+    read = r.here()                                             # A: the byte, no acknowledge
+    lda(8, DA), r.b(0xA2, 8)
+    n = r.here()
+    lda(8, PA), r.b(0xAD, *PA, 0x4A, 0x4A, 0x4A, 0x26, 0x81), lda(0, PA), r.b(0xCA, 0xD0)
+    r.b(n - r.here() - 1 & 255)
+    lda(8, PA), lda(0, PA), lda(12, DA), r.b(0xA5, 0x81, 0x60)
+    r.code[13:15] = bytes((r.here() & 255, r.here() >> 8))
+    jsr = lambda a: r.b(0x20, a & 255, a >> 8)
+    def send(*v):
+        for x in v:
+            r.b(0xA9, x), jsr(write)
+    for zp in 0x83, 0x84:
+        jsr(start), send(0xA0, 0x12, 0x34), jsr(start), send(0xA1), jsr(read), r.b(0x85, zp), jsr(stop)
+        if zp == 0x83:
+            jsr(start), send(0xA0, 0x12, 0x34), r.b(0xA5, zp, 0x18, 0x69, 0x22), jsr(write), jsr(stop)
+    r.b(0xA5, 0x82, 0x09, 0x84, 0x85, 0x82)                     # (bit 2 is $84's: so shown a bit up)
+    r.b(0xA9, 0, 0x8D, *DA)                                     # (the sticks again)
+    r.frame()
+    r.skip(30)
+    for zp, want in (0x83, inp['card']), (0x84, inp['card'] + 0x22 & 255), (0x82, 0x84):
+        r.b(0xA5, zp, 0x85, COLUBK)
+        r.t += 6
+        r.next(want)
+    r.poke((COLUBK, 0))
+    r.next()
+    r.end()
+    rom = bytearray(4096)
+    r.put(rom, 0)
+    return rom, r
+
+
 def marks(size, org, where, steps, fill=()):
     """A cartridge of banks: its program is in each of `where` (the file's place for the window's $1000), a step's code leaves a byte in A,
     shown from line 40 on, 8 lines each: the bank's mark, or what its RAM had. fill: (offset, byte)..., the marks"""
@@ -656,7 +704,7 @@ def dpc(_):
 
 W = 0x100
 ROMS = {
-    'tia': tia, 'odd': odd, 'cpu': cpu, **{n: lambda _, n=n: tones(n) for n in TONES if n != 'tia'}, 'pots': pots, 'pal': pal, 'back': back, 'novs': novs, 'dpc': dpc,
+    'tia': tia, 'odd': odd, 'cpu': cpu, **{n: lambda _, n=n: tones(n) for n in TONES if n != 'tia'}, 'card': card, 'pots': pots, 'pal': pal, 'back': back, 'novs': novs, 'dpc': dpc,
     **{'hb%d' % i: lambda inp, t=t: hb(inp, t) for i, t in enumerate(TESTS)},
     'hbno': lambda inp: hb(inp, NEAR, rest=0), 'hbpad': lambda inp: hb(inp, PADDLE, rest=0), 'hbfa': lambda inp: hb(inp, TESTS[3], 12288, 0),
     '2k': lambda _: marks(2048 + 2048, 0xF800, (0,), [([0xF610], M[1]), ([0xFFF0], M[2])], [(0xE10, M[1]), (0xFF0, M[2])]),      # (make() takes its half)
@@ -726,7 +774,7 @@ def tiger(n, order):
     return marks(n * 2048, 0xF800, ((n - 2) * 2048,), [([(0xA9, b, 0x85, 0x3F), 0xF7D0], M[b % n]) for b in order], [(b * 2048 + 0x7D0, M[b]) for b in range(n)])
 
 
-INPUTS = {'at': 0, 'lat0': 1, 'porta': 0xFF, 'trig0': 1, 'trig1': 1, 'consol': 7, 'sw': 0x3F, 'pot': [228] * 4}
+INPUTS = {'at': 0, 'card': 0xFF, 'lat0': 1, 'porta': 0xFF, 'trig0': 1, 'trig1': 1, 'consol': 7, 'sw': 0x3F, 'pot': [228] * 4}
 
 
 def make(name, inp):

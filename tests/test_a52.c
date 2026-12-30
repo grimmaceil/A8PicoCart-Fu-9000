@@ -11,6 +11,7 @@
 #include "vpad.h"
 #include "../a5player.h"
 #include "hardware/sync.h"
+#include "menu.h"
 volatile u8 vid_quit_req; u8 __a52_start[1]; extern u8 __a52_end[1] __attribute__((alias("__a52_start")));
 static u8 file[70000]; static u16 list[140]; static int n, bad, count[256];
 #define CHECK(x) ((x) ? 0 : (bad++, printf("FAIL line %d: %s\n", __LINE__, #x)))
@@ -44,7 +45,7 @@ static int store(const fld_t *f, int a, u8 v)
 }
 static void key(u8 code, u8 sk) { a52_raw[RAW_KBCODE] = code; a52_raw[RAW_SKSTAT] = sk; }
 static void leave(const fld_t *f) { if (f->str[0] == 0x4C && f->str[1] == (A5_GONE & 255) && f->str[2] == A5_GONE >> 8) vid_quit_req = 1; }
-/* P: the sound on at 6; P down at 10, up at 14, S at 20, P again at 30; and at 50 with ESC at 60 */
+/* P: the sound on at 6; P down at 10, up at 14, S at 20, P again at 30; and at 50, up at 53, with ESC at 60. The menu stays, one field, the same again and again */
 static void core1p(void)
 {
 	static fld_t *h; static int held; fld_t *f = a52_f = a52_f->next; int same = f->next == f && f == h; h = f; a52_raw[RAW_POT0 + 3] = 228;	/* (the field's last word to core 0) */
@@ -52,7 +53,7 @@ static void core1p(void)
 	if (n == 6) S.last_[49] = 0xAF;
 	if (n == 10) CHECK(!same), key(0x0A, 0xFB);
 	if (n == 14) key(0x0A, 0xFF);
-	if (n >= 15 && n <= 30 || n >= 55 && n <= 60) { held += same; CHECK(same); CHECK(store(f, 0xD201, 0xA0)); CHECK(!store(f, 0xD201, 0xAF)); CHECK(store(f, 0xD400, S.last_[32])); CHECK(has(f, 0x46)); }
+	if (n >= 15 && n <= 30 || n >= 55 && n <= 60) { held += same; CHECK(same); CHECK(store(f, 0xD201, 0)); CHECK(!store(f, 0xD201, 0xAF)); CHECK(store(f, 0xD400, 0x22)); CHECK(menu_ok(f, 3, 0)); }
 	if (n == 20) key(0x3E, 0xFB);
 	if (n == 24) key(0x3E, 0xFF);
 	if (n == 30) CHECK(held == 16), key(0x0A, 0xFB);
@@ -86,12 +87,12 @@ static const u8 g65[] = { 0x78, 0xD8, 0xA9,0xF0, 0x8D,0x1C,0xC0, 0xA9,0x5D, 0x8D
 	/* $BF5D */ 0x70,0x70,0x70, 0x42,0xF8,0xFF, 0x41,0x5D,0xBF };
 /* The Atari: its 6502 on the bytes as core 1 serves them (cart_engines.h, emulate_a52: a read of $BE00 or $BF00 puts the next piece into the other page, a
    read of $BFF6 takes the next field), from the wait at $BFEE on; only what a52.c's stream may hold. reg: $D000-$D4FF as written; ch0: CHBASE at a field's first WSYNC */
-static fld_t *cf; static int pc = 0xBFEE, ra, rx, ry, rz, rts, vc, ws, ch0, m65; static u8 reg[0x500];
+static fld_t *cf; static int pc = 0xBFEE, ra, rx, ry, rz, rts, vc, ws, ch0, m65, kc, t1, took; static u8 reg[0x500];
 static int rb(int a)
 {
 	u8 **pg = cf->pg; int v = pg[a >> 8 & 31][a & 255];
 	if (a == 0xBE00) pg[31] = pg[30] + 256; else if (a == 0xBF00) pg[30] = pg[31] + 256;
-	else if (a == 0xBFF6) { a52_f = cf = cf->next; cf->pg[30] = cf->str; cf->pg[31] = cf->str + 256; }
+	else if (a == 0xBFF6) { took++; a52_f = cf = cf->next; cf->pg[30] = cf->str; cf->pg[31] = cf->str + 256; }
 	return v;
 }
 static void wr(int a, int v)
@@ -110,25 +111,36 @@ static void step(void)
 	case 0x60: pc = rts; return; }
 	ad = rb(pc) | rb(pc + 1) << 8; pc += 2;
 	switch (op) {
-	case 0xAD: ra = ad == 0xD40B ? (vc ^= 5) : 0xFF; rz = !ra; return;	/* VCOUNT: not 0, then 0; an input: at rest */
+	case 0xAD: ra = ad == 0xD40B ? (vc ^= 5) : ad == 0xD20F && kc ? 0xFB : ad == 0xD209 ? kc : ad == 0xD011 ? !t1 : ad >> 2 == 0xD200 >> 2 ? 228 : 0xFF; rz = !ra; return;	/* VCOUNT: not 0, then 0; an input: at rest, but for the key kc and port 2's button t1 */
 	case 0x20: rts = pc; pc = ad; return; case 0x4C: pc = ad; return;
 	case 0x9D: ad += rx; /* fall through */
 	case 0x8D: wr(ad, ra); return; case 0x8E: wr(ad, rx); return; case 0x8C: wr(ad, ry); return; }
 	printf("FAIL: opcode $%02X before $%04X in the stream\n", op, pc); exit(1);
 }
-/* a field: its stream run to the end; RESET after field 12 (the OS clears the chips, the player's go asks for every register) */
+/* a field: its stream run to the end; RESET after field 12 (the OS clears the chips, the player's go asks for every register). P at 16: the menu's field from 19 on, whole in
+   itself after a RESET too; the ports changed over in it by the stick's keys and fire's; P at 28: the game's registers, all of them, are back */
 static void core1m(void)
 {
-	static const u8 z[32]; fld_t *f = cf;
-	while (cf == f) step();					/* the wait's end and the JMP at $BFF6: the next field is in */
+	static const u8 z[32]; int k = took;
+	while (took == k) step();					/* the wait's end and the JMP at $BFF6: the next field is in */
 	for (ws = 0; pc != 0xBFF6; ) step();
-	if (n > 8) {
+	if (n >= 19 && n <= 28) {
+		CHECK(menu_ok(cf, 3, n > 23)); CHECK(reg[0x400] == 0x22 && !reg[0x402] && reg[0x403] == 0x80); CHECK(reg[0x18] == 0x0E && !reg[0x1A] && reg[0x1B] == 1 && !reg[0x1D]);
+		for (int i = 0; i < 5; i++) CHECK(!reg[0x0D + i]);
+		for (int i = 1; i < 8; i += 2) CHECK(!reg[0x200 + i]);
+		CHECK(cf->win[0x1FFC] == 1); }
+	if (n >= 16 && n <= 36) { static const u8 k[21] = { [0] = 0x0A, [6] = 0x0F, [8] = 0x0C, [12] = 0x0A, [18] = 0x3E }; kc = k[n - 16]; }		/* down at 22, RETURN at 24, S at 34 */
+	if (n == 20) memset(reg, 0xFF, sizeof reg), reg[0x402] = 0, reg[0x403] = 0x80, a52_raw[10] = 1;
+	if (n == 9 || n == 30) CHECK(S.trig[0] && S.trig[1]), t1 = 1;		/* port 2's button: controller 1's (the pause test left them changed over), and controller 2's after the menu's Ports */
+	if (n == 13) CHECK(!S.trig[0] && S.trig[1]), t1 = 0;
+	if (n == 34) CHECK(S.trig[0] && !S.trig[1]), t1 = 0;
+	if (n > 8 && n < 17 || n > 31) {
 		CHECK((u8)(reg[0x16] + 1) == reg[0x1A]);	/* COLPF0, from the last line of the field before: its c, not the 0 the wait for line 0 left in A */
 		CHECK(ch0 == 0xB8);							/* the last line's CHBASE: this window's first set, not the $E0 it was carried with */
 		CHECK(cf->win[0x1FFC] == 1 && cf->win[0x1FFB] == mem[0xBFFB] && cf->win[0x1FFD] == mem[0xBFFD]);	/* $9FFC with eight sets in the window: 1, not the set's 0 (a 400/800's RESET takes a 0 for a right slot cartridge); the bytes beside it the game's */
 		CHECK(!memcmp(cf->win + 0x800, bios + 0x7F8, 8) && !memcmp(cf->win + 0x808, z, 32)); }	/* the text line: $FFF8-$FFFF, then $F000 on: zeros */
 	if (n == 12) memset(reg, 0, sizeof reg), a52_raw[10] = 1;
-	if (++n > 24) { CHECK(reg[0x1C] == 0xF0); CHECK(!S.pl[4]); vid_quit_req = 1; }	/* VDELAY came again after the RESET; no player met the other at 224: no clock there */
+	if (++n > 36) { CHECK(reg[0x1C] == 0xF0); CHECK(reg[0x400] == S.last_[32]); CHECK(!S.pl[4]); vid_quit_req = 1; }	/* VDELAY came again after the RESET; no player met the other at 224: no clock there */
 }
 void core1(void)
 {
@@ -171,6 +183,6 @@ int main(void)
 	pot = 1; pausing = n = 0; memset(&S, 0, sizeof S); memset(mem, 0, sizeof mem); made(0, 0x2000);	/* (the cart clears its arena itself) */
 	 CHECK(!a52_open(list, (uintptr_t)file, 0x2000)); a52_main(); CHECK(n == 13);
 	m65 = 1; pot = n = 0; memset(&S, 0, sizeof S); memset(mem, 0, sizeof mem); memset(file, 0x55, sizeof file);	/* ($55: no zeros 2K below bios[], here file[] or the cartridge's $B800, for the line past $FFFF) */
-	 memcpy(file + 0x1F00, g65, sizeof g65); memcpy(file + 0x1FFC, "\0\377\0\277", 4); CHECK(!a52_open(list, (uintptr_t)file, 0x2000)); cf = a52_f; a52_main(); CHECK(n == 25);
+	 memcpy(file + 0x1F00, g65, sizeof g65); memcpy(file + 0x1FFC, "\0\377\0\277", 4); CHECK(!a52_open(list, (uintptr_t)file, 0x2000)); cf = a52_f; a52_main(); CHECK(n == 37);
 	printf("test_a52: %s\n", bad ? "FAIL" : "PASS"); return bad != 0;
 }

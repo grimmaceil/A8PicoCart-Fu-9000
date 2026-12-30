@@ -6,19 +6,21 @@
 #include "save.h"
 extern const uint8_t font8[96][8];		// (music.c's)
 
-enum { NES = 1 << CV_NES, GB = 1 << CV_GB, VCS = 1 << CV_VCS };
-enum { VAL, GO, END, PORTS, DEV, SPEED, BAND };	// a line's kind: VAL n values of bits sh on in *v; BAND: the equalizer's *v, -6 to 6, shown while that is on; DEV, SPEED: the port sh's (vpad_set's keys)
+enum { NES = 1 << CV_NES, GB = 1 << CV_GB, VCS = 1 << CV_VCS, A52 = 1 << CV_A52, A78 = 1 << CV_A78, ALL = NES | GB | VCS | A52 | A78 };
+enum { VAL, GO, END, SAVE, PORTS, DEV, SPEED, BAND };	// a line's kind: VAL n values of bits sh on in *v; BAND: the equalizer's *v, -6 to 6, shown while that is on; DEV, SPEED: the port sh's (vpad_set's keys)
 static const char db[] = "-12dB\0-10dB\0" "-8dB\0" "-6dB\0" "-4dB\0" "-2dB\0" "0dB\0" "+2dB\0" "+4dB\0" "+6dB\0" "+8dB\0" "+10dB\0" "+12dB";
 #define EQ(i, name)	{NES | GB, BAND, 13, 0, (uint8_t *)&set.mus.eq[i], name, db}
 static const struct { uint8_t m, kind, n, sh, *v; const char *name, *word; } item[] = {		// (word: the values', each after the one before's 0)
-	{NES | GB | VCS, GO, 1, 0, 0, "Go on", ""},
+	{ALL, GO, 1, 0, 0, "Go on", ""},
 	{NES, VAL, 2, 0, &set.sharp, "Picture", "Smooth\0Sharp"},
 	{NES, VAL, 2, 0, &set.aspect, "View", "Full\0Aspect"},
 	{GB, VAL, 2, 0, &set.gb_size, "View", "Full\0" "1:1"},
 	{GB, VAL, 5, 0, &set.gb_light, "Brightness", "1\0" "2\0" "3\0" "4\0" "5"},
 	{VCS, VAL, 2, 3, &cv.sw, "Picture", "B & W\0Color"},
+	{A78, VAL, 2, 0, &set.grey, "Picture", "Color\0Grey"},
 	{VCS, VAL, 2, 6, &cv.sw, "Left difficulty", "B\0A"},
 	{VCS, VAL, 2, 7, &cv.sw, "Right difficulty", "B\0A"},
+	{VCS | A78, VAL, 2, 0, &set.nocard, "Memory card", "In\0Out"},
 	{NES | GB, VAL, 2, 0, &set.mus.on, "Equalizer", "Off\0On"},
 	EQ(0, "- 62Hz"), EQ(1, "- 125Hz"), EQ(2, "- 250Hz"), EQ(3, "- 500Hz"), EQ(4, "- 1kHz"), EQ(5, "- 2kHz"), EQ(6, "- 4kHz"),		// (the player's names)
 	{NES | GB, VAL, 9, 0, &set.mus.high, "High pass", tone_high},
@@ -27,8 +29,9 @@ static const struct { uint8_t m, kind, n, sh, *v; const char *name, *word; } ite
 	{NES, SPEED, 8, 0, 0, "Speed 1", "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8"},
 	{NES, DEV, 3, 1, 0, "Port 2", "Stick\0Trak-ball\0Driving"},
 	{NES, SPEED, 8, 1, 0, "Speed 2", "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8"},
-	{NES | GB | VCS, PORTS, 2, 0, 0, "Ports", "1 2\0" "2 1"},
-	{NES | GB | VCS, END, 1, 0, 0, "End the game", ""},
+	{ALL, PORTS, 2, 0, 0, "Ports", "1 2\0" "2 1"},
+	{ALL ^ A52, SAVE, 1, 0, 0, "Save now", ""},		// (the game's, the memory card, the settings: what a session's end writes)
+	{ALL, END, 1, 0, 0, "End the game", ""},
 };
 #define ITEMS	(int)(sizeof item / sizeof *item)
 
@@ -96,6 +99,9 @@ int osd_field(osd_t *o, int m, vpad_t p[2], const uint8_t *in)
 			to = 0;				// (fire: round)
 		if (to >= 0 && to < item[i].n)
 			change(i, to, p);
+	} else if (fire && item[i].kind == SAVE) {
+		const char *a = save_close(), *b = set_save();
+		o->said = a || b ? "Not saved" : "Done";
 	} else if (fire && item[i].n == 1)
 		return item[i].kind == GO ? 1 : 2;
 	else if (down & 3)
@@ -109,7 +115,7 @@ int osd_field(osd_t *o, int m, vpad_t p[2], const uint8_t *in)
 		char t[20];
 		uint8_t x = o->top + r == o->sel ? 0xFF : 0;
 		i = nth(m, o->top + r);
-		const char *w = cv_word(item[i].word, value(i, p));
+		const char *w = item[i].kind == SAVE && o->said ? o->said : cv_word(item[i].word, value(i, p));
 		memset(t, ' ', sizeof t);
 		memcpy(t + 1, item[i].name, strlen(item[i].name)), memcpy(t + 19 - strlen(w), w, strlen(w));
 		for (int l = 0; l < OSD_LINE; l++) {

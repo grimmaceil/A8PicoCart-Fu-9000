@@ -79,6 +79,8 @@
 #define AR_CV_END		(AR_GB_RAM + 32768)									// 111,688
 // NES, Master System, Game Boy: the sound's filters (cvideo.h's tone_t, 1,540), past the longest of the three
 #define AR_TONE			AR_CV_END
+// 2600, 7800: the memory card (savekey.h's SKEY_SIZE), past the 2600's bottoms and all that a 7800 game has (memmap_custom.ld's .a78_ram, asserted there)
+#define AR_CARD			AR_NES_END											// 85,396: 32,768, to 118,164
 // cart_ram's size: v0.4's, whose largest row was a Game Boy session's with the trace in it. Kept, so the menu's work area and
 // the disks' loops' word for it stay put; a music session's row fills it. Every row's end is asserted below it
 // Music (music.h; memmap_custom.ld places the three): the windows and the list (mu_list, 8,192 bytes) as the Game Boy's, the ring and the player's
@@ -95,6 +97,7 @@ _Static_assert(BC8_SEC_AT + NES_SECTORS * 2 <= AR_VID_RING && BC8_ENV_AT >= AR_N
 _Static_assert(AR_NES_BOT % 4 == 0 && NES_BOT_SIZE % 4 == 0 && AR_NES_BOT >= NES_BOT_AT, "the bottoms' blocks in words, their views inside cart_ram");
 _Static_assert(AR_CV_SEC + (2 << 20) / 512 * 2 <= AR_VID_RING && AR_CV_END <= AR_WORK,
 	"a 2 MB game's list below the ring; a Game Boy cartridge's RAM (the list's place on its way) below the menu's work area");
+_Static_assert(AR_CARD >= AR_CV_BOT + 3 * NES_BOT_SIZE && AR_CARD + 32768 <= AR_WORK, "the memory card between a 2600 game's pictures and the menu's work area");
 _Static_assert(AR_CV_SEC == 24576 && AR_NES_HEAP == 44352, "memmap_custom.ld's .mu_list and .mu_state");
 _Static_assert(AR_BANK3 == 68928 && AR_WORK == 124604, "words in pinned loops (tests/engine_identity.py): bank 3's RAM and atr_buf stay put");
 // the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words

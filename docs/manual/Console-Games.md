@@ -5,7 +5,7 @@ every machine, 400 to XE: **Atari 7800, Atari 5200, Atari 2600, NES, Game Boy an
 the files to the drive; RETURN or fire plays one. Whose work the emulators are:
 [Credits and links](#credits-and-links).
 
-The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the pause's menu, kept settings, `X`, and the Game Boy's `-` `=`
+The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the memory card, the pause's menu, kept settings, `X`, and the Game Boy's `-` `=`
 ([After v0.4.2](Introduction.md#after-v042-not-released-yet)).
 
 ## Keys in every game
@@ -13,7 +13,7 @@ The release, v0.4.2, doesn't have yet: the Atari 7800, saved games, the pause's 
 | Key | What it does |
 |---|---|
 | `ESC` | **Ends the game:** the menu again (the cart's button does too, but [without the save](#saved-games); not from a 5200 or 7800 game on a 400/800 with less than 48K: [there it locks up](Atari-400-and-800.md#the-carts-button)) |
-| `P` | **Pause;** `P` again goes on. On the NES, Master System, Game Boy and 2600 with [a menu](#the-pauses-menu) |
+| `P` | **Pause,** with [a menu](#the-pauses-menu); `P` again goes on |
 | `S` | **Swaps the two joystick ports,** as if you swapped the plugs: sticks, triggers and paddles. **Leave a joystick in one port and paddles in the other,** and `S` picks which one plays: no plugging and unplugging (tried with a paddle game on a real Atari). `S` again swaps them back |
 | START | Start. On a 2600 and a 7800 its RESET, which starts most games; on a Master System its PAUSE |
 | SELECT | Select. On a Master System its RESET, on a 5200 its PAUSE |
@@ -29,14 +29,14 @@ game goes on where it was (in simulation; on a real Atari tried only in a video)
 
 ## The pause's menu
 
-`P` in a NES, Master System, Game Boy or 2600 game stops it and shows a menu across the middle: the console's settings, the same ones the keys
-below change. (Not in a 5200 or 7800 game yet.)
+`P` stops the game and shows a menu across the middle: the console's settings, the same ones the keys
+below change, and what the console has of these: **Memory card** ([2600 and 7800](#the-memory-card)), **Ports** (as `S`), **Save now** ([Saved games](#saved-games)). (Tried in simulation only.)
 
 | | |
 |---|---|
 | Up, down | Another line: either joystick, or the arrow keys (with CONTROL or without) |
 | Left, right | Changes it |
-| Fire, RETURN, SPACE | The next value. On **Go on:** the game goes on as you let go; on **End the game:** the menu, as by `ESC` |
+| Fire, RETURN, SPACE | The next value. On **Go on:** the game goes on as you let go; on **Save now:** `Done`, or `Not saved`; on **End the game:** the menu, as by `ESC` |
 | `P` | The game goes on |
 
 **The sound** (NES, Master System, Game Boy): the [music player's](Music.md#the-controls) equalizer and its two filters, the same settings, so what suits
@@ -117,6 +117,7 @@ real Atari so far a Game Boy game's.)
 
 - **Save in the game as it wants it, then leave with `ESC`:** that is when the cart writes the save, and the next start of the game has it.
   **Switch the Atari off or press the cart's button in the game, and what it saved since its start is lost.**
+- **Or without leaving:** `P`, then **Save now.** The menu stands still while the cart writes, up to some seconds; `Done`, and it is on the drive.
 - **After `ESC`, wait for the menu before you switch off.** The screen stays black while the save is written: mostly a moment, the first save
   of a big game up to some seconds.
 - **The file is `NAME.SAV` beside the game,** 8K for most, 32K at most. The menu doesn't list it. It is made only when the game has written something. To start
@@ -124,7 +125,17 @@ real Atari so far a Game Boy game's.)
 - **PC emulators use the same file:** copy it either way, with the game's name. Copied as read-only it loads, but the cart can't write it: `Not saved: .SAV is read-only`.
 - **Two games of one name in one folder** (`Tetris.nes`, `Tetris.gb`) share a save: keep the consoles in folders of their own.
 - **`Drive full: not saved`** in the menu: there was no room, and an older save is as it was. Free some room before you play on.
-- A Game Boy game's clock isn't kept. The Atari consoles have no such saves.
+- A Game Boy game's clock isn't kept. A 5200 game has no saves.
+
+### The memory card
+
+Some 2600 and 7800 games, most of them homebrews, keep high scores and settings on a **SaveKey**, a small memory card for the second joystick port
+(the AtariVox has the same memory). The cart has one, always plugged in: a game that knows the card finds it by itself, the others never see it, and a joystick in port 2
+plays beside it.
+
+- **One card for all games,** as a real one: `SAVEKEY.SAV` in the drive's first folder, 32K, made when a game first writes to it; written as the saves above, by `ESC` or **Save now.**
+- **Memory card: Out** in [the pause's menu](#the-pauses-menu) unplugs it, for every game until you plug it in again. A game mostly looks for the card as it starts.
+- A new card is empty: delete the file over USB. The AtariVox's voice isn't there, nor a real card in the Atari's own port.
 
 ### Atari 5200 cartridges
 

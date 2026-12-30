@@ -343,12 +343,13 @@ static int board()		// -1: none has that size
 	return k;
 }
 
-const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size)
+const char *vcs_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t base, uint32_t size)
 {
 	static_assert(sizeof(vcs_t) <= CV_HEAP && offsetof(vcs_t, kind) == 0, "the 2600's state in the core's heap, the board first (bus_sim.mjs, nestest)");
 	vcs_t *s = vcs = (vcs_t *)heap;
 	memset(s, 0, sizeof *s);
 	s->list = list, s->base = base, s->size = size;
+	s->card.m = ram, s->card.out = 0xFF, s->card.pin = 12;
 	int k = board();
 	if (k < 0)
 		return "Not a 2600 cartridge's size";

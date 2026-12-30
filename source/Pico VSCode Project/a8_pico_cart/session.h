@@ -213,7 +213,9 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		if (pause) {		// (the inputs of the field before)
 			if (!o.n)
 				osd_open(&o, m), ns_show(m, &o);
+			uint32_t was = ns_reps();
 			int k = osd_field(&o, m, ns_pad, vid_in);
+			vid_underruns -= ns_reps() - was;	// (a Save now's: no frame was late. The word is core 0's in a session: core 1 always has a next)
 			pause = k != 1, end |= k == 2;
 			if (m < CV_VCS)			// (every field of it: the ways out are many)
 				tone_set(ns_tone->f), ns_tone->peak = 0;
@@ -304,7 +306,7 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 	cv.k = 0;
 	return 0;
 quit:	// core 1 has left its loop (QUIT): its count is final. The session's fields and repeats, the simulators' verdict
-	vid_ready = ns_n, vid_underruns = ns_reps();
+	vid_ready = ns_n, vid_underruns += ns_reps();
 	return 1;
 }
 

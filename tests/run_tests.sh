@@ -224,6 +224,8 @@ gcc -O1 -w -I"$FW/fatfs" -o "$OUT/test_prn_files" "$OUT/test_prn_files.o" "$OUT/
 "$OUT/test_prn_files"
 gcc -std=c11 -O1 -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" "$HERE/test_save.c" "$FW/save.c" "$FW/remember.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_save"
 "$OUT/test_save"
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$FW" "$HERE/test_savekey.c" "$FW/savekey.c" -o "$OUT/test_savekey"
+"$OUT/test_savekey"
 gcc -std=c11 -O1 -DA8_VERSION=\"v0\" -Wall -Wextra -Werror -I"$FW" -I"$FW/fatfs" "$HERE/test_runlog.c" "$FW/runlog.c" "$OUT/ff.o" "$OUT/ffunicode.o" -o "$OUT/test_runlog"
 "$OUT/test_runlog"
 # ATX (VAPI) images: the parser and the turning disk, on a made-up protected
@@ -311,11 +313,11 @@ gcc -std=c11 -O2 -ffunction-sections -Wl,--gc-sections -Wall -Wextra -Werror -I"
 "$OUT/test_cvideo"
 # the Atari 5200's session with a made-up game: the sizes, the field's stream, the buttons, ESC (the core's dense style: two warnings off)
 gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a5200" -I"$FW" "$HERE/test_a52.c" \
-	"$FW/a5200/a52.c" "$FW/a5200/a52_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" -o "$OUT/test_a52"
+	"$FW/a5200/a52.c" "$FW/a5200/a52_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" "$FW/osd.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_a52"
 "$OUT/test_a52"
 # the 7800's the same way: boards and headers, a sprite in the window, two buttons, the pause, a late core 0
 gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a7800" -I"$FW/a5200" -I"$FW" "$HERE/test_a78.c" "$FW/a7800/a78.c" "$FW/a7800/a78_pic.c" \
-	"$FW/a7800/a78_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" -Wl,--wrap=pic_line -o "$OUT/test_a78"
+	"$FW/a7800/a78_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/savekey.c" "$FW/vpad.c" "$FW/osd.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -Wl,--wrap=pic_line -o "$OUT/test_a78"
 "$OUT/test_a78"
 python3 "$HERE/test_cplayer.py"
 core() {
@@ -382,7 +384,7 @@ for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
 		-c "$FW/nes/$u.cpp" -o "$OUT/vsimo/${u#*/}.o"
 done
-for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/osd.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
+for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/osd.c" "$FW/savekey.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
 done
 for u in "$FW"/gb/*.c "$FW"/sms/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "${u%.*}").o"; done

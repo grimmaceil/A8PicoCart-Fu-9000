@@ -60,7 +60,7 @@ static int NOINL wrm(u32 a, u32 v, int x) { if (a - 0x1800 < 0x1000) { ram7[a - 
 #include "../a5200/cpu52.h"
 
 #define NOW()	((S.t0 >> 2) + ((S.t0 & 3) + S.x * 4 >> 2))		/* the clock, in cycles */
-u32 a78_rnd(u32 i) { i = (i & 0x1FFFF) + (i >> 17); i = (i & 0x1FFFF) + (i >> 17); if (i >= 0x1FFFF) i -= 0x1FFFF; return (u8)(poly17[i >> 3] >> (i & 7) | poly17[(i >> 3) + 1] << (8 - (i & 7))); }
+static u32 AT_START a78_rnd(u32 i) /* (POKEY's RANDOM, seldom read, its table in flash too: the RAM set is full) */ { i = (i & 0x1FFFF) + (i >> 17); i = (i & 0x1FFFF) + (i >> 17); if (i >= 0x1FFFF) i -= 0x1FFFF; return (u8)(poly17[i >> 3] >> (i & 7) | poly17[(i >> 3) + 1] << (8 - (i & 7))); }
 static u32 NOINL io_rd(u32 a)
 {
 	if (a < 0x200) { u32 l = a & 255; return l >= 0x40 ? mem[a] : l == 0x28 ? S.vb : l >= 0x20 ? S.reg[l - 32] : S.in[l & 15]; }
@@ -80,7 +80,7 @@ static void NOINL io_wr(u32 a, u32 v)
 		if (l >= 0x20) { S.reg[l - 32] = v; S.newcol = 1; if (l == 0x24) S.ws = 1, S.lim = 0; return; }		/* WSYNC: to the line's end */
 		if (l >= 0x15 && l <= 0x1A) { u8 *r = &S.ch[~l & 1].c; r[l < 0x17 ? 0 : l < 0x19 ? 1 : 2] = v & (l < 0x17 || l > 0x18 ? 15 : 31); }
 		return; }
-	if (a < 0x400) { static const u8 sh[4] = { 0, 3, 6, 10 }; if ((a & 0x294) == 0x294) S.tsh = sh[a & 3], S.tv = v, S.tt = NOW(), S.tread = 0; return; }
+	if (a < 0x400) { static const u8 sh[4] = { 0, 3, 6, 10 }; if ((a & 0x294) == 0x294) S.tsh = sh[a & 3], S.tv = v, S.tt = NOW(), S.tread = 0; else if ((a & 0x286) == 0x280) a78_port(a, v); return; }
 	if (a >= 0x4000 ? S.type & B_P4000 && a < 0x8000 : S.type & B_P450 && a >> 4 == 0x45) { a &= 15; S.pk[a] = v; S.pkn |= 1 << a; return; }
 	if (a < 0x4000) return;
 	if (S.type & B_RAM && a < 0x8000) cram7[a - 0x4000] = v; else board(a, v);

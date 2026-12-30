@@ -63,7 +63,6 @@ static void NOINL emit_line(void)
 	for (S.en = 0; e < z; e++) { ev_t *t = &S.ev[S.en++]; if (S.chp == &e->v) S.chp = &t->v; *t = *e; t->x -= m->a114 - S.xj; }
 	S.car = S.en;	/* + 9: at least; a line's front takes 0-9 */
 }
-static const u16 chores[NCHORE][2] = { {0,0xD402}, {0x80,0xD403}, {0x80,0xD407}, {0xD300,0xD5E0}, {0xD010,0xD5E1}, {0xD011,0xD5E2}, {0xD01F,0xD5E3}, {0xD20F,0xD5E4}, {0xD209,0xD5E5}, {0xD200,0xD5E6}, {0xD201,0xD5E7}, {0xD202,0xD5E8}, {0xD203,0xD5E9}, {0,0xD20B} };	/* ... and the pots' next scan: 228 lines, over before the next read */
 static void NOINL idle_line(void)	/* a line of the blank without a write: do them here */
 {
 	int t = S.sx + S.x0p;

@@ -15,9 +15,10 @@ typedef struct fld {
 } fld_t;
 extern fld_t fl[2], *volatile a52_f;	/* fields52.c's; a52_f: the one core 1 shows */
 void fields_open(void);					/* both empty, the inputs at rest */
+void fields_menu(fld_t *f, int y, int n);	/* the pause's: rows y on, n of them (osd.h), drawn in its window */
 extern volatile uint8_t a52_raw[16];	/* the 6502's writes to $D5E0-$D5EF: vpad.h's RAW_*, then A5_GO */
 const char *a52_open(const uint16_t *l, uintptr_t b, uint32_t size);	/* l: the file's sector list; 0, or the menu's message */
 void a52_main(void);
-const char *a78_open(const uint16_t *l, uintptr_t b, uint32_t size);	/* a 7800's game (a7800/a78_open.c), the same way */
+const char *a78_open(uint8_t *ram, const uint16_t *l, uintptr_t b, uint32_t size);	/* a 7800's game (a7800/a78_open.c), the same way; ram: the memory card's (savekey.h) */
 void a78_main(void);
 #endif

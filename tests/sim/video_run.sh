@@ -108,7 +108,7 @@ c += bytes([0x4C, len(c) & 255, 0xC0])
 open(sys.argv[1], 'wb').write(b'NES\x1a\x01\x01\x02' + bytes(9) + c + bytes(16378 - len(c)) + bytes.fromhex('00C000C000C0') + bytes(8192))
 PY
 # eq/SETTINGS.SAV: every filter on (save.h's set_t and its CRC), for the runs of eq.nes (tone.nes), eq.gb and eq.sms: the levels are the host programs', made with the same file
-mkdir -p "$IMGS/eq"; python3 -c 'import sys, zlib; s = bytes((6, 250, 6, 250, 6, 250, 6, 1, 3, 3, 0, 0, 0, 0, 0, 3, 0)); sys.stdout.buffer.write(s + bytes(3) + zlib.crc32(s).to_bytes(4, "little"))' > "$IMGS/eq/SETTINGS.SAV"
+mkdir -p "$IMGS/eq"; python3 -c 'import sys, zlib; s = bytes((6, 250, 6, 250, 6, 250, 6, 1, 3, 3, 0, 0, 0, 0, 0, 3, 0, 0)); sys.stdout.buffer.write(s + bytes(2) + zlib.crc32(s).to_bytes(4, "little"))' > "$IMGS/eq/SETTINGS.SAV"
 [ ! -f "$IMGS/tone.nes" ] || cp "$IMGS/tone.nes" "$IMGS/eq.nes"
 NF=41		# the field compared with nes_host's picture
 for G in "${NES_ROM:-}" "${NES_ROM2:-}" "${NES_ROM3:-}" "${NES_ROM4:-}" "${NES_ROM5:-}" "$IMGS/tone.nes" "$IMGS/save.nes" "$IMGS/eq.nes"; do	# each game's image and host pictures, by its file name
@@ -170,6 +170,9 @@ cvruns() {
 	# Master System's of 8K becomes 16K; no battery: the drive isn't touched; a full drive: the menu's message, and all as it was
 	$1 save.gb 28 "" machine=ntsc key=shift fields=20 saved=32768:239:32816
 	$1 save.sms 43 "" machine=ntsc xl key=select fields=46 saved=16384:239
+	$1 save.gb 48 "" machine=ntsc xl key=shift fields=86 savenow=17 saved=32768:239:32816		# (the pause's Save now, in the session: core 1 beside the flash writes, both loops)
+	$1 save.gb 48 "" machine=ntsc key=shift fields=86 savenow=17 saved=32768:239:32816
+	$1 card.a26 20 "" machine=ntsc xl key=fire fields=14 saved=card		# (the 2600's memory card: a new /SAVEKEY.SAV, one byte of it written)
 	$1 nosave.gb 20 "" machine=pal key=shift fields=12 saved=none
 	$1 full.gb 20 "" machine=ntsc xl key=shift fields=12 saved=full
 	[ ! -f "${SMS_ROM:-}" ] || $1 "$SMS_ROM" 43 "" machine=ntsc key=start fields=46
@@ -243,7 +246,7 @@ if [ -n "$MK" ]; then
 	python3 "$HERE/../vcs/mka26.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../sms/mksms.py" "$IMGS/cv" > /dev/null
 	python3 "$HERE/../music/mkmod.py" "$IMGS/cv" > /dev/null
-	mkdir -p "$IMGS/cv/p"; cp "$IMGS/cv/tune1.mod" "$IMGS/cv/tuneS.mod"; python3 -c 'import sys, zlib; s = bytearray(17); s[11] = 1; s[15] = 3; sys.stdout.buffer.write(s + bytes(3) + zlib.crc32(s).to_bytes(4, "little"))' > "$IMGS/cv/p/SETTINGS.SAV"		# (save.h's set_t: the phosphor saver off, the rest as at first)
+	mkdir -p "$IMGS/cv/p"; cp "$IMGS/cv/tune1.mod" "$IMGS/cv/tuneS.mod"; python3 -c 'import sys, zlib; s = bytearray(18); s[11] = 1; s[15] = 3; sys.stdout.buffer.write(s + bytes(2) + zlib.crc32(s).to_bytes(4, "little"))' > "$IMGS/cv/p/SETTINGS.SAV"		# (save.h's set_t: the phosphor saver off, the rest as at first)
 	mkdir -p "$IMGS/mos"; python3 "$HERE/../music/mkmos.py" "$IMGS/mos"; cp "$IMGS/mos/three.sid" "$IMGS/cv/tune4.psid"; cp "$IMGS/mos/b.sap" "$IMGS/cv/tune5.sap"; cp "$IMGS/mos/bank.nsf" "$IMGS/cv/tune6.nsf"
 	python3 "$HERE/../music/mkgbs.py" "$IMGS/mos"; cp "$IMGS/mos/four.gbs" "$IMGS/cv/tune7.gbs"; cp "$IMGS/mos/worst.gbs" "$IMGS/cv/tune8.gbs"; cp "$IMGS/mos/three.sid" "$IMGS/cv/tune9.sid"
 	mkdir -p "$IMGS"/ay/{vgm,ay}; python3 "$HERE/../music/mkay.py" "$IMGS/ay"; cp "$IMGS/ay/vgm/chord.vgz" "$IMGS/cv/tuneA.vgz"; cp "$IMGS/ay/ay/sid.ym" "$IMGS/cv/tuneB.ym"; cp "$IMGS/ay/ay/one.pt3" "$IMGS/cv/tuneC.pt3"; cp "$IMGS/ay/ay/three.ay" "$IMGS/cv/tuneD.ay"

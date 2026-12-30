@@ -78,7 +78,7 @@ int  cv_frame(void);				// the core calls it once a console frame, all lines dra
 const char *gb_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t base, uint32_t size);
 uint32_t gb_battery(void);			// after gb_open: the bytes from ram on that the cartridge's battery keeps; 0: it has none
 void gb_main(void);					// returns when cv_frame returned 1
-const char *vcs_open(void *heap, const uint16_t *list, uintptr_t base, uint32_t size);
+const char *vcs_open(void *heap, uint8_t *ram, const uint16_t *list, uintptr_t base, uint32_t size);	// (ram: the memory card's, savekey.h)
 void vcs_main(void);
 #define CV_HEAP			27440	// heap's bytes; each core asserts its state fits
 

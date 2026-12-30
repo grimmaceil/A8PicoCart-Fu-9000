@@ -78,7 +78,8 @@ const char *save_close(void)
 {
 	FIL f;
 	UINT bw;
-	if (!save_n || remember_crc32(ram, save_n) == crc)
+	uint32_t now = save_n ? remember_crc32(ram, save_n) : crc;
+	if (now == crc)
 		return 0;
 	if (f_open(&f, file, FA_OPEN_ALWAYS | FA_WRITE) != FR_OK)
 		return failed(file);
@@ -91,5 +92,6 @@ const char *save_close(void)
 	ok = f_close(&f) == FR_OK && ok;
 	if (!ok && !old)
 		f_unlink(file);
+	crc = ok ? now : crc;
 	return ok ? 0 : "Drive full: not saved";
 }

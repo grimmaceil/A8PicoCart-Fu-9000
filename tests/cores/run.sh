@@ -14,6 +14,7 @@
 #   SHOTS   the frames to write, "10 20" (default: the last)
 #   MACH    the Atari, VID_M_* in hex: 4 (default) NTSC, 1 PAL ANTIC and GTIA, 0 and 5 the mixed ones
 #   CORE    the core's files, a:b:c, in place of the firmware's
+#   CARD    2600, host: the memory card's file, 32K, made if it isn't there (else a new card)
 #   BIN     keep the built program here and use it again while it is there (many ROMs, one build)
 # node --single-threaded, here and in the other tests' simulated Picos: with V8's threads still compiling when it ends, node 24.14 now and then never does
 # (57 of 3,000 times at 48 at once; without them 0 of 3,000, and a quarter faster)
@@ -146,11 +147,11 @@ case $M in gb) V=0 SRC=("$FW"/gb/*.c) ;; vcs) V=1 SRC=("$FW"/vcs/*.cpp) ;; esac
 if [ -z "$BIN" ]; then D="$(mktemp -d)"; trap 'rm -rf "$D"' EXIT; BIN="$D/core"; fi
 CC=(-O2 -g -Wall -Wextra -fno-exceptions "-DVCS=$V" -I"$FW")
 if [ $WAY = host ]; then
-	[ -e "$BIN" ] || gcc "${CC[@]}" -fsanitize=address,alignment,bounds -fno-sanitize-recover=all "$HERE/host.c" "${SRC[@]}" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lstdc++ -o "$BIN"
+	[ -e "$BIN" ] || gcc "${CC[@]}" -fsanitize=address,alignment,bounds -fno-sanitize-recover=all "$HERE/host.c" "${SRC[@]}" "$FW/cvideo.c" "$FW/savekey.c" "$FW/video.c" "$FW/inflate.c" -lstdc++ -o "$BIN"
 	"$BIN" "$ROM" "$N" "$MACH" "$S" "$SHOTS" "$OUT" "$HERE/../../tools/a8video/$( ((MACH & 4)) && echo ntsc || echo pal_vbxe126).act"
 else
 	[ -e "$BIN" ] || { arm-none-eabi-gcc -mcpu=cortex-m0plus -mthumb "${CC[@]}" -DNDEBUG -ffunction-sections -fdata-sections -nostartfiles -Wl,--gc-sections,--no-warn-rwx-segments \
-		-T "$HERE/arm.ld" "$HERE/arm.c" "${SRC[@]}" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -o "$BIN.elf"
+		-T "$HERE/arm.ld" "$HERE/arm.c" "${SRC[@]}" "$FW/cvideo.c" "$FW/savekey.c" "$FW/video.c" "$FW/inflate.c" -o "$BIN.elf"
 		arm-none-eabi-nm -nC "$BIN.elf" > "$BIN.sym"; arm-none-eabi-objcopy -O binary "$BIN.elf" "$BIN.bin"; touch "$BIN"; }
 	node --single-threaded "$HERE/arm.mjs" "$BIN" "$ROM" "$N" "$MACH" "$S" "$OUT"
 fi

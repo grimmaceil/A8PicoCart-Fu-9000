@@ -326,6 +326,8 @@ static vid_field_t *vid_ring;
 static const uint8_t *vid_img, *vid_bin = mplayer_bin;		// the RAM image's 2 pages (page 0: the sign-in page, WAIT at +7), the window's part
 static uint32_t vid_seq, vid_ready, vid_underruns;
 static uint8_t vid_stop_req, vid_quit_req, vid_mstd;
+const char *save_close(void) { return 0; }		// (Save now: test_osd.c, test_save.c and video_sim.mjs's)
+const char *set_save(void) { return 0; }
 
 // core 1's pushes (a write it has no use for, into the FIFO) as vid_in_irq keeps them (core 0 takes each at once here):
 // nplayer's inputs ($D5E0-$D5E9) into vpad_irq through vpad_in, the firmware's own inline (the sticks a line, the record)
@@ -1789,7 +1791,9 @@ int main(int argc, char **argv)
 			uint16_t *l = (uint16_t *)(void *)vid_win[3];
 			for (int k = 0; k < VID_WIN_SIZE / 2; k++)
 				l[k] = k;
-			m = cvm == CV_GB ? gb_open(state, cram, l, (uintptr_t)g, size) : vcs_open(state, l, (uintptr_t)g, size);
+			m = cvm == CV_GB ? gb_open(state, cram, l, (uintptr_t)g, size) : vcs_open(state, cram, l, (uintptr_t)g, size);
+			if (cvm == CV_VCS)
+				memset(cram, 0xFF, sizeof cram);		// (session.c's: a new memory card)
 		}
 		if (m) { printf("%s: %s\n", file, m); return 2; }
 		ns_open(bot, vid_bin, cvm ? 3 : 4);
