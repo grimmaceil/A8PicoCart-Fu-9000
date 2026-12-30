@@ -37,7 +37,7 @@ const char *a78_open(uint8_t *ram, const uint16_t *l, uintptr_t b, uint32_t size
 
 /* SWCHA's pins: the sticks', the game's own outputs, the memory card's data. Port A is seldom written but for the card: from flash */
 static void pins(void) { u8 v = S.oa | ~S.da; skey_pins(&S.card, v); S.swcha = S.stick & v & S.card.out; }
-void a78_port(u32 a, u32 v) { if (a & 1) S.da = v; else S.oa = v; pins(); }
+void a78_port(u32 a, u32 v) { if (a < 0x200) { if (S.dump) S.tp = NOW(); S.dump = v & 0x80; return; } if (a & 1) S.da = v; else S.oa = v; pins(); }
 
 /* once a field; 1: ESC. Two buttons a stick, as the 7800's own has: fire is the left one, the second (SHIFT, SPACE for port 2, a Joy2B+'s) the right one. INPT0-3 are 1 when
    down, right before left; INPT4-5, either of a stick's, 0. START is RESET, SELECT SELECT, OPTION PAUSE; the difficulty switches stay at B */
@@ -50,7 +50,8 @@ static int inputs(void)
 	if (pad[0].sw) vpad_ports(r);
 	vpad_scan(r, pad);
 	int c = r[RAW_CONSOL]; S.stick = ~((pad[0].b & 0xF0) | pad[1].b >> 4); pins(); S.swchb = 0xF4 | (c & 3) | (c & 4) << 1;
-	for (int i = 0; i < 2; i++) { int f = pad[i].b & 3; S.in[8 + 2 * i] = f >> 1 << 7; S.in[9 + 2 * i] = f << 7; S.in[12 + i] = f ? 0 : 0x80; }
+	S.own |= vpad_paddles(&S.knob, r + RAW_POT0); for (int i = 0; i < 4; i++) S.pot[i] = S.own >> (i >> 1) & 1 ? r[RAW_POT0 + (i ^ 1)] : 0;		/* (INPT0 is pin 5's, POT1; the buttons are SWCHA's) */
+	for (int i = 0; i < 2; i++) { int f = S.own >> i & 1 ? 0 : pad[i].b & 3; S.in[8 + 2 * i] = f >> 1 << 7; S.in[9 + 2 * i] = f << 7; S.in[12 + i] = f ? 0 : 0x80; }
 	return 0;
 }
 /* a field that takes core 0 longer than the Atari shows one: the old one stays for another. When a whole field's time is lost, a frame of the game's goes by unseen: it keeps its speed and

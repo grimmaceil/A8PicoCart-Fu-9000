@@ -122,26 +122,26 @@ slow="$(node --single-threaded "$HERE/../cores/arm.mjs" "$T/slow" "$T/tall.sms" 
 [[ $slow =~ mean\ 1[5-9][.0-9]*\ \(.*late\ fields\ [1-9].*FAIL ]] && echo "the gate's control, each line packed 8 times, fails as it should:$slow" || {
 	echo "FAIL the gate's control:$slow"; bad=1; }
 run6 <<'END'
-made plain 90 2b157dc6 79678a5d
-made sega 90 e0e69c4e 79678a5d
-made ram 90 b768beb4 79678a5d
-made code 90 18cb9cbd 79678a5d
-made pak4 90 3da12469 79678a5d
-made k48 90 2eb09241 79678a5d
-made split 90 53ab9bf2 79678a5d
-made locks 90 72ecb808 79678a5d
-made tall 90 f4895b01 cd22e6dd
-made drop 90 49ea685d cd22e6dd
-made colours 90 7a00ba8e 79678a5d
-made sprites 90 97c492f9 79678a5d
-made keys 90 4590c87a 79678a5d "30:1=01 34:1=02 38:1=04 42:1=08 50:1=00 54:1=08 58:1=10 62:1=20 66:1=40 70:1=80 74:1=00 78:2=FF 82:2=00"
-made tone 160 d6fe9105 1db5cf18
-made hihat 30 98dc45fd 5c212a19
-made worst 240 0a2d8885 fcfe5a6d
-made split 90 53ab9bf2 79678a5d Z
-made tall 90 f4895b01 cd22e6dd Z
-made drop 90 49ea685d cd22e6dd Z
-made worst 240 0a2d8885 fcfe5a6d Z
+made plain 90 6a66f12b 79678a5d
+made sega 90 842c972e 79678a5d
+made ram 90 9c393494 79678a5d
+made code 90 4b13e00d 79678a5d
+made pak4 90 f8065c91 79678a5d
+made k48 90 682f1679 79678a5d
+made split 90 39546972 79678a5d
+made locks 90 79952504 79678a5d
+made tall 90 5f394c59 cd22e6dd
+made drop 90 2d4690fd cd22e6dd
+made colours 90 bbd13d6e 79678a5d
+made sprites 90 721f57d9 79678a5d
+made keys 90 cc943cda 79678a5d "30:1=01 34:1=02 38:1=04 42:1=08 50:1=00 54:1=08 58:1=10 62:1=20 66:1=40 70:1=80 74:1=00 78:2=FF 82:2=00"
+made tone 160 87496ba5 8f475dad
+made hihat 30 bc2c624d 4ba9d3e0
+made worst 240 400ac7c5 fcfe5a6d
+made split 90 39546972 79678a5d Z
+made tall 90 5f394c59 cd22e6dd Z
+made drop 90 2d4690fd cd22e6dd Z
+made worst 240 400ac7c5 fcfe5a6d Z
 END
 P=(); for n in $NAMES; do P+=("$OUT/$n"/f???.pgm); done; python3 "$HERE/sheet.py" "$OUT/made.png" 4 "${P[@]}"
 

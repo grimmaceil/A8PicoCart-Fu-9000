@@ -46,6 +46,7 @@ anyone's is needed: the files are made up here. What needs one of the user's pri
 | `MUS_DIR` | the reference players and real tunes for [the music's cores](#the-musics-cores-musicrun_sh) |
 | `NES_ROM`, `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, `NES_SMB3`, `NES_ARKANOID` | games for [the NES's emulator](#the-ness-emulator-nesrun_nes_hostsh); `NES_ROM` for `vsim source=nes` too |
 | `GB_DIR`, `A26_DIR`, `SMS_ROM`, `SMS_DIR`, `ZEX` | games and exercisers for the other cores |
+| `SMS_PADDLE` | a folder with the seven Master System games that take a paddle, by `sms/test_pdl.c`'s names |
 
 The OS ROMs in `tests/altirra/roms` (`test_tape`) are left out where they aren't.
 
@@ -691,7 +692,7 @@ In `run_tests.sh`. Made-up games, a card and a wait stood in for (`a52shim/`), c
   PAUSE, S; the memory card on port 2; G (grey); M: the menu, grey by it; a late core 0 leaves a picture out, not the game; ESC. The lines from a blank's end to the next
   (242, PAL 292: Robotron waits for them); the zones' interrupts, a line that MARIA builds shown in the next one's
   colours; no interrupt lost to a program that looks for the blank (Xenophobe's way); the TIA's voices stepped in all
-  262 lines, both volumes first in the field. And the planner alone (`a78_pic.c`), eight made-up lines: a player moved
+  262 lines, both volumes first in the field; the paddles, with the test program for the carts (below), in both ports, all the way left and right too. And the planner alone (`a78_pic.c`), eight made-up lines: a player moved
   only when there is time, free registers taken for a colour, a colour whose first write comes late looked for again,
   black not given the ground's hue for a whole line, a small figure given to a player so that the floor keeps its
   registers, no player under thin letters, both colours of thick ones at 160 pixels, a register kept for a colour that
@@ -699,6 +700,9 @@ In `run_tests.sh`. Made-up games, a card and a wait stood in for (`a52shim/`), c
 - **`test_vpad.c`** (`vpad.c`, the pads of every console's session): the record's ten registers, as the 6502 writes
   them, to both ports' pads; a core's map; the session's keys, the two ports changed over; a Joy2B+'s buttons on the pot lines (228 is a button down only on a line that read below it
   before).
+
+**`pads/`**: two programs for a real Atari, built by `mkpads.py` (needs MADS), kept as files. `PAD7800.A78`: each paddle's reading, its lowest and highest so far, its button, and a
+ball to hit; SELECT starts the two over. `PAD2600.BIN` (on a cart as `.A26`): a bar for each paddle, empty all the way right, the whole picture's height all the way left.
 
 Against real games these two cores are compared by hand, outside the repository: the 5200 with atari800, the 7800 with
 Pi7800.
@@ -808,6 +812,8 @@ it has a harness of its own, on the PC and as Cortex-M0+ code. Games are named b
 - **The Pico:** the same games through `cores/arm.mjs`: the PC's hashes and the speed gate. Its control, a core whose
   lines are packed 8 times, must fail it. Code and tables together: 32,000 bytes at most. `arm`: a game's or a folder's
   gate alone.
+- **`test_pdl.c`**: the Atari's paddles as Sega's: a made-up program asks as Sega's routine does, every count, both ports, both players, a stick beside them; with `SMS_PADDLE`
+  the seven games themselves, each following its paddle all the way.
 - **The user's games** (read only): `SMS_ROM` one, `SMS_DIR` all of a folder, zipped or not: a line each and contact
   sheets, 112 to a sheet. `SCRIPT` (`FRAME:P=XX`, the NES's byte for pad `P`) in place of the made-up presses; a `Z` in
   front of it is the aspect view from the start.

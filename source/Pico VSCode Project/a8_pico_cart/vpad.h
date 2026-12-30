@@ -56,4 +56,16 @@ static inline unsigned vpad_b(const uint8_t r[RAW_REGS])
 int nes_quit_key(const uint8_t r[RAW_REGS]);				// ESC down
 int nes_pause_key(const uint8_t r[RAW_REGS]);				// P down: 1, a pause; M: 2, the menu (osd.h)
 
+// Once a frame, the four pots: the ports with paddles, bits 0 and 1, the last seen; 0 none yet. A paddle is a pot between a Joy2B+'s 1 and an empty plug's 228, two
+// frames running (one alone: a Joy2B+'s button let go while the pots are read). st, the session's: bits 0, 1 the last frame's, 2, 3 the answer
+static inline int vpad_paddles(uint8_t *st, const uint8_t *pot)
+{
+	int now = 0;
+	for (int i = 0; i < 4; i++)
+		now |= ((uint8_t)(pot[i] - 8) < VPAD_POT_OPEN - 8) << (i >> 1);
+	int both = now & *st;
+	*st = now | (both ? both << 2 : *st & 12);
+	return *st >> 2;
+}
+
 #endif

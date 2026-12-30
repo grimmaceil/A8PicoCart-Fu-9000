@@ -28,16 +28,24 @@ sym = {}
 for l in run('arm-none-eabi-nm', '-S', elf).splitlines():
     p = l.split()
     sym[p[-1]] = (int(p[0], 16), int(p[1], 16) if len(p) == 4 else 0)
-body, words, cur = {}, {}, None
+# a function is its name, a second one of that name (the cores' own run, rd) its name and address; a call goes to an address: of the caller's
+# own section (the game cores lie over each other; one into a function's middle is its own), else to the name objdump gives it
+body, words, cur, sec, at, of, span = {}, {}, None, '', {}, {}, {}
 for l in run('arm-none-eabi-objdump', '-d', '--no-show-raw-insn', elf).splitlines():
-    m = re.match(r'^[0-9a-f]+ <(.+)>:$', l)
+    if l.startswith('Disassembly of section'):
+        sec = l.split()[-1]
+    m = re.match(r'^([0-9a-f]+) <(.+)>:$', l)
     if m:
-        cur = m.group(1); body[cur] = []
+        cur = m.group(2) if m.group(2) not in body else m.group(2) + '#' + m.group(1) + sec
+        body[cur] = []; of[cur] = sec; at.setdefault(int(m.group(1), 16), []).append((cur, m.group(2)))
     elif cur and (m := re.match(r'^\s*([0-9a-f]+):\t(.*)$', l)):
-        body[cur].append(m.group(2))
+        body[cur].append(m.group(2)); span.setdefault(sec, [int(m.group(1), 16)] * 2)[1] = int(m.group(1), 16)
         if (w := re.match(r'\.word\t0x([0-9a-f]+)', m.group(2))):
             words[int(m.group(1), 16)] = int(w.group(1), 16)
 frame, calls = {}, {}
+def to(f, a, name):
+    l = at.get(a, []); lo, hi = span[of[f]]
+    return next((c for c, n in l if of[c] == of[f]), None if lo <= a <= hi else next((c for c, n in l if n == name), name))
 for f, ins in body.items():
     n, lit = 0, {}
     for i in ins:
@@ -50,9 +58,10 @@ for f, ins in body.items():
         elif (m := re.match(r'add\tsp, (r\d)$', i)) and lit.get(m.group(1), 0) >= 0x80000000:
             n += 0x100000000 - lit[m.group(1)]
     frame[f] = n
-    calls[f] = {m.group(1) for i in ins if (m := re.match(r'bl\t[0-9a-f]+ <([^+>]+)>$', i))}
-    if (m := re.match(r'__(.+)_veneer$', f)):
-        calls[f].add(m.group(1))
+    calls[f] = {to(f, int(m.group(1), 16), m.group(2)) for i in ins if (m := re.match(r'bl\t([0-9a-f]+) <([^+>]+)>$', i))}
+    if (m := re.match(r'__(.+)_veneer(#.*)?$', f)):
+        a = next((int(w.group(1), 16) & ~1 for i in ins if (w := re.match(r'\.word\t0x([0-9a-f]+)', i))), 0)
+        calls[f].add(next((c for c, n in at.get(a, []) if n == m.group(1)), m.group(1)))
 memo = {}
 def depth(f, path=()):
     if f in memo:

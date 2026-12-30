@@ -316,7 +316,7 @@ gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indent
 	"$FW/a5200/a52.c" "$FW/a5200/a52_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/vpad.c" "$FW/osd.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -o "$OUT/test_a52"
 "$OUT/test_a52"
 # the 7800's the same way: boards and headers, a sprite in the window, two buttons, the pause, a late core 0
-gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -I"$HERE/a52shim" -I"$FW/a7800" -I"$FW/a5200" -I"$FW" "$HERE/test_a78.c" "$FW/a7800/a78.c" "$FW/a7800/a78_pic.c" \
+gcc -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-parentheses -Wno-misleading-indentation -DPADS="\"$HERE/pads/PAD7800.A78\"" -I"$HERE/a52shim" -I"$FW/a7800" -I"$FW/a5200" -I"$FW" "$HERE/test_a78.c" "$FW/a7800/a78.c" "$FW/a7800/a78_pic.c" \
 	"$FW/a7800/a78_open.c" "$FW/a5200/a52_tab.c" "$FW/a5200/fields52.c" "$FW/remember.c" "$FW/savekey.c" "$FW/vpad.c" "$FW/osd.c" "$FW/cvideo.c" "$FW/video.c" "$FW/inflate.c" -lm -Wl,--wrap=pic_line -o "$OUT/test_a78"
 "$OUT/test_a78"
 python3 "$HERE/test_cplayer.py"
@@ -329,6 +329,10 @@ core() {
 for t in "cores/run.sh self" gb/run_gb.sh vcs/run_vcs.sh sms/run_zex.sh sms/run_sms.sh; do
 	par core "$t"
 done
+# the Atari's paddles as the Master System's (sms/test_pdl.c): a made-up program, then the user's seven games in the folder SMS_PADDLE (SKIP without it)
+gcc -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$FW/sms/sms_core.c" "$FW/sms/sms_z80.c" "$HERE/sms/test_pdl.c" \
+	"$FW/nes_video.c" "$FW/cvideo.c" "$FW/video.c" -o "$OUT/test_pdl"
+"$OUT/test_pdl" ${SMS_PADDLE:+"$SMS_PADDLE"}
 # ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host: the 6502 core's twelve read-modify-writes
 # on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); MMC3's IRQ through it
 # (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); a store to each other board's latch (nes/test_boards.cpp);

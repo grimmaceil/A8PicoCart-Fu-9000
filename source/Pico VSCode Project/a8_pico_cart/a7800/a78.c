@@ -59,11 +59,16 @@ static int NOINL wrm(u32 a, u32 v, int x) { if (a - 0x1800 < 0x1000) { ram7[a - 
 #define WR(a, v)	x = wrm(a, v, x)
 #include "../a5200/cpu52.h"
 
-#define NOW()	((S.t0 >> 2) + ((S.t0 & 3) + S.x * 4 >> 2))		/* the clock, in cycles */
-static u32 AT_START a78_rnd(u32 i) /* (POKEY's RANDOM, seldom read, its table in flash too: the RAM set is full) */ { i = (i & 0x1FFFF) + (i >> 17); i = (i & 0x1FFFF) + (i >> 17); if (i >= 0x1FFFF) i -= 0x1FFFF; return (u8)(poly17[i >> 3] >> (i & 7) | poly17[(i >> 3) + 1] << (8 - (i & 7))); }
+/* seldom read, so from flash, the RAM set is full: a paddle's INPT, high 380 lines after VBLANK let it go at 228 counts, as the 2600's; and (i 10) POKEY's RANDOM, its table there too */
+static u32 AT_START a78_far(u32 i)
+{
+	if (i > 15) { i -= 24; return S.pot[i] ? !S.dump && NOW() - S.tp > S.pot[i] * 190u ? 0x80 : 0 : S.in[8 + i]; }
+	i = NOW(); i = (i & 0x1FFFF) + (i >> 17); i = (i & 0x1FFFF) + (i >> 17); if (i >= 0x1FFFF) i -= 0x1FFFF; return (u8)(poly17[i >> 3] >> (i & 7) | poly17[(i >> 3) + 1] << (8 - (i & 7)));
+}
 static u32 NOINL io_rd(u32 a)
 {
-	if (a < 0x200) { u32 l = a & 255; return l >= 0x40 ? mem[a] : l == 0x28 ? S.vb : l >= 0x20 ? S.reg[l - 32] : S.in[l & 15]; }
+	if (a < 0x200) { u32 l = a & 255; if (l >= 0x40) return mem[a]; if (l >= 0x20) return l == 0x28 ? S.vb : S.reg[l - 32];
+		return (l & 12) == 8 ? a78_far(l | 16) : S.in[l & 15]; }
 	if (a < 0x400) {
 		if ((a & 0x280) != 0x280) return 0xFF;
 		if (!(a & 4)) return a & 1 ? 0 : a & 2 ? S.swchb : S.swcha;
@@ -71,13 +76,14 @@ static u32 NOINL io_rd(u32 a)
 		if (a & 1) return k > S.tv && !S.tread ? 0x80 : 0;
 		S.tread = 1; return k <= S.tv ? S.tv - k : (u8)(0xFF - (e - ((S.tv + 1) << S.tsh)));		/* past 0 it counts cycles */
 	}
-	a &= 15; return a < 8 ? 228 : a == 10 ? a78_rnd(NOW()) : a == 8 || a == 13 ? 0 : 0xFF;		/* the cartridge's POKEY */
+	a &= 15; return a < 8 ? 228 : a == 10 ? a78_far(a) : a == 8 || a == 13 ? 0 : 0xFF;		/* the cartridge's POKEY */
 }
 static void NOINL io_wr(u32 a, u32 v)
 {
 	if (a < 0x200) { u32 l = a & 255;
 		if (l >= 0x40) { mem[a] = v; return; }
 		if (l >= 0x20) { S.reg[l - 32] = v; S.newcol = 1; if (l == 0x24) S.ws = 1, S.lim = 0; return; }		/* WSYNC: to the line's end */
+		if (l == 1) a78_port(a, v);
 		if (l >= 0x15 && l <= 0x1A) { u8 *r = &S.ch[~l & 1].c; r[l < 0x17 ? 0 : l < 0x19 ? 1 : 2] = v & (l < 0x17 || l > 0x18 ? 15 : 31); }
 		return; }
 	if (a < 0x400) { static const u8 sh[4] = { 0, 3, 6, 10 }; if ((a & 0x294) == 0x294) S.tsh = sh[a & 3], S.tv = v, S.tt = NOW(), S.tread = 0; else if ((a & 0x286) == 0x280) a78_port(a, v); return; }

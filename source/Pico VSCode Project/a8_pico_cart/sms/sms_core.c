@@ -15,6 +15,7 @@
 #include <string.h>
 #include "nes_video.h"
 #include "sms.h"
+#include "vpad.h"
 
 static sms_t *sms;							// the heap: the one variable outside it
 
@@ -87,7 +88,7 @@ uint32_t sms_in(sms_t *s, uint32_t port, int left)
 					// do: so games tell the region. $3E bit 2: the pads' chip is off, as in the test for the FM chip, which then isn't there
 		if (s->io3e & 4)
 			break;
-		v = s->pad[port & 1];
+		v = s->pad[(port & 1) | ((o & 15) == 13 ? 4 | (o >> 4 & 2) : s->v << 1 & 2)];		// ($DD, $FD: only a game that takes a paddle)
 		if (!(port & 1))
 			return o & 1 ? v : (v & ~0x20) | (o & 0x10) << 1;
 		if (!(o & 2))
@@ -300,7 +301,7 @@ const char *sms_open(void *heap, uint8_t *ram, uint16_t *list, uintptr_t base, u
 	memcpy(s->reg, reg, sizeof reg), memset(s->vol, 15, sizeof s->vol);
 	s->cram = ram, s->list = list, s->base = base, s->sm = sm, s->mapper = m;
 	s->sp = 0xDFF0, s->ram[0] = 0xAB, s->h = 192, s->lc = 255, s->lfsr = 0x8000;		// (seven games play noise before they write its register)
-	s->pad[0] = s->pad[1] = s->io3f = 0xFF;
+	memset(s->pad, 0xFF, sizeof s->pad), s->io3f = 0xFF;
 	s->slot[1] = 1, s->slot[2] = m == 1 ? 0 : 2;
 	for (int i = 0; i < 3; i++)
 		bank(s, i);
@@ -315,6 +316,7 @@ void sms_main(void)
 {
 	sms_t *const s = sms;
 	int t = 0, drawn = 0, nmi = 0;						// the Z80's clocks left, 0 or below at a line's end; this frame is drawn; PAUSE is to come
+	int boot = 4 * 262 + 1;								// lines till the game starts: the Atari's inputs are there from the third frame on, and OutRun looks for a paddle at once
 	uint8_t start = 0, tall = 0;						// PAUSE was down; pictures of 192 lines to come that go over one of 224
 	for (;;)
 		for (int v = 0; v < 262; v++) {
@@ -361,13 +363,30 @@ void sms_main(void)
 				// The NES's A B Select Start Up Down Left Right, its halves swapped, is $DC's order: up down left right, buttons 1 and 2; then SELECT,
 				// RESET here, and START, PAUSE: pad 1's. 0 is down
 				uint32_t a = p[0] >> 4 | p[0] << 4, b = p[1] >> 4 | p[1] << 4;
-				s->pad[0] = ~((a & 0x3F) | b << 6), s->pad[1] = ~((b >> 2 & 15) | (a >> 2 & 0x10));
 				nmi = a & ~start & 0x80, start = a;
+				// The Atari's paddles, in either port, are the paddle of Japan (HPD-200): the first player 1's, the second player 2's, their buttons (a
+				// stick's left, right) button 1. The place, 0 all the way left, 255 right, comes by halves on the directions' pins, the low one with TR low: as TH
+				// asks, else line by line (the real one's clock) and only from the Atari's port 1: a stick there plays beside paddles in port 2
+				int k = vpad_paddles(&s->knob, nes_pot);
+				uint32_t *g = k == 2 ? &b : &a, f = k ? *g & 12 : 0;
+				*g ^= f, a |= f << 2 & 16, b |= f << 1 & 16;
+				for (int i = 0; i < 8; i += 2) {
+					uint32_t c = a & 0x3F, d = b & 0x3F;
+					const uint8_t *q = nes_pot + (k & 2 & ~k * 2);
+					int h = i * 2 & 4, tr = h ? 0 : 32;
+					if (k & 1 || (k && i > 3))
+						c = (c & 16) | tr | (~((228 - q[0]) * 255 / 228) >> h & 15);
+					if (k && i > 3)
+						d = (d & 16) | tr | (~((228 - q[1]) * 255 / 228) >> h & 15);
+					s->pad[i] = ~(c | d << 6), s->pad[i + 1] = ~((d >> 2 & 15) | (a >> 2 & 0x10));
+				}
 			}
 
 			if (v == 261 && nmi)
 				z80_int(s, 0x66), t -= 11, nmi = 0;
-			for (t += 228; t > 0; )						// the interrupt is a level: asked here, and by EI and OUT, which end the run where one waits
+			if (boot && !--boot)
+				s->st = 0;
+			for (t += boot ? 0 : 228; t > 0; )						// the interrupt is a level: asked here, and by EI and OUT, which end the run where one waits
 				if (sms_irq(s) && s->iff & 1)
 					z80_int(s, 0x38), t -= 13;
 				else

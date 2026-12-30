@@ -18,9 +18,8 @@ void NES_RAM(InfoNES_PostDrawLine)(int line) { nes_line(line, buf); }
 int InfoNES_LoadFrame() { drawn = 1; return 0; }
 
 // Arkanoid's knob (nes_f's NES_KNOB, by the game's CRC; NESdev's Arkanoid controller page) from the Atari's paddles, either port's: its pots the
-// places, its stick's left and right their buttons. knob: bits 0, 1 a pot of port 1, 2 between a Joy2B+'s 1 and an empty plug's 228 in the
-// last frame; 2, 3 the port with two such frames running, last (one alone: a Joy2B+'s button let go while the pots are read), for the session
-static uint8_t knob;
+// places, its stick's left and right their buttons
+static uint8_t knob;		// vpad_paddles'
 
 // a paddle as the port's reads shift it out (K6502_rw.h): bits 8-15 its place, the highest bit first, inverted: 228, all the way left, $62 (Arkanoid II
 // $4D), 1, right, $F2: the ship's last places in both (the knob itself turns on to $102); bits 16-23 its button, in every read
@@ -43,14 +42,10 @@ void InfoNES_PadState(DWORD *p1, DWORD *p2, DWORD *sys)
 	drawn = 0;
 	if (!(nes_f & (NES_KNOB | NES_KNOB_FC)))
 		return;
-	int now = 0;
-	for (int i = 0; i < 4; i++)
-		now |= ((uint8_t)(nes_pot[i] - 8) < VPAD_POT_OPEN - 8) << (i >> 1);
-	int both = now & knob;
-	knob = now | (both & 1 ? 4 : both ? 8 : knob & 12);
-	if (!(knob & 12))
+	int q = vpad_paddles(&knob, nes_pot);
+	if (!q)
 		return;
-	int q = knob >> 3;
+	q = q == 2;
 	uint32_t a = paddle(nes_pot[2 * q], pad[q] & 0x40), b = paddle(nes_pot[2 * q + 1], pad[q] & 0x80);
 	*(q ? p2 : p1) &= 15;				// (no pad's left and right)
 	if (nes_f & NES_KNOB)				// one knob, for whose turn it is ($19: 1 player 2's): each player a paddle

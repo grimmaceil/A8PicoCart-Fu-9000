@@ -194,6 +194,25 @@ static void sliders(void)
 		}
 	memset(&mus_set, 0, sizeof mus_set);
 }
+// deep space: a thing ends inside its box, whatever its turn (cut there, it showed as in a window), and is gone when its time is, on the tallest picture
+static void whole(void)
+{
+	for (int k = 0; k < 16; k++) {
+		int w = plan[k].what, r = plan[k].r, c, cut = 0, run = 0;
+		if (!w)
+			continue;
+		for (int t = 0; t < 512; t += 7)
+			for (int b = -90; b <= 90; b++)
+				for (int a = -90; a <= 90; a++)
+					cut += (abs(a) > r || abs(b) > r) && thing(w, a, b, t, &c) > 0;
+		CHECK(!cut, "space %d: %d points outside its box", k, cut);
+		start(VIS_SPACE, 0, 0, 192), v->u.way = k * 2048 + 2047, space();
+		for (int y = 0; y < 192; y++)
+			for (int x = 2; x < 80; x++)
+				run += px(x, y) && px(x - 1, y) && px(x - 2, y);
+		CHECK(run < 3, "space %d: still there in its last field, %d", k, run);
+	}
+}
 static void nothing(void)
 {
 	start(VIS_NONE, 1, 0, 192);
@@ -392,7 +411,7 @@ int main(int c, char **a)
 		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
 	}
 	if (only < 1)
-		scopes(), sliders(), nothing(), turned(), crack(), even(), feet(), hips(), arms(), head();
+		scopes(), sliders(), nothing(), whole(), turned(), crack(), even(), feet(), hips(), arms(), head();
 	if (only < 0 || only == VIS_N)
 		alone();
 	printf("vis: state %zu of %zu bytes; flashes a second at worst:", sizeof(vis_t), sizeof mu.vis);

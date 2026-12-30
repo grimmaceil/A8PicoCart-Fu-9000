@@ -570,7 +570,8 @@ static void lava(void)
 
 // 10: deep space: stars of a pixel in three depths, the far ones dim and slow. Nearer than they are, one thing at a time, every 34 seconds, nothing in
 // some: its speed and its size are its nearness, and it may come closer. 16 of them, nine minutes, till one comes again. A thing is a function of
-// a, b, in lines both (a pixel is 24/7 wide), from its middle. A grey one has every line's 16 luminances, a coloured one's odd lines are hues
+// a, b, in lines both (a pixel is 24/7 wide), from its middle. Pixel art: its pixels are square, four lines, in five shades, the steps between them and
+// its edge dithered. A grey one has every line's luminance, a coloured one's odd lines are hues; the last two are drawings, a line a line
 enum { O_NONE, O_CLOUD, O_ROCK, O_COMET, O_RING, O_SPIRAL, O_MAN, O_LOST };
 static int root(int n)			// (near enough: a spiral's radius)
 {
@@ -583,15 +584,21 @@ static int thing(int what, int a, int b, int t, int *hue)		// its luminance ther
 {
 	int d = a * a + b * b, l = 0;
 	switch (what) {
-	case O_CLOUD: {
+	case O_CLOUD: {							// (thinner to its rim, where it is nothing)
 		int n = SIN((a * 9 + (SIN((b * 11 + t) & 511) >> 9)) & 511) + SIN((b * 13 + (SIN((a * 7 + t * 5) & 511) >> 9)) & 511) + SIN(((a - b) * 23) & 511) / 2;
 		*hue = (n >> 14) + (t >> 6);
-		return 6 - (a * a / 2 + b * b + a * b / 2) / 200 + (n * 5 >> 16);
+		d = (3136 - d) >> 6;
+		return d > 0 ? d * d * (8 + (n >> 12)) >> 11 : 0;
 	}
-	case O_ROCK:
-		if (a > 22)							// (a small one goes with it)
-			a -= 38, b += 14, d = (a * a + b * b) * 5;
-		return d < 150 + (SIN((a * 21 + b * 9 + t) & 511) >> 9) ? 7 - (a + b) / 4 + (SIN((a * 31 + t + (SIN((b * 37 - t) & 511) >> 8)) & 511) >> 13) : 0;
+	case O_ROCK: {							// it tumbles under its light: a lump with three craters
+		static const int8_t hole[3][3] = {{-5, -4, 17}, {5, 1, 11}, {-2, 8, 8}};
+		int s = SIN(t & 511) >> 5, c = SIN((t & 511) + 128) >> 5, x = (a * c + b * s) >> 10, y = (b * c - a * s) >> 10;
+		l = d < 165 + x * y / 2 - x * 3 ? 10 - (a + b) / 3 : 0;
+		for (int i = 0; i < 3; i++)
+			if ((x - hole[i][0]) * (x - hole[i][0]) + (y - hole[i][1]) * (y - hole[i][1]) < hole[i][2])
+				l -= 5;
+		return l;
+	}
 	case O_COMET: {							// the tail up and to the right, thinner and wider
 		int u = (a - b) * 3 >> 2, w = (a + b) * 3 >> 2;
 		w = w < 0 ? -w : w, *hue = 5;
@@ -629,27 +636,32 @@ static int thing(int what, int a, int b, int t, int *hue)		// its luminance ther
 	}
 	return 0;
 }
+static const struct { uint8_t what, r, speed, far, near; } plan[16] = {		// (r: its half height; speed: lines in 128 fields, 19 at least; far, near: 16 / its size when it comes, when it goes)
+	{O_NONE, 0, 0, 0, 0}, {O_CLOUD, 56, 21, 18, 16}, {O_COMET, 44, 40, 18, 12}, {O_NONE, 0, 0, 0, 0}, {O_ROCK, 17, 26, 20, 8}, {O_SPIRAL, 52, 20, 16, 14}, {O_NONE, 0, 0, 0, 0}, {O_MAN, 30, 33, 22, 3},
+	{O_NONE, 0, 0, 0, 0}, {O_RING, 34, 22, 18, 7}, {O_ROCK, 17, 60, 9, 5}, {O_NONE, 0, 0, 0, 0}, {O_CLOUD, 56, 19, 22, 20}, {O_LOST, 42, 24, 20, 14}, {O_SPIRAL, 52, 24, 18, 13}, {O_COMET, 44, 19, 40, 36}};
 static void space(void)
 {
-	static const struct { uint8_t what, r, speed, far, near; } plan[16] = {		// (r: its half height; speed: lines in 128 fields, 19 at least; far, near: 16 / its size when it comes, when it goes)
-		{O_NONE, 0, 0, 0, 0}, {O_CLOUD, 56, 19, 16, 14}, {O_COMET, 44, 40, 18, 12}, {O_NONE, 0, 0, 0, 0}, {O_ROCK, 16, 26, 20, 8}, {O_SPIRAL, 44, 19, 26, 24}, {O_NONE, 0, 0, 0, 0}, {O_MAN, 26, 20, 22, 3},
-		{O_NONE, 0, 0, 0, 0}, {O_RING, 34, 22, 26, 11}, {O_ROCK, 16, 60, 9, 5}, {O_NONE, 0, 0, 0, 0}, {O_CLOUD, 56, 19, 22, 20}, {O_LOST, 42, 24, 20, 14}, {O_SPIRAL, 44, 24, 18, 13}, {O_COMET, 44, 19, 40, 36}};
 	uint32_t t = v->u.way++, k = t >> 11, u = t & 2047, h = hash(k);
 	int what = plan[k & 15].what, n = mu.rows, m = plan[k & 15].far - ((plan[k & 15].far - plan[k & 15].near) * (int)u >> 11);
 	black();
 	if (what) {
-		int high = plan[k & 15].r * 16 / m, wide = high * 7 / 24, grey = what == O_ROCK || what >= O_MAN, turn = grey ? t >> 2 : what == O_SPIRAL ? t >> 1 : h >> 20 & 511;
+		int high = plan[k & 15].r * 16 / m, wide = high * 7 / 24 + 1, e = what < O_MAN ? 4 : 1, grey = what == O_ROCK || e == 1, turn = grey ? t >> 2 : what == O_SPIRAL ? t >> 1 : h >> 20 & 511;
 		int cy = n + high - (int)(u * plan[k & 15].speed >> 7), cx = 36 + (h >> 27) - (int)(u * plan[k & 15].speed >> 10);		// (all at one angle, up and left)
-		for (int b = -(high & ~1); b <= high; b += 2 - grey)
-			for (int x = cx < wide ? 0 : cx - wide, y = cy + b; x < 80 && x <= cx + wide && y > -2 && y < n; x++) {
-				int c = 0, l = thing(what, (x - cx) * 55 * m >> 8, b * m >> 4, turn, &c);
-				if (l > 0 && y >= 0)
-					dot(x, y, l > 15 ? 15 : l);
-				if (!grey && y + 1 < n) {
-					const vis_pal_t *q = pal(y + 1);
-					mu_line[y + 1] = q->mono ? MU_LUM(0) : MU_HUE(what == O_CLOUD ? 4 : 8);
+		for (int b = -high / e; b <= high / e; b++)
+			for (int x = cx < wide ? 0 : cx - wide; x < 80 && x <= cx + wide; x++) {
+				int c = 0, l = thing(what, (x - cx) * 55 * m >> 8, b * e * m >> 4, turn, &c);
+				if (e > 1 && l > 0)
+					l = (l + ("\0\2\3\1"[(b & 1) * 2 + ((x - cx) & 1)])) & ~3;
+				l = l > 15 ? 15 : l;
+				for (int i = 0, y = cy + b * e; i < e; i++, y++) {
+					if ((unsigned)y >= (unsigned)n)
+						continue;
+					const vis_pal_t *q = pal(y);
+					int odd = i & !grey && !q->mono;
+					if (odd)
+						mu_line[y] = MU_HUE(what == O_CLOUD ? 4 : 8);
 					if (l > 0)
-						dot(x, y + 1, q->mono ? l > 15 ? 15 : l : q->row[c & 15]);
+						dot(x, y, odd ? q->row[c & 15] : l);
 				}
 			}
 	}

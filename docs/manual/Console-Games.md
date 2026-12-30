@@ -75,7 +75,7 @@ In a pause or the menu, `Z`, `X`, `L`, `R` and `C` show once the game goes on (i
 | START | START | RESET | Start | Start | RESET | PAUSE |
 | SELECT | PAUSE | SELECT | Select | Select | SELECT | RESET |
 | OPTION | RESET | PAUSE | | | | |
-| Paddles | in the games below | | Arkanoid | | paddles, nothing to switch on | |
+| Paddles | in the games below | paddles, for a game that takes them | Arkanoid | | paddles, nothing to switch on | in seven games |
 | Players | 2 | 2 | 2 | 1 (port 1) | 2 | 2 |
 
 - **Joy2B+**, a joystick with more buttons on the paddle lines: not tried on a real one yet.
@@ -84,7 +84,10 @@ In a pause or the menu, `Z`, `X`, `L`, `R` and `C` show once the game goes on (i
 - **Wizard of Wor** has its one player on the 5200's second controller: the cart gives that one the Atari's port 1.
 - **Arkanoid on the NES** takes the Atari's paddles for its own knob, in either port, nothing to switch on: one pair serves two players, the first paddle player 1, the
   second player 2, each with its button. START starts, SELECT picks one or two players. A joystick plays it too. The two Japanese ones, Arkanoid and Arkanoid II, know the paddles as
-  well (in II both play at once). Tried in simulation only, the Japanese ones with made-up programs. No other NES game the cart plays takes a paddle.
+  well (in II both play at once). Arkanoid is tried; the Japanese ones in simulation only, with made-up programs. No other NES game the cart plays takes a paddle.
+- **On the Master System** the paddles are the paddle of Japan: Woody Pop, Galactic Protector (two players), Megumi Rescue, BMX Trial, OutRun, OutRun 3-D and Super Racing
+  find them by themselves. Either port, the first paddle player 1's, the second player 2's, its button button 1; for Super Racing port 1 (or `S`). (Tried in simulation only.)
+- **On the 7800** paddles are what they are on a 2600, for the few new games that take them. Atari made none. (Tried in simulation only.)
 - **Trak-ball on the 2600, 5200 and 7800:** nothing to switch on; a CX22 plays like a joystick (tried). Paddles work in 2600 games and in the 5200 games above (tried).
 
 ## What plays
@@ -158,7 +161,7 @@ colours are the Atari's own. It can have 25 of them on a line where the Atari ha
 - **The picture:** mostly the 7800's. In a line with many colours a small thing can have a near colour for a moment; in the fine lines (320 pixels: text, One-on-One
   Basketball, Tower Toppler) a colour can be off by more. `G` makes the picture grey, with fewer colours to go wrong.
 - **When a lot moves** (Fatal Run, Planet Smashers) some pictures are left out; the game keeps its speed and its sound.
-- **Not there:** light guns, paddles, the two difficulty switches, the high score cartridge, a YM2151, the boards of some newer homebrews
+- **Not there:** light guns, the two difficulty switches, the high score cartridge, a YM2151, the boards of some newer homebrews
   (`7800: board not supported`); a PAL Atari's right speed.
 - A `.A78` holds 7800 games alone: a 2600 game is a `.A26`.
 
@@ -217,7 +220,7 @@ second button; CBS's Booster Grip itself doesn't work.
 
 Sega's own type, Codemasters' and the 4 PAK's, with up to 16K of RAM; the cart finds out which. All
 192 lines show; the 8 columns at the left edge, which most games leave blank, and about 6 at
-the right don't in the normal view. Not there: Game Gear and SG-1000 games, the paddle, the sports pad,
+the right don't in the normal view. Not there: Game Gear and SG-1000 games, the sports pad,
 the FM sound. Two colours of the same brightness look the same, something that blinks every other
 frame is always there or never, and two games stay black.
 

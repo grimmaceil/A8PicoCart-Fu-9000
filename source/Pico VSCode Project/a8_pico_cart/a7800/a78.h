@@ -20,6 +20,7 @@ typedef struct {
 	u32 lt, t0;					/* the clock at the line's start, at the 6502's first cycle in it; in MARIA's (4 a cycle; 454 a line) */
 	/* the RIOT, the TIA's inputs */
 	u8 swcha, swchb, in[16];
+	u8 knob, own, dump, pot[4]; u32 tp;	/* paddles (vpad_paddles): the ports that had them; VBLANK's bit 7; INPT0-3's pots, 0 none; when the lines were let go */
 	u8 tv, tsh, tread, stick, oa, da; u32 tt;	/* the timer: its value, 2^tsh cycles a tick, read since, started at; port A: the sticks, its output, its direction */
 	/* the TIA's sound; POKEY's registers, the cartridge's: as written, which still have to go to the Atari's */
 	struct { u8 c, f, v, n, b, p4, p5, d3, d31; u16 p9; } ch[2]; u8 lv[2], vo[2];	/* lv: the level POKEY's voice vo has */
@@ -34,10 +35,11 @@ typedef struct {
 	skey_t card;				/* the memory card on port 2 (a78_port) */
 } a78_t;
 extern a78_t S7;
+#define NOW()	((S7.t0 >> 2) + ((S7.t0 & 3) + S7.x * 4 >> 2))		/* the clock, in cycles */
 extern u8 ram7[0x1000], cram7[0x4000];	/* $1800-$27FF; the cartridge's at $4000 */
 void a78_init(const u16 *list, uintptr_t base, u32 size);	/* power-on; S7's type, hdr and nl are set: the board, the first banks, the 6502 at its RESET */
 void a78_field(fld_t *f);
-void a78_port(u32 a, u32 v);	/* a write to SWCHA, SWACNT (a & 1) */
+void a78_port(u32 a, u32 v);	/* a write to SWCHA, SWACNT (a & 1), the TIA's VBLANK */
 void a78_skip(void);
 
 /* a78_pic.c: a line of MARIA's 160 cells (palette * 4 + colour, a byte each, 40 words) as the Atari shows it, col[] each cell's colour. out: 40 bytes of

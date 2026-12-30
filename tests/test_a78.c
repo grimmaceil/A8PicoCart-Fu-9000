@@ -54,8 +54,28 @@ static int loud(const fld_t *f) { int k = 0; for (int i = 0; i < 4; i++) for (in
 static void key(u8 code, u8 sk) { a52_raw[RAW_KBCODE] = code; a52_raw[RAW_SKSTAT] = sk; }
 #define RAM(a) ram7[(a) - 0x1800]
 #define IN(a, b, c, d, e, f, g, h) CHECK(!memcmp(&RAM(0x1901), ((const u8 []){ a, b, c, d, e, f, g, h }), 8))
+/* paddles: the test program for the carts (tests/pads/pad78.asm), each INPT's lines as its screen has them, the characters at $2200: 380 at 228 counts, as the 2600's (vcs_core.cpp). INPT0 is pin 5's, POT1.
+   In both ports; one with nothing in it never comes, dashes. A paddle at its right end (1) is no Joy2B+; the buttons are the stick's right and left */
+static int pads, row; static u8 pic[240][160];
+static void paddles(void)
+{
+	static const u8 p[][5] = { {228, 228, 228, 228, 0xFF}, {20, 200, 228, 228, 0xF7}, {1, 114, 228, 228, 0xFB}, {60, 100, 150, 8, 0x7F}, {1, 1, 228, 90, 0xBF}, {113, 115, 200, 201, 0xFF} };
+	int i = pads / 12; us += 16688; row = 0; a52_f = a52_f->next; a52_raw[10] = 1;
+	if (pads % 12 == 11) CHECK(S7.in[12] & S7.in[13] & 0x80);		/* (all the way left, 228, is no Joy2B+'s button) */
+	if (pads % 12 == 11) for (int l = 0; l < 4; l++) {
+		int own = i > (l < 2 ? 0 : 2), v = own ? p[i][l ^ 1] : 240, w = v * 380 / 228, at = 0x2200 + 20 * ((const u8 []){ 4, 5, 7, 8 })[l], k = 0;
+		for (int c = 3; c < 6; c++) k = k * 10 + RAM(at + c) - 16;
+		CHECK(own ? k >= w - 2 && k <= w + 1 : RAM(at + 3) == '-' - 32);
+		if (bad) printf("pots %d, INPT%d: %d lines, not %d\n", i, l, k, w);
+		CHECK((RAM(at + 18) == '*' - 32) == !(p[i][4] & ((const u8 []){ 8, 4, 128, 64 })[l])); }
+	if (pads == 2 || pads == 4) key(0x3E, pads == 2 ? 0xFB : 0xFF);		/* S: the ports as they were */
+	if (++pads == 72) { key(0x1C, 0xFB); return; }
+	if (pads > 72) { vid_quit_req = 1; return; }
+	i = pads / 12; memcpy((void *)(a52_raw + RAW_POT0), p[i], 4); a52_raw[RAW_PORTA] = p[i][4];
+}
 void core1(void)
 {
+	if (pads) { paddles(); return; }
 	static fld_t *was; static u8 frame; fld_t *f = a52_f = a52_f->next; int same = f->next == f && f == was; was = f; us += 16688 + slow; a52_raw[RAW_POT0 + 3] = 228;
 	if (!n) a52_raw[10] = 1;		/* A5_GO */
 	if (n == 5) {
@@ -104,8 +124,8 @@ static void blank(void)
 		CHECK(RAM(0x1900) == (pal ? 292 & 255 : 242)); }
 }
 /* the colour of the sprite's pixel, a picture line each: what a78.c hands the planner (the linker's --wrap=pic_line) */
-int __real_pic_line(const u32 *, int, u8 *, u8 *, ev_t *, int); static u8 seen[400]; static int row;
-int __wrap_pic_line(const u32 *c, int m, u8 *o, u8 *p, ev_t *e, int t) { if (row < 400) seen[row++] = col7[((const u8 *)c)[40]]; return __real_pic_line(c, m, o, p, e, t); }
+int __real_pic_line(const u32 *, int, u8 *, u8 *, ev_t *, int); static u8 seen[400];
+int __wrap_pic_line(const u32 *c, int m, u8 *o, u8 *p, ev_t *e, int t) { if (pads && row < 240) memcpy(pic[row], c, 160); if (row < 400) seen[row++] = col7[((const u8 *)c)[40]]; return __real_pic_line(c, m, o, p, e, t); }
 /* the zones' interrupts. A line that MARIA builds is on the TV in the next line, in the colours of then; and the 6502 has 7 cycles of a line before its DMA and its interrupt (MAME, ProSystem) */
 static void zones(void)
 {
@@ -178,5 +198,9 @@ int main(void)
 	made(0x8000, 0); memcpy(file + 128 + 0x7000, cards, sizeof cards); file[128 + 0x7FFD] = 0xF0; memset(card, 0xFF, sizeof card);
 	CHECK(!a78_open(card, list, (uintptr_t)file, 0x8080)); a78_main(); CHECK(vid_quit_req && n > 68);
 	blank(); zones(); steady(); lines();
+	{ FILE *h = fopen(PADS, "rb"); CHECK(h && fread(file, 1, sizeof file, h) == 16512); fclose(h); }
+	CHECK(!a78_open(card, list, (uintptr_t)file, 16512)); pads = 1; memset((void *)a52_raw, 0xFF, RAW_REGS); for (int i = 0; i < 4; i++) a52_raw[RAW_POT0 + i] = 228;
+	a52_raw[RAW_TRIG0] = a52_raw[RAW_TRIG1] = 1; a52_raw[RAW_CONSOL] = 7; a78_main(); CHECK(pads > 72);
+	if (getenv("PIC")) { FILE *h = fopen(getenv("PIC"), "wb"); fprintf(h, "P5 160 240 255\n"); fwrite(pic, 1, sizeof pic, h); fclose(h); }
 	printf("test_a78: %s\n", bad ? "FAIL" : "PASS"); return bad != 0;
 }

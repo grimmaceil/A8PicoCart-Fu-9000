@@ -34,8 +34,8 @@ typedef struct sms_t {
 	uint8_t mapper;							// 0 Sega's, 1 Codemasters', 2 4PAK's
 	uint8_t slot[3], ctl;					// the banks as written; $FFFC: bit 3 cartridge RAM in the third slot
 	// ports
-	uint8_t pad[2];							// $DC, $DD before $3F's levels, 0 down
-	uint8_t io3e, io3f;
+	uint8_t pad[8];							// $DC, $DD before $3F's levels, 0 down: in an even line, an odd one, then as a paddle game asks, TH 1 low, TH 1 high
+	uint8_t io3e, io3f, knob;				// knob: vpad_paddles'
 	// VDP
 	uint8_t v, h, vs;						// the line as V is read (00-DA, D5-FF, or 00-EA, E5-FF); the picture's height, 192 or 224, and the Y scroll, both line 0's
 	uint8_t st, lirq;						// the status: $80 frame, $40 overflow, $20 collision; $10 while the line interrupt's flag is up
