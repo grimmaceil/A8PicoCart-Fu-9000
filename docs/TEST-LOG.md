@@ -21,25 +21,25 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.4.2.25: a memory card, Save now, the pause's menu on the 7800 and 5200
 
-**Not flashed yet.** Commit `ee883d5`, md5 `0c287f08d369822bd62a7e6df9f9c7ce`. The user: "we do want to support memory cards, add osd controls for it". A SaveKey on port 2 for 2600 and 7800 games (`/SAVEKEY.SAV`, one card for all), Out and In in the menu;
+**On cart 3 since 2026-12-29** (404 files the same after). Commit `ee883d5`, md5 `0c287f08d369822bd62a7e6df9f9c7ce`. The user: "we do want to support memory cards, add osd controls for it". A SaveKey on port 2 for 2600 and 7800 games (`/SAVEKEY.SAV`, one card for all), Out and In in the menu;
 **Save now** for every save; `P` has its menu in every console. All that core 1 runs in a session is in RAM: `ram_only` holds it (a jump table of the XL/XE's loop wasn't, in every build before).
 **Suites:** `run_tests`, all of it, for v0.4.2.22 to .25; the simulated Atari's players 152 runs, 0 unexpected, Save now in both loops and the card's file among them; the menu's field in Altirra, an XL and an 800, 262 lines each time. The firmware with a simulated 800 and XL and a made-up 7800 game that writes a byte to the card: `P`, Save now, "Done", on again, the byte in `/SAVEKEY.SAV`; 81 flash calls, no flash read by core 1 meanwhile.
 To try: `P` in a 7800 and a 5200 game (Picture, Ports, Go on, End the game); a 2600 or 7800 game that knows the SaveKey: a high score, `ESC`, power off, still there; Save now in a Game Boy or NES game, power off, still there.
 
 ## v0.4.2.24: the equalizer and the filters in console games
 
-**Not flashed yet.** Commit `b686538`, md5 `3972a1e3cae7706efd05adcfd6647254`. The user: "Sound would also be part of consoles, it could then save state for all the settings". NES, Master System, Game Boy: the player's equalizer, high
+**In v0.4.2.25, on cart 3.** Commit `b686538`, md5 `3972a1e3cae7706efd05adcfd6647254`. The user: "Sound would also be part of consoles, it could then save state for all the settings". NES, Master System, Game Boy: the player's equalizer, high
 pass and low pass, in the pause's menu, one set of settings for all. No filter on: the sound as before, to the bit. All nine: 0.78 ms a frame. To try: `P`, Equalizer, its bands, High pass, Go on; kept after power off.
 **Suites:** the simulated Atari's players 149 runs, 0 unexpected, controls that must fail among them; `run_tests`, for v0.4.2.22 to .25 together, with v0.4.2.25 (here it stopped at `test_power_cut`, which didn't link: the test's fault).
 
 ## v0.4.2.23: a menu in a console game's pause
 
-**Not flashed yet.** Commit `347d9b2`, md5 `357ef19d134df8c102e86373984cb060`. The user: "add osd controls for it, use text only mode across the middle of the screen". `P` in a NES, Master System, Game Boy or 2600 game
+**In v0.4.2.25, on cart 3.** Commit `347d9b2`, md5 `357ef19d134df8c102e86373984cb060`. The user: "add osd controls for it, use text only mode across the middle of the screen". `P` in a NES, Master System, Game Boy or 2600 game
 ([design](superpowers/specs/2026-12-29-console-menu-design.md)); all settings in `/SETTINGS.SAV` (`/PLAYER.SAV` is gone). To try: `P`, stick, fire, Go on, End the game; the settings after power off.
 
 ## v0.4.2.22: trackers at twice the rate
 
-**Not flashed yet.** Commit `891fbcf`, md5 `61e9c8a0f1d6616348deb81b9d777154`. The user: "Can the pico oversample to gain fidelity?" Voices at twice the field's rate, then a half-band filter: false tones 50 dB down, 18 before.
+**In v0.4.2.25, on cart 3.** Commit `891fbcf`, md5 `61e9c8a0f1d6616348deb81b9d777154`. The user: "Can the pico oversample to gain fidelity?" Voices at twice the field's rate, then a half-band filter: false tones 50 dB down, 18 before.
 MOD, MED, AHX and Hively hold a sample until the next, as an Amiga: brighter. The heaviest tune 2.3 ms of a field's 8.6. To try: March of Wonders and other Amiga tunes.
 
 ## v0.4.2.21: the phosphor saver's switch
