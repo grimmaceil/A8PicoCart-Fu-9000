@@ -538,7 +538,7 @@ python3 "$HERE/sms/mksms.py" "$OUT/cv" > /dev/null
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in split tall drop keys pak4; do vsim "$OUT/cv/$g.sms" 600 key=esc source=sms machine=$machine gtia=$gtia; done; done
-	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z1z8z@100,"pause=300 set=z@405",set=x18x@100,set=zxzx@100,"pause=300 set=x@400",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
+	for args in "600 key=esc "{reset=300{,.230},slow={20000,16000},pause=400,set=z1z8z@100,"pause=330 set=z@435",set=x18x@100,set=zxzx@100,"pause=330 set=x@430",fault={{drop,dup}clock@100:{150,230},slip@100,{missplit,dupsplit,missend}@100}} \
 			"600 "{float=100.50.37,quit=100,key=p} "600 enc=t:600:-400@300 set=t" "600 enc=d:64 set=d" \
 			"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" "200 key="{up2,fire,shift,space}" set=s"; do
 		vsim "$OUT/cv/split.sms" $args source=sms machine=$machine
