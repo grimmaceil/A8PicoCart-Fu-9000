@@ -19,6 +19,20 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.4.2.27: a trak-ball in every menu, Save prefs
+
+**Not flashed yet.** Commit `45d3b12`, md5 `75f5e65b6120876773806e3a2aee78cc`. The user, on v0.4.2.25: "The trackball doesn't work in the cart menus and as soon as it is selected you lose control"; ""Save State" in osd should be
+"save Prefs"". The pause's menu left out a port set to Trak-ball, its button too; the cart's menu took the ball's lines for a stick's. Now a ball shows itself (its motion line changes while its direction's is down: no stick), in the
+cart's menu, the pause's, the player and the games but the 2600's, whose games get the lines; what is in the port counts, not what it is set to. The menu's line is **Save prefs**, its answer Done or Failed; it writes game, card and settings as before.
+**Suites:** the bus simulation 534 runs and the simulated Atari's players 152, 0 unexpected; Altirra 6 parts, 0 failures; `run_tests` rc 0, with `test_menu_stick`, new.
+To try, a CX22 switched to trak-ball, its first roll up or left: the cart's menu, a page on and back, fire; `P` in a NES game, Port 1 to Trak-ball with the stick, then on with the stick, then with the ball; the music player;
+a 5200 game (Centipede), a Game Boy game. Known: in the pause's menu and the games that read the port once a field, a roll of about 60 counts a second goes slower than one beside it.
+
+## v0.4.2.26: the dance floor's pictures two fields each (a trial, not merged)
+
+**Not flashed.** Branch `dance-pairs`, commit `0c7030b`, md5 `e2852ef6426a44861a4337876a2f9bc3`. The user: "I think I see tearing in the dance screen saver." No picture is ever shown half drawn; what moves has a comb's edges, a field's
+luminance lines beside the next one's. Each pose for two fields: cleaner within the pair, 30 poses a second for 60. Which is better, only the TV says; first the user's word: a comb, or one line across?
+
 ## v0.4.2.25: a memory card, Save now, the pause's menu on the 7800 and 5200
 
 **On cart 3 since 2026-12-29** (404 files the same after). Commit `ee883d5`, md5 `0c287f08d369822bd62a7e6df9f9c7ce`. The user: "we do want to support memory cards, add osd controls for it". A SaveKey on port 2 for 2600 and 7800 games (`/SAVEKEY.SAV`, one card for all), Out and In in the menu;
