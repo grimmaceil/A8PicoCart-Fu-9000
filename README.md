@@ -592,7 +592,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * v0.4.2.29: Save now is Save prefs; the joystick keeps the pause's menu whatever a port is set to. Not tried yet.
   * v0.4.2.31: `P` only pauses, the picture stays; `M` opens the menu, all its lines at once. Not tried yet.
   * v0.4.2.33: the Atari's paddles in the NES's Arkanoid, two players on one port; the trak-ball and driving controller settings are out. Tried: works.
-  * v0.4.2.34: paddles in seven Master System games and on the 7800; deep space in pixel art, whole. Not tried yet.
+  * v0.4.2.34: paddles in seven Master System games and on the 7800; deep space in pixel art, whole. Tried: works.
 
 ## Credits
 

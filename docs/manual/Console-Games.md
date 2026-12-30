@@ -86,7 +86,8 @@ In a pause or the menu, `Z`, `X`, `L`, `R` and `C` show once the game goes on (i
   second player 2, each with its button. START starts, SELECT picks one or two players. A joystick plays it too. The two Japanese ones, Arkanoid and Arkanoid II, know the paddles as
   well (in II both play at once). Arkanoid is tried; the Japanese ones in simulation only, with made-up programs. No other NES game the cart plays takes a paddle.
 - **On the Master System** the paddles are the paddle of Japan: Woody Pop, Galactic Protector (two players), Megumi Rescue, BMX Trial, OutRun, OutRun 3-D and Super Racing
-  find them by themselves. Either port, the first paddle player 1's, the second player 2's, its button button 1; for Super Racing port 1 (or `S`). (Tried in simulation only.)
+  find them by themselves. Either port, the first paddle player 1's, the second player 2's, its button button 1; for Super Racing port 1 (or `S`). **Center the knob before the game starts:** OutRun looks for
+  a paddle only then; hold the button for gas. (Tried, all but OutRun 3-D.)
 - **On the 7800** paddles are what they are on a 2600, for the few new games that take them. Atari made none. (Tried in simulation only.)
 - **Trak-ball on the 2600, 5200 and 7800:** nothing to switch on; a CX22 plays like a joystick (tried). Paddles work in 2600 games and in the 5200 games above (tried).
 
