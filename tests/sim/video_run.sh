@@ -135,6 +135,7 @@ cvruns() {
 	$1 mbc3.gb 20 "" machine=ntsc xl key=fire fields=13		# (2 MB, the most there is)
 	$1 mmm01x.gb 44 "" machine=ntsc xl key=fire fields=37		# (an MMM01: starts in the last 32K; what its banks gave is on screen from 34)
 	$1 worst.gb 24 "15:k=17" machine=ntsc pause=12 keys=17:key key=up fields=24
+	$1 worst.gb 24 "15:k=17" machine=ntsc menu=12 keys=17:key key=up fields=24
 	$1 worst.gb 20 "" machine=ntsc miss=12
 	$1 eq.gb 60 "" machine=ntsc fields=54		# (every filter on: the harness's levels, no field late)
 	$1 eq.sms 43 "" machine=ntsc fields=46
@@ -145,6 +146,7 @@ cvruns() {
 	$1 tia.a26 18 "15:1=0 18:1=1" machine=ntsc gtia=pal xl key=fire fields=12
 	$1 tia.a26 20 "7:k=0 10:k=28 13:k=12 17:0=FE 20:0=FF" machine=pal key=up fields=14 keys=4:l,7:r,10:c
 	$1 tia.a26 20 "11:k=12 16:2=0 19:2=1" machine=ntsc pause=8 keys=13:c key=fire2 fields=20
+	$1 tia.a26 20 "11:k=12 16:2=0 19:2=1" machine=ntsc menu=8 keys=13:c key=fire2 fields=20
 	$1 tia.a26 20 "7:k=3E 17:0=FE 20:0=FF" machine=ntsc key=up2 fields=14 keys=4:s		# (S: port 2's stick is player 1's)
 	$1 pots.a26 18 "3:6=1 3:7=1 15:6=E4 18:6=1" machine=ntsc key=joy2 fields=12		# (a Joy2B+: its two pot lines up from the first read on)
 	$1 pal.a26 20 "17:3=6 20:3=7" machine=pal gtia=ntsc key=start fields=14		# (known as a PAL game by its frame 8: other rows, other hues)
@@ -165,7 +167,7 @@ cvruns() {
 	$1 tall.sms 43 Z machine=pal key=select fields=46 keys=20:key
 	$1 drop.sms 43 "" machine=ntsc xl key=select fields=46		# (192 lines, 14 frames after 224: black above and below)
 	$1 pak4.sms 43 "" machine=ntsc miss=48		# (1 MB, the most there is)
-	$1 split.sms 43 "" machine=ntsc pause=46 key=up2 fields=57
+	$1 split.sms 43 "" machine=ntsc menu=46 key=up2 fields=57
 	# battery RAM (saved=BYTES:FIRST[:LENGTH], video_sim.mjs): a save of 32K and a clock's 48 bytes, all $EE, goes on at $EF and keeps its tail; a
 	# Master System's of 8K becomes 16K; no battery: the drive isn't touched; a full drive: the menu's message, and all as it was
 	$1 save.gb 28 "" machine=ntsc key=shift fields=20 saved=32768:239:32816
@@ -313,7 +315,8 @@ if [ -f "${NES_ROM:-}" ]; then
 	nrun "$NES_ROM" machine=ntsc keys=20:key			# Z at field 20: the compared fields are the aspect view's
 	nrun "$NES_ROM" machine=ntsc miss=$((NF + 6))		# the player gone at a marker it missed: QUIT with no stop ends the session
 	nrun "$NES_ROM" machine=ntsc fault1=8				# core 1 faulting in a read it serves: D0-D7 let go
-	nrun "$NES_ROM" machine=ntsc pause=$((NF + 4)) key=up2 fields=$((NF + 15))		# P: a pause and its end, after the compared fields
+	nrun "$NES_ROM" machine=ntsc pause=$((NF + 4)) key=up2 fields=$((NF + 15))		# P: a pause and its end, after the compared fields; M: the menu
+	nrun "$NES_ROM" machine=ntsc menu=$((NF + 4)) key=up2 fields=$((NF + 15))
 	[ ! -f "${NES_ROM2:-}" ] || nrun "$NES_ROM2" machine=ntsc key=joy2
 	[ ! -f "${NES_ROM3:-}" ] || nrun "$NES_ROM3" machine=ntsc xl key=select
 	[ ! -f "${NES_ROM4:-}" ] || nrun "$NES_ROM4" machine=pal key=space

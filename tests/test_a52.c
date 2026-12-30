@@ -45,7 +45,7 @@ static int store(const fld_t *f, int a, u8 v)
 }
 static void key(u8 code, u8 sk) { a52_raw[RAW_KBCODE] = code; a52_raw[RAW_SKSTAT] = sk; }
 static void leave(const fld_t *f) { if (f->str[0] == 0x4C && f->str[1] == (A5_GONE & 255) && f->str[2] == A5_GONE >> 8) vid_quit_req = 1; }
-/* P: the sound on at 6; P down at 10, up at 14, S at 20, P again at 30; and at 50, up at 53, with ESC at 60. The menu stays, one field, the same again and again */
+/* The sound on at 6; P down at 10, up at 14: the game's own field stays, without its volume; S at 20; M at 26: the menu, one field, the same again and again; P at 30: on; M at 50, up at 53, with ESC at 60 */
 static void core1p(void)
 {
 	static fld_t *h; static int held; fld_t *f = a52_f = a52_f->next; int same = f->next == f && f == h; h = f; a52_raw[RAW_POT0 + 3] = 228;	/* (the field's last word to core 0) */
@@ -53,17 +53,20 @@ static void core1p(void)
 	if (n == 6) S.last_[49] = 0xAF;
 	if (n == 10) CHECK(!same), key(0x0A, 0xFB);
 	if (n == 14) key(0x0A, 0xFF);
-	if (n >= 15 && n <= 30 || n >= 55 && n <= 60) { held += same; CHECK(same); CHECK(store(f, 0xD201, 0)); CHECK(!store(f, 0xD201, 0xAF)); CHECK(store(f, 0xD400, 0x22)); CHECK(menu_ok(f, 3, 0)); }
+	if (n >= 15 && n <= 26) { held += same; CHECK(same); CHECK(store(f, 0xD201, 0xA0)); CHECK(!store(f, 0xD201, 0xAF)); CHECK(store(f, 0xD400, S.last_[32])); CHECK(has(f, 0x46)); }
+	if (n == 26) key(0x25, 0xFB);
+	if (n == 28) key(0x25, 0xFF);
+	if (n >= 29 && n <= 30 || n >= 55 && n <= 60) { held += same; CHECK(same); CHECK(store(f, 0xD201, 0)); CHECK(!store(f, 0xD201, 0xAF)); CHECK(store(f, 0xD400, 0x22)); CHECK(menu_ok(f, 3, 0)); }
 	if (n == 20) key(0x3E, 0xFB);
 	if (n == 24) key(0x3E, 0xFF);
-	if (n == 30) CHECK(held == 16), key(0x0A, 0xFB);
+	if (n == 30) CHECK(held == 14), key(0x0A, 0xFB);
 	if (n == 32) a52_raw[RAW_TRIG1] = 0;
 	if (n == 36) CHECK(!S.trig[0]), a52_raw[RAW_TRIG1] = 1;		/* the S of the pause */
 	if (n > 30 && n < 36) held |= store(f, 0xD201, 0xAF) << 8;		/* on again: the game's own volume */
 	if (n == 36) CHECK(held >> 8);
 	if (n >= 36 && n < 50) CHECK(!same);
 	if (n == 40) key(0x0A, 0xFF);
-	if (n == 50) key(0x0A, 0xFB);
+	if (n == 50) key(0x25, 0xFB);
 	if (n == 60) key(0x1C, 0xFB);
 	if (n > 60) leave(f);
 	if (++n > 66) { puts("FAIL: ESC doesn't end a pause"); exit(1); }
@@ -117,7 +120,7 @@ static void step(void)
 	case 0x8D: wr(ad, ra); return; case 0x8E: wr(ad, rx); return; case 0x8C: wr(ad, ry); return; }
 	printf("FAIL: opcode $%02X before $%04X in the stream\n", op, pc); exit(1);
 }
-/* a field: its stream run to the end; RESET after field 12 (the OS clears the chips, the player's go asks for every register). P at 16: the menu's field from 19 on, whole in
+/* a field: its stream run to the end; RESET after field 12 (the OS clears the chips, the player's go asks for every register). M at 16: the menu's field from 19 on, whole in
    itself after a RESET too; the ports changed over in it by the stick's keys and fire's; P at 28: the game's registers, all of them, are back */
 static void core1m(void)
 {
@@ -129,7 +132,7 @@ static void core1m(void)
 		for (int i = 0; i < 5; i++) CHECK(!reg[0x0D + i]);
 		for (int i = 1; i < 8; i += 2) CHECK(!reg[0x200 + i]);
 		CHECK(cf->win[0x1FFC] == 1); }
-	if (n >= 16 && n <= 36) { static const u8 k[21] = { [0] = 0x0A, [6] = 0x0F, [8] = 0x0C, [12] = 0x0A, [18] = 0x3E }; kc = k[n - 16]; }		/* down at 22, RETURN at 24, S at 34 */
+	if (n >= 16 && n <= 36) { static const u8 k[21] = { [0] = 0x25, [6] = 0x0F, [8] = 0x0C, [12] = 0x0A, [18] = 0x3E }; kc = k[n - 16]; }		/* down at 22, RETURN at 24, S at 34 */
 	if (n == 20) memset(reg, 0xFF, sizeof reg), reg[0x402] = 0, reg[0x403] = 0x80, a52_raw[10] = 1;
 	if (n == 9 || n == 30) CHECK(S.trig[0] && S.trig[1]), t1 = 1;		/* port 2's button: controller 1's (the pause test left them changed over), and controller 2's after the menu's Ports */
 	if (n == 13) CHECK(!S.trig[0] && S.trig[1]), t1 = 0;

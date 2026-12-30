@@ -93,6 +93,7 @@ static void key_cases(void)
 	CHECK(nes_pause_key(in) == 1 && nes_quit_key(in) == 0 && p[0].b == 0 && p[1].b == 0);
 	in[RAW_KBCODE] = 0x4A; CHECK(nes_pause_key(in) == 1);			// with SHIFT
 	in[RAW_KBCODE] = 0x8A; CHECK(nes_pause_key(in) == 1);			// with CONTROL
+	in[RAW_KBCODE] = 0x25; vpad_scan(in, n0, p); CHECK(nes_pause_key(in) == 2 && nes_quit_key(in) == 0 && p[0].b == 0 && p[1].b == 0);	// M: the menu
 	in[RAW_KBCODE] = 0x1C; vpad_scan(in, n0, p); CHECK(nes_quit_key(in) == 1 && nes_pause_key(in) == 0 && p[0].b == 0 && p[1].b == 0);
 	in[RAW_KBCODE] = 0xDC; CHECK(nes_quit_key(in) == 1);
 	in[RAW_SKSTAT] = 0xFF; in[RAW_KBCODE] = 0x0A; CHECK(nes_pause_key(in) == 0);	// the code of a key let go

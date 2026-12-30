@@ -10,7 +10,7 @@
 //   vsim FILE.A8V [FRAMES] [as source=gb below, but slow=, set=] [held] [machine=ntsc|pal]
 //        [gtia=ntsc|pal] [period=US] [noexpect] [at=CYCLE]
 //        [float=FRAME.LINE.CYCLE [floatn=FIELDS] [ret=menu|sled|video] [fdma] [floatcyc=CYCLES]]
-//   vsim GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME] [slow=US] [quit=FRAME] [key=...] [held] [machine=...]
+//   vsim GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME[.m]|menu=FRAME[.p|.fire|.esc|.end]] [slow=US] [quit=FRAME] [key=...] [held] [machine=...]
 //        [gtia=...] [at=CYCLE] [float=...] [fault=dropclock|dupclock|slip|missplit|dupsplit|missend[@FRAME[:LINE]]]
 //        [enc=t:X:Y[@F]|d:R[@F]] [enc2=...] [set=KEYS]
 //        (key= also up|down|left|right|up2|down2|left2|right2: the sticks; esc, p; joy2, joy3, joy2b, joy3b: a
@@ -90,7 +90,8 @@
 // up 20 and down again, the press that resumes; key=p: P at FRAMES, ESC then ends it paused) keeps the session in
 // nes_frame (the emulator doesn't run), publishing fields as the ring has room: the same picture, the sound
 // faded to 0 over the first (from where the field before ended: vid_fade_audio's rule), then none; one pause a
-// press, its first field made within 3 frames of it, nes_frame back within 2 of the next. slow=US: the producer's frame US longer (the Atari
+// press, its first field made within 3 frames of it, nes_frame back within 2 of the next. menu=FRAME: M's the same way, the
+// picture the menu's (osd.c). slow=US: the producer's frame US longer (the Atari
 // runs meanwhile): underruns wanted over a field's time and none under
 // it (one field ahead holds a frame of up to a field: 16,000 and 16,600 none; over, the lead goes at US less a field
 // a frame: 16,800 4 in 600 frames, 20,000 99; v0.0.11's four the same counts: its windows' wait held core 0 as close).
@@ -526,8 +527,9 @@ static long esc_at, stop_frame = -1;	// ESC down from frame esc_at for 10; the f
 static uint32_t xmade, paused;		// the fields whose picture and sound are set (xpic, xs); those a pause made
 static long pauses, pz_from = -1, pz_to = -1;	// the pauses; the first's frames: its first field made, nes_frame back after it
 static bool in_pause;
-static const char *pause_by = "p";	// what is pressed 120 frames into the pause: P, fire ("Go on"), esc; end: "End the game"'s fire
-static uint32_t pz_menu, pz_all, xown;	// this pause's fields with the menu, all of them; the frame's own picture
+static const char *pause_k = "p", *pause_by = "p";	// the key that begins it: P, the picture stays; M (menu=), the menu. What is pressed 120 frames into it: P, M, fire ("Go on"), esc; end: "End the game"'s fire
+static uint32_t pz_menu, pz_all, xown, pz_own;	// this pause's fields with the menu, all of them; the frame's own picture; its window (the NES's: its pair)
+#define PIC_OF(n)	((uint32_t)((NS_TOP(n)->win - cart_ram) / VID_WIN_SIZE) >> (cvm == CV_NES))
 // the fields ns_frame made past its frame's own (that one nes_frame sets): the stop's fade (its last record without
 // the marker) or a pause's, the same picture, the sound faded to 0 over the first from where the field before ended,
 // then none (vid_fade_audio's rule: from 0 the second time); the fade's levels are checked as such (block_write)
@@ -540,12 +542,14 @@ static bool menu[8];			// field n & 7 shows it: picture (npic + 4) & 7, as the s
 static void made(bool in)		// in: within ns_frame, whose cv is still the menu's
 {
 	bool now = in_pause;
-	for (uint32_t n = xmade; n < ns_n; n++)		// (past the frame's own field: a pause's, all but the fade's without a pause before it)
-		now |= NS_TOP(n)[1].code[(LN - NES_SPLIT - 1) * VID_STRIDE + 7] != 0,
-		menu[n & 7] = now && (cvm || NS_TOP(n)->win == cv.top), pz_all += now, pz_menu += menu[n & 7];
-			// (the NES's last two: the picture again, the menu's pair free)
-	if (now && in) {
-		if (pz_all == 1)		// (once, in the first field: nothing sets it after the session's last look)
+	for (uint32_t n = xmade; n < ns_n; n++) {	// (past the frame's own field: a pause's, all but the fade's without a pause before it)
+		if (!in_pause && n == xmade)
+			pz_own = PIC_OF(n - 1);
+		now |= NS_TOP(n)[1].code[(LN - NES_SPLIT - 1) * VID_STRIDE + 7] != 0;
+		menu[n & 7] = now && PIC_OF(n) != pz_own, pz_all += now, pz_menu += menu[n & 7];		// (another picture than the frame's: the menu's. The NES's last two: the frame's again)
+	}
+	if (pz_menu && in) {
+		if (pz_menu == 1)		// (once, in the first field: nothing sets it after the session's last look)
 			ns_tone->f[0].a1 = 1, ns_tone->f[0].m0 = 8192;		// (a filter from before, turned off in this menu: the game must go on without it, or its levels aren't the model's)
 		int q = (npic + 4) & 7;
 		osd_t o;
@@ -654,8 +658,8 @@ static int frame(uint8_t pad[2], int drawn)		// every machine's
 	if (in_pause && !r) {		// (the press that ended it: the emulator on)
 		if (pauses == 1)
 			pz_to = frames;
-		if (pz_menu != pz_all - 2 * nes)
-			err("a pause of %u fields showed the menu in %u", pz_all, pz_menu);
+		if (pz_menu != (*pause_k == 'm' ? pz_all - 2 * nes : 0))
+			err("a pause by %s of %u fields showed the menu in %u", pause_k, pz_all, pz_menu);
 		in_pause = false, rise = true, pz_all = pz_menu = 0;
 	}
 	if (ns_n == n && !vid_quit_req)		// (QUIT with no stop: none)
@@ -1056,7 +1060,7 @@ static void block_write(uint16_t a, uint8_t v)
 	long k = block_of();
 	if (k < 0) { err("a step's write to $%04X outside a field's records", a); return; }
 	if (a == 0xD01B || a == 0xD01A) { err("block %ld writes $%04X: nplayer's steps write AUDC1-4 alone", k, a); return; }
-	if (a == 0xD201 && acyc != (k == NES_SPLIT ? 2 - (nes && menu[FLD & 7]) : 108))
+	if (a == 0xD201 && acyc != (k == NES_SPLIT ? 2 : 108))
 		err("block %ld writes AUDC1 at cycle %ld (108, the split step's 2)", k, acyc);
 	if (a == 0xD201 && k != (acyc > 100 ? (aline + 1) % LN : aline))		// (the line it lands before: the split's at its line's 5)
 		err("block %ld's AUDC1 lands before line %ld", k, acyc > 100 ? (aline + 1) % LN : aline);
@@ -1368,7 +1372,7 @@ static bool keys_down(void) { return consol != 7 || (skstat & 0x0C) != 0x0C || t
 static bool press(const char *k)
 {
 	static const char stick[8][7] = {"up", "down", "left", "right", "up2", "down2", "left2", "right2"};
-	static const struct { char k[6]; uint8_t code; } kb[4] = {{"key", 0x17}, {"esc", 0x1C}, {"p", 0x0A}, {"space", 0x21}};
+	static const struct { char k[6]; uint8_t code; } kb[5] = {{"key", 0x17}, {"esc", 0x1C}, {"p", 0x0A}, {"space", 0x21}, {"m", 0x25}};
 	if (!strcmp(k, "option")) consol &= 3;
 	else if (!strcmp(k, "select")) consol &= 5;
 	else if (!strcmp(k, "start")) consol &= 6;
@@ -1378,7 +1382,7 @@ static bool press(const char *k)
 	else if (!strncmp(k, "joy", 3) && (k[3] == '2' || k[3] == '3') && (!k[4] || (k[4] == 'b' && !k[5])))
 		jdown |= 1 << ((k[4] == 'b') * 2 + k[3] - '2');
 	else {
-		for (int i = 0; i < 4; i++)
+		for (int i = 0; i < 5; i++)
 			if (!strcmp(k, kb[i].k))
 				return skstat &= 0xFB, kbcode = kb[i].code, true;
 		for (int i = 0; i < 8; i++)
@@ -1397,7 +1401,7 @@ static const struct { char k[7]; uint8_t p[2]; } pk[16] = {{"up", {0x10, 0}}, {"
 // a 6502 instruction and the checks after it: 0, or the run's end (1 the OS's cold start, -1 stopped)
 static long release, quit_frame = -1, back_frame = -1;	// (back: source=nes, nes_main returned)
 static long reset_f = -1, reset_l, reset_at = -1;	// reset=: the frame and line asked for; the frame RESET came in
-static long pause_f = -1;				// pause=FRAME[.fire|.esc|.end]: P down there for 100 frames, then up 20 and down 10 (the press that resumes; or pause_by's)
+static long pause_f = -1;				// pause=FRAME[.m], menu=FRAME[.p|.fire|.esc|.end]: P, M down there for 100 frames, then up 20 and down 10 (the press that resumes; or pause_by's; P's .m: the menu, till ESC)
 static uint32_t reset_seq;				// the field it hit
 static int atari_step(void)
 {
@@ -1428,7 +1432,7 @@ static int atari_step(void)
 	if ((cvm != CV_VID || !strcmp(key, "p")) && esc_at != pause_f + 120 && frames >= esc_at && frames < esc_at + 10)		// (a video's key ends it by itself, but P)
 		press("esc");
 	if (pause_f >= 0 && ((frames >= pause_f && frames < pause_f + 100) || (frames >= pause_f + 120 && frames < pause_f + 130)))
-		press(frames < pause_f + 100 ? "p" : pause_by);
+		press(frames < pause_f + 100 ? pause_k : pause_by);
 	if (!strcmp(pause_by, "fire") && esc_at == pause_f + 120 && frames >= pause_f + 104 && frames < pause_f + 110)
 		skstat &= 0xFB, kbcode = 0x0E;		// (pause=FRAME.end: up from "Go on", then fire)
 	if (nes && frames >= 310 && frames < 320)
@@ -1516,10 +1520,11 @@ static int ses_end(int r)
 	// that ends it (pause=: 120 frames on; key=p: none, ESC ends the session paused)
 	bool kok = (!(kpad[0] | kpad[1] | kz | kx) || key_on > 0 || miss_f >= 0) && (cvm || view(esc_at - 60) == 1 || (view(esc_at - 60) == 2 ? zpics : xpics));
 	long pp = pause_f >= 0 ? pause_f : key_at;
+	bool pm = *pause_k == 'm', to_m = !pm && *pause_by == 'm';		// (the menu from the start; from a pause, till ESC)
 	// a video: P is its own (vid_check has the sound; the holds here); the measured step the file's rate x the machine's line time
 	// (a clock counted twice ends its field a line early: a real field time, a line in 16 fields off: 16 of 65,536)
-	bool pok = cvm == CV_VID ? !pauses && holds == 2 * (pause_f >= 0) + !strcmp(key, "p") : pauses == (pause_f >= 0 || !strcmp(key, "p")) && (!pauses || (pz_from > pp && pz_from <= pp + 3
-		&& (pause_f >= 0 && esc_at != pause_f + 120 ? pz_to >= pp + 120 + 10 * (*pause_by == 'f') && pz_to <= pp + 122 + 2 * nes + 10 * (*pause_by == 'f') : pz_to < 0)));
+	bool pok = cvm == CV_VID ? !pauses && holds == 2 * (pause_f >= 0) + !strcmp(key, "p") : pauses == (pause_f >= 0 || !strcmp(key, "p")) && (to_m ? menus >= esc_at - pp - 123 && menus < esc_at - pp - 110 : pm || !menus) && (!pauses || (pz_from > pp && pz_from <= pp + 3
+		&& (pause_f >= 0 && esc_at != pause_f + 120 && !to_m ? pz_to >= pp + 120 + 10 * (*pause_by == 'f') && pz_to <= pp + 122 + 2 * (nes && pm) + 10 * (*pause_by == 'f') : pz_to < 0)));
 	// a press in the pads of the frame whose field is 2 or 3 after the one the 6502 wrote it in (ns_frame's wait: the
 	// field it makes the next core 1 plays), slow or not, underruns or not; slow=: underruns over a field's time only
 	bool aok = age_lo >= 2 && age_hi <= 3 + (rb > 0 || (sp && !strcmp(fault, "dupsplit"))) && (cvm || (st_lo >= 2 && st_hi <= 3 + (rb > 0 || (sp && !strcmp(fault, "dupsplit")))
@@ -1676,6 +1681,8 @@ int main(int argc, char **argv)
 		}
 		else if (!strncmp(argv[i], "pause=", 6))
 			pause_f = atol(argv[i] + 6), pause_by = strchr(argv[i], '.') ? strchr(argv[i], '.') + 1 : "p";
+		else if (!strncmp(argv[i], "menu=", 5))
+			pause_f = atol(argv[i] + 5), pause_k = "m", pause_by = strchr(argv[i], '.') ? strchr(argv[i], '.') + 1 : "m";
 		else if (!strncmp(argv[i], "enc=", 4) || !strncmp(argv[i], "enc2=", 5)) {		// t:X:Y[@F], d:R[@F]
 			struct enc_s *e = &enc[argv[i][3] == '2'];
 			const char *a = e->arg = strchr(argv[i], '=') + 1, *at = strchr(a, '@');

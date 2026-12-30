@@ -527,7 +527,7 @@ for args in "600 key=esc" "600 machine=pal key=esc" "600 reset=300 key=esc" "600
 		"600 enc=t:600:-400@300 set=t" "400 enc=t:7000:0 set=t" "600 enc=d:64 set=d" "400 enc=d:-3000 set=d" \
 		"600 enc2=t:-500:300 set=^t" "600 enc=t:600:0 set=t3" "300 enc=t:600:0" "400 enc=d:64 set=d machine=pal" \
 		"600 machine=pal enc=t:600:-400@300 set=t" "600 key=esc set=z1z8z@100" "600 machine=pal key=esc pause=300 set=z@405" \
-		"600 key=esc set=x18x@100" "600 key=esc set=zxzx@100" "600 machine=pal key=esc pause=300 set=x@400" "600 key=esc pause="40{0,1}{.fire,.esc,.end}; do
+		"600 key=esc set=x18x@100" "600 key=esc set=zxzx@100" "600 machine=pal key=esc pause=300 set=x@400" "600 key=esc pause=400.m" "600 key=esc menu="40{0,1}{,.p,.fire,.esc,.end}; do
 	"$OUT/vsim" "$NES_ROM" $args source=nes > "$OUT/vsim.log" || { echo "vsim source=nes $args: FAIL"; cat "$OUT/vsim.log"; exit 1; }
 	grep -v "^frame [0-9]*:" "$OUT/vsim.log" | head -1		# (a fault's case: its own frames' errors first)
 done
@@ -579,14 +579,15 @@ control video.c 's/swap ^= apac/swap = 0/' "isn't the picture's line" "$v"
 control video.c 's/VID_SCREEN_BYTES + j\]/VID_SCREEN_BYTES + (j ^ 1)]/' "isn't the picture's line" "$v"
 control video.c 's/if (!live)/if (0)/' "sound isn't the file's" "$v"
 control video.c 's/if (cv.t)/if (0)/' "sound isn't the file's" "$v"
-# ... two for the NES's and the Master System's key X: no X, X with a say while zoomed; three for the pause's menu: its buffers taken back while they show, ESC forgotten, a filter it turned off still on
+# ... two for the NES's and the Master System's key X: no X, X with a say while zoomed; one for the pause: the menu, unasked; three for the menu: its buffers taken back while they show, ESC forgotten, a filter it turned off still on
 x="split.sms 600 key=esc set=zxzx@100 source=sms"
 control session.h '/nes_narrow ^=/d' "the picture's views 1, the keys' 4" "$x"
 control session.h 's/ && !nes_aspect;/;/' "the picture's views 4, the keys' 2" "$x"
-x="split.sms 600 key=esc pause=400"
+control session.h 's/if (pause > 1) {/if (pause) {/' "a pause by p" "split.sms 600 key=esc pause=400 source=sms"
+x="split.sms 600 key=esc menu=400"
 control session.h 's/if (!shut++)/if (shut++)/' "showed the menu in" "$x source=sms"
 control session.h 's/end |= k == 2/end = k == 2/' "didn't go back to the menu" "$x.esc source=sms"
-control session.h 's/tone_set(ns_tone->f), //' "D20[1357] gets" "worst.gb 600 key=esc pause=400 source=gb"
+control session.h 's/tone_set(ns_tone->f), //' "D20[1357] gets" "worst.gb 600 key=esc menu=400 source=gb"
 runs=0
 for machine in ntsc pal; do
 	for gtia in ntsc pal; do for g in mbc1.gb mbc3.gb mbc5.gb worst.gb tia.a26 pal.a26 pots.a26 dpc.a26; do
@@ -594,7 +595,7 @@ for machine in ntsc pal; do
 		vsim "$OUT/cv/$g" 600 key=esc source=$s machine=$machine gtia=$gtia
 	done; done
 	for g in "worst.gb source=gb" "tia.a26 source=a26"; do
-		for args in "600 key=esc "{reset=300{,.120,.230},slow={20000,16000},pause=400{,.fire,.esc,.end,\ set=z@505},fault={missstart,{drop,dup}clock@100:{150,230},slip@100{,:201},{missplit,dupsplit,missend}@100}} \
+		for args in "600 key=esc "{reset=300{,.120,.230},slow={20000,16000},pause=400{,.m,\ set=z@505},menu=400{,.p,.fire,.esc,.end,\ set=z@505},fault={missstart,{drop,dup}clock@100:{150,230},slip@100{,:201},{missplit,dupsplit,missend}@100}} \
 				"600 "{float={100.50.37,"100.210.90 ret=sled fdma","100.230.5 ret=video"},quit=100,key=p} "300 key=esc set="{z-z=l=r=c-,-l-l-z-l-z=r=} \
 				"200 key="{up,down,left,right,up2,down2,left2,right2,fire,fire2,shift,start,select,space,key,joy2,joy3,joy2b,joy3b}" held" "200 key="{up2,fire,fire2}" set=s" "600 key=esc pause=400 set=s@505"; do
 			vsim "$OUT/cv/${g% *}" $args ${g#* } machine=$machine

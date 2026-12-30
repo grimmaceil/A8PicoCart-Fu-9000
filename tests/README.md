@@ -598,7 +598,7 @@ The real UF2 is the next section's.
 
     run_vsim.sh GAME.GB|GAME.A26 [FRAMES] source=gb|a26 [set=KEYS[@FRAME]] [as source=nes, but enc=]
     run_vsim.sh GAME.SMS [FRAMES] source=sms [as source=nes]
-    run_vsim.sh GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME] [slow=US] [quit=FRAME] [key=NAME] [held]
+    run_vsim.sh GAME.NES [FRAMES] source=nes [reset=FRAME[.LINE]] [pause=FRAME[.m]|menu=FRAME[.p|.fire|.esc|.end]] [slow=US] [quit=FRAME] [key=NAME] [held]
                 [enc=t:X:Y[@F]|d:R[@F]] [enc2=...] [set=KEYS] [fault=...] [float=...] [machine=...] [gtia=...]
 
 - **`source=gb`, `source=a26`** check every line of every field: its registers (six; four in the last 11 lines and line
@@ -681,14 +681,14 @@ In `run_tests.sh`. Made-up games, a card and a wait stood in for (`a52shim/`), c
 
 - **`test_a52.c`** (`a5200/`): the sizes taken and refused, the `.CAR` header, where 8K lands; the game's colours in the
   field's stream at their lines; the button, a key, S (the ports changed over), SHIFT and SPACE (the top buttons); P:
-  the menu's field, silent, for as long as the pause lasts (`a52shim/menu.h` walks its display list); a stick on the pots, and 228 with their power off; ESC; a second
+  the game's own field, silent, for as long as the pause lasts; M: the menu's (`a52shim/menu.h` walks its display list); a stick on the pots, and 228 with their power off; ESC; a second
   session starts afresh. Then the Atari's side: a 6502 runs the stream as core 1 serves it into a register file: a write
   carried over a field's end, CHBASE in the last line, every register again after a RESET, the menu's field (after a RESET too) and the
   game's registers after it, `$9FFC`, a screen line past
   `$FFFF`, players right of the screen.
 - **`test_a78.c`** (`a7800/`): every board by its header and by its size, the headers that are wrong, a file without
   one, PAL; a sprite's bytes and colours in the window and the stream; two sticks with two buttons, RESET, SELECT,
-  PAUSE, S; the memory card on port 2; G (grey); P: the menu, grey by it; a late core 0 leaves a picture out, not the game; ESC. The lines from a blank's end to the next
+  PAUSE, S; the memory card on port 2; G (grey); M: the menu, grey by it; a late core 0 leaves a picture out, not the game; ESC. The lines from a blank's end to the next
   (242, PAL 292: Robotron waits for them); the zones' interrupts, a line that MARIA builds shown in the next one's
   colours; no interrupt lost to a program that looks for the blank (Xenophobe's way); the TIA's voices stepped in all
   262 lines, both volumes first in the field. And the planner alone (`a78_pic.c`), eight made-up lines: a player moved
@@ -738,9 +738,9 @@ they must show from the consoles' documents, not from the core.
 - **`test_cvideo.c`** (`cvideo.c`): what the two share: the four display lists and the record of every scan line,
   against bytes written out by hand; the sound of the consoles: without a filter the levels of v0.4.2.23 to the bit, the
   high and low pass and the equalizer by a sine through them, a boost turned down instead of cut off.
-- **`test_osd.c`** (`osd.c`), the pause's menu: each console's lines read back out of the picture by the font, stick, fire and
-  keys, every kind of value, every line on the screen (the NES's 20), inside the Game Boy's 1:1 picture. In `vsim`: `pause=FRAME` with
-  `.fire` (Go on), `.esc`, `.end` (End the game). Save prefs on the whole cart, core 1 beside the flash writes, and a 2600's memory card: `video_run.sh`'s `savenow=`, `saved=card`.
+- **`test_osd.c`** (`osd.c`), the settings menu: each console's lines read back out of the picture by the font, stick, fire and
+  keys, every kind of value, every line on the screen (the NES's 20), inside the Game Boy's 1:1 picture. In `vsim`: `menu=FRAME` with
+  `.p`, `.fire` (Go on), `.esc`, `.end` (End the game); `pause=FRAME` is `P`'s, the picture as it was, `.m` the menu from there. Save prefs on the whole cart, core 1 beside the flash writes, and a 2600's memory card: `video_run.sh`'s `savenow=`, `saved=card`.
 - **`test_cplayer.py`** (`cplayer.h`, the 6502's side of a Game Boy, 2600 or music session), cycle by cycle with ANTIC's
   DMA: each of the six registers once a line, on its cycle; every WSYNC by cycle 103; the split, the inputs, the end,
   the mute. 20 runs (the three players, NTSC and PAL, each machine's two pictures and the music's one, both WSYNC
@@ -758,7 +758,7 @@ picture's lines in order, a sound sample a scan line, the peak, and pictures in 
 
 | `run_tests.sh` (1,500 frames) | `video_run.sh` | Game | Mapper | Its run in `video_run.sh` |
 |---|---|---|---|---|
-| `NES_ROM` (600) | `NES_ROM` | one of 32K or less | 0 | seven: NTSC, PAL, 800XL with fire, Z, `miss=`, `fault1=`, a pause |
+| `NES_ROM` (600) | `NES_ROM` | one of 32K or less | 0 | eight: NTSC, PAL, 800XL with fire, Z, `miss=`, `fault1=`, a pause, the menu |
 | | `NES_ROM2` | a second one | 0 | a Joy2B+'s button 2 |
 | `NES_CONTRA` | | Contra (U), 131,088 bytes, `C50A8304` | 2, graphics RAM | |
 | `NES_SMBDH` | `NES_ROM3` | Super Mario Bros - Duck Hunt (U), 81,936, `666EE28E` | 66 | 800XL, SELECT; graphics switched twice a frame |

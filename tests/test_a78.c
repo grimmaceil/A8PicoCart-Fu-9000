@@ -76,14 +76,14 @@ void core1(void)
 	if (n == 48) CHECK(store(f, 0xD01A, 0x06) && !store(f, 0xD01A, 0x46)), key(0x3D, 0xFF);
 	if (n == 49) CHECK(store(f, 0xD01A, 0x06)), key(0x3D, 0xFB);
 	if (n == 51) CHECK(store(f, 0xD01A, 0x46) && !store(f, 0xD01A, 0x06)), key(0x3D, 0xFF);
-	/* a voice of the TIA's: AUDC0 4, AUDF0 4, AUDV0 12, as a game would have written them. P at 30, up at 33, again at 40 */
+	/* a voice of the TIA's: AUDC0 4, AUDF0 4, AUDV0 12, as a game would have written them. M at 30, up at 33, again at 40 */
 	if (n == 24) S7.ch[0].c = 4, S7.ch[0].f = 4, S7.ch[0].v = 12;
 	if (n == 28) CHECK(loud(f)), CHECK(!same);
-	if (n == 30) key(0x0A, 0xFB);
-	if (n == 33) frame = RAM(0x1900), key(0x0A, 0xFF);
+	if (n == 30) key(0x25, 0xFB);
+	if (n == 33) frame = RAM(0x1900), key(0x25, 0xFF);
 	if (n >= 35 && n <= 40) { CHECK(same); CHECK(!loud(f)); CHECK(store(f, 0xD01A, 0) && !store(f, 0xD01A, 0x46)); CHECK(menu_ok(f, 6, n > 35));		/* (the key of field 35 is in the picture by 36) */ CHECK(RAM(0x1900) == frame); }
 	if (n >= 35 && n <= 38) { static const u8 way[4] = { 0xFD, 0xFF, 0xF7, 0xFF }; a52_raw[RAW_PORTA] = way[n - 35]; }		/* in the menu: down, right: grey */
-	if (n == 40) key(0x0A, 0xFB);
+	if (n == 40) key(0x25, 0xFB);
 	if (n == 43) CHECK(loud(f)), CHECK(store(f, 0xD01A, 0x06) && !store(f, 0xD01A, 0x46)), key(0x3D, 0xFB);		/* (and G: colour again) */
 	/* a field takes core 0 a field's time too much: two of the game's frames a picture; in time again: one */
 	if (n == 50) slow = 16688;

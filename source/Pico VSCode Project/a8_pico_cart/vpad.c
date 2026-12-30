@@ -111,6 +111,10 @@ void vpad_ports(uint8_t r[RAW_REGS])
 }
 
 // a key down (SKSTAT bit 2 low, read a line before KBCODE and taken with it: a down key's own code) and its code
-// (bits 6-7, SHIFT and CONTROL, not looked at): ESC $1C, P $0A
+// (bits 6-7, SHIFT and CONTROL, not looked at): ESC $1C, P $0A, M $25
 int nes_quit_key(const uint8_t r[RAW_REGS]) { return !(r[RAW_SKSTAT] & 4) && (r[RAW_KBCODE] & 0x3F) == 0x1C; }
-int nes_pause_key(const uint8_t r[RAW_REGS]) { return !(r[RAW_SKSTAT] & 4) && (r[RAW_KBCODE] & 0x3F) == 0x0A; }
+int nes_pause_key(const uint8_t r[RAW_REGS])
+{
+	int k = r[RAW_SKSTAT] & 4 ? 0 : r[RAW_KBCODE] & 0x3F;
+	return k == 0x0A ? 1 : k == 0x25 ? 2 : 0;
+}

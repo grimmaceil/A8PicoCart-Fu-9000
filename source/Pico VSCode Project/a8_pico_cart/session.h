@@ -88,7 +88,7 @@ static uint32_t ns_n;					// fields made (field n in pair n & 1)
 static uint8_t *ns_bot[4];				// the bottom views, a buffer's second (NES lines 192-238 at $B6B8; its block: ns_open); of three pictures 0-2
 static int32_t ns_m;					// the NES's sound: its running mean (nes_level); its levels cv.snd[0], cv.k so far this frame
 static uint8_t ns_in;					// the next field up from silence: the session's first, the first after a pause (its rest is level 30)
-static uint8_t ns_p, ns_kd;				// P down at the inputs' last read (a press is P down with this 0); the key down
+static uint8_t ns_p, ns_kd;				// P or M down at the inputs' last read (nes_pause_key: a press is another value than this); the key down
 										// then (KBCODE, $FF none: a setting's press is a new one, vpad_set)
 static vpad_t ns_pad[2];				// the two ports (vpad_scan's: their Joy2B+ seen bits, devices and speeds, vpad_set's, the session's)
 #define NS_TOP(n)	(&vid_ring[((n) & 1) * 2])	// field n's top slot; its bottom the next
@@ -147,7 +147,7 @@ static inline void ns_sound(int raw)
 		cv.smp[cv.k++] = nes_level(&ns_m, raw);
 }
 
-// The pause's menu opens (osd.h; core 1 is in the last field made): a picture of its own, free as core 1 can't show it. The colour player's: the next of the three, the paused one
+// The menu opens (M, in a pause or not; osd.h; core 1 is in the last field made): a picture of its own, free as core 1 can't show it. The colour player's: the next of the three, the paused one
 // copied, the text over its rows (its list is mode E's). The NES's: the pair not shown, the first of it alone, both fields: a list of the text's rows only, no GTIA mode (cv.col[0]),
 // so COLPF2 and COLBK show, GTIA 10's 12 and 0
 static void ns_show(int m, const osd_t *o)
@@ -196,7 +196,8 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 	cv.key = 0xFF;
 	osd_t o = {0};
 	int shut = 0;			// the NES's menu is over: the picture again for two fields; in the second core 1 is past the menu's pair: its list is a picture's again, its lines the next frame's
-	for (bool end = cv.own > 1, pause = false; ; ) {
+	uint8_t pause = 0;		// 1: P's, the picture stays; 2: the menu's
+	for (bool end = cv.own > 1; ; ) {
 		// room: field n = ns_n is made into pair n & 1 once core 1 has stepped into n - 1's top (its stamp: core 1 then
 		// reaches only n - 1's two slots and, once published, n's top), fields 0 and 1 at once: one field ahead, as
 		// v0.0.12's vid_seq + 2. The inputs read below are then those the 6502 wrote at n - 2's end (when this frame is
@@ -210,13 +211,13 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 			__wfe();
 		if (vid_quit_req)	// QUIT with no stop (the 6502 missed a marker: nplayer's gone): core 1 serves no field more
 			goto quit;
-		if (pause) {		// (the inputs of the field before)
+		if (pause > 1) {	// (the inputs of the field before)
 			if (!o.n)
 				osd_open(&o, m), ns_show(m, &o);
 			uint32_t was = ns_reps();
 			int k = osd_field(&o, m, ns_pad, vid_in);
 			vid_underruns -= ns_reps() - was;	// (a Save prefs's: no frame was late. The word is core 0's in a session: core 1 always has a next)
-			pause = k != 1, end |= k == 2;
+			pause = k == 1 ? 0 : 2, end |= k == 2;
 			if (m < CV_VCS)			// (every field of it: the ways out are many)
 				tone_set(ns_tone->f), ns_tone->peak = 0;
 			if (!pause && m != CV_NES)
@@ -242,8 +243,8 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		// capped there and mended by the split)
 		int i = vid_cur;		// the buffer: the picture, or the NES's of the pair
 		if (m == CV_NES) {
-			i = i * 2 + (swap && !pause);
-			cv.col[0] = pause ? 0 : (uint32_t)(swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM) << 24;
+			i = i * 2 + (swap && pause < 2);
+			cv.col[0] = pause > 1 ? 0 : (uint32_t)(swap ? VID_PRIOR_HIP10 : VID_PRIOR_LUM) << 24;
 		}
 		cv_build_field(t, lines, m == CV_VCS, end);
 		memcpy(b->code, t->code + (NES_SPLIT + 1) * VID_STRIDE, (lines - NES_SPLIT) * VID_STRIDE);
@@ -266,20 +267,21 @@ static int ns_frame(int m, uint8_t pad[2], int drawn)
 		// time (vid_in_irq runs on this core between them: a stick a line newer at most; SKSTAT copied before KBCODE, so a
 		// pair vid_in_irq stores between them gives the pair before's SKSTAT with the new code: a press a frame late at
 		// most, never a key down with another's code); a key newly down there, a setting's (vpad_set), any other nothing; the other
-		// machines' own (cv.key), but P's: the press that ends a pause leaves a Z in it for the next picture
+		// machines' own (cv.key), but P's and M's: the press that ends a pause leaves a Z in it for the next picture
 		for (int i = 0; i < RAW_REGS; i++)
 			vid_in[i] = vpad_irq.raw[i];
-		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE], p = !cv.own && nes_pause_key(vid_in);
+		uint8_t kd = vid_in[RAW_SKSTAT] & 4 ? 0xFF : vid_in[RAW_KBCODE], p = cv.own ? 0 : nes_pause_key(vid_in);
 		if (kd != ns_kd) {
 			if (m == CV_NES) {
 				vpad_set(kd, ns_pad);
 				nes_aspect ^= (kd & 0x3F) == 0x17;	// Z ($17, no setting's): the other view, from the next picture's first line: none is drawn in here
 				nes_narrow ^= (kd & 0x3F) == 0x16 && !nes_aspect;	// X ($16): the normal view's other blend (nes_pack3), the same way; no key in the aspect view
-			} else if (kd != 0xFF && !p && !(pause && osd_key(kd & 0x3F)))
+			} else if (kd != 0xFF && !p && !(pause > 1 && osd_key(kd & 0x3F)))
 				cv.key = kd & 0x3F;		// (SHIFT is a button)
 			ns_kd = kd;
 		}
-		pause ^= p && !ns_p && !shut;	// a P press: paused, or on again
+		if (p && p != ns_p && !shut)	// a press of P: paused, or on again; of M: the menu, or on again
+			pause = pause < p ? p : 0;
 		ns_p = p;
 		end = vid_stop_req || (!cv.own && nes_quit_key(vid_in));
 		if (!end && !pause && (m != CV_NES || !o.n))

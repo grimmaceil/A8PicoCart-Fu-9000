@@ -135,8 +135,9 @@
  *                      sticks; esc, p; joy2, joy3, joy2b, joy3b: a Joy2B+'s buttons 2, 3), keyframes=N (3)
  *   keys=F:KEY,...     (a console's) more keys, 2 frames each: key (Z), minus, equals, l, r, c, space or any of the above
  *   saver=N            (a tune's folder) no tune: the menu's screen saver by the chance N, the bar on entry 2; any key ends it
- *   pause=F            (a console's) P down at frame F for 4 frames, then at F + 7 for 2: a pause and its end
- *   savenow=F          (a console's, with saved=) P at frame F, up twice, fire: the menu's Save prefs; P again 16 frames after the last flash write.
+ *   pause=F            (a console's) P down at frame F for 4 frames, then at F + 7 for 2: a pause, the picture as it is, and its end
+ *   menu=F             the same with M: the menu and its end
+ *   savenow=F          (a console's, with saved=) M at frame F, up twice, fire: the menu's Save prefs; P again 16 frames after the last flash write.
  *                      An erase of 4K takes 45 ms, of 64K 150, a page 0.4: core 0 stands still, core 1 goes on and may not touch the flash
  *   loops=N            the file must have gone round N times (default 0)
  *   td= tads= maxms=   as bus_sim.mjs (RASTIME's low time, address settle)
@@ -218,16 +219,16 @@ const TWO = HOST ? (HOST.n ^ SMS) & 1 : 0;		// 1: field N - 1 shows host='s pict
 // its code in KBCODE, kept after it as POKEY keeps the last: Z, ESC, P), a trigger, a stick (PORTA bits 0-7), a Joy2B+'s
 // button 2 or 3 (jdown: its pot line never charges); a .NES's buttons each must reach, pad 1's and pad 2's (vpad_t's b:
 // A, B, Select, Start, Up, Down, Left, Right, bits 0-7; a Joy2B+'s button 3 none)
-const STICK = ['up', 'down', 'left', 'right', 'up2', 'down2', 'left2', 'right2'], KB = { key: 0x17, esc: 0x1c, p: 0x0a, minus: 0x0e, equals: 0x0f, l: 0, r: 0x28, c: 0x12, space: 0x21, s: 0x3e };
+const STICK = ['up', 'down', 'left', 'right', 'up2', 'down2', 'left2', 'right2'], KB = { key: 0x17, esc: 0x1c, p: 0x0a, m: 0x25, minus: 0x0e, equals: 0x0f, l: 0, r: 0x28, c: 0x12, space: 0x21, s: 0x3e };
 const PADS = { ...Object.fromEntries(STICK.map((k, i) => [k, i < 4 ? [0x10 << i, 0] : [0, 0x10 << (i - 4)]])), fire: [1, 0], fire2: [0, 1], shift: [2, 0], start: [8, 8], select: [4, 4], space: [0, 2],
 	joy2: [2, 0], joy3: [0, 0], joy2b: [0, 2], joy3b: [0, 0] };
 // a .SMS's: the key's bit in $DC (0-7) and $DD (8-15): pad 1's up, down, left, right, buttons 1 and 2, pad 2's, RESET
 const PORT = { up: 0, down: 1, left: 2, right: 3, fire: 4, shift: 5, joy2: 5, up2: 6, down2: 7, left2: 8, right2: 9, fire2: 10, space: 11, joy2b: 11, select: 12 };
 const JOY = KEY.startsWith('joy') ? 1 << +(KEY[4] === 'b') : 0;	// key=joy*: a Joy2B+ in that port (bit p) from the start
 if (!(KEY in PADS || KEY in KB)) fatal(`key=${KEY}?`);
-const LIST_AT = KEY === 'esc' || CLIP ? KEY_AT : KEY_AT + KEY_FRAMES, SAVER = opt('saver'), ESC_AT = LIST_AT + 9 * (MUS && !CLIP && !SAVER), PAUSE = +opt('pause', -1);	// (a console's: ESC ends it, after any other key; a tune's: the list, and 9 fields on the end; a clip: KEY does)
+const LIST_AT = KEY === 'esc' || CLIP ? KEY_AT : KEY_AT + KEY_FRAMES, SAVER = opt('saver'), ESC_AT = LIST_AT + 9 * (MUS && !CLIP && !SAVER), MENUF = +opt('menu', -1), PAUSE = MENUF < 0 ? +opt('pause', -1) : MENUF;	// (a console's: ESC ends it, after any other key; a tune's: the list, and 9 fields on the end; a clip: KEY does)
 const SAVENOW = +opt('savenow', -1), now = { n: 0, end: 1e9, busy: 0, ops: '', f: undefined };		// (now: the flash calls in the session, the frame of the last, till when it is deaf, their row, the file at QUIT)
-const KEYS = (opt('keys', '') + (SAVENOW < 0 ? '' : [[0, 'p'], [5, 'up'], [8, 'up'], [11, 'fire']].map(([f, k]) => `,${SAVENOW + f}:${k}`).join(''))).split(',').filter((k) => k).map((k) => k.split(':'));	// (keys=: more presses, 2 frames each)
+const KEYS = (opt('keys', '') + (SAVENOW < 0 ? '' : [[0, 'm'], [5, 'up'], [8, 'up'], [11, 'fire']].map(([f, k]) => `,${SAVENOW + f}:${k}`).join(''))).split(',').filter((k) => k).map((k) => k.split(':'));	// (keys=: more presses, 2 frames each)
 if (CLIP && PAUSE >= 0) fatal("pause=: vsim.c has a clip's");
 if (!CLIP && !HOST && !CVH) fatal(`a console's run compares pictures: host=${MUS ? "FILE, tests/music/run.sh's OUT" : CV ? "DIR, tests/cores/run.sh's OUTDIR" : 'fNNN-a.pgm'}`);
 const XL = opts.includes('xl'), RST = opt('reset', '') && [...opt('reset').split(':').map(Number), 0, 0].slice(0, 3), HOLD = +opt('hold', 150);
@@ -494,7 +495,7 @@ const setKeys = () => {		// every key up, then those down this frame: KEY; a con
 	for (const f of [LIST_AT, ESC_AT]) if (!CLIP && frames >= f && frames < f + KEY_FRAMES) keyDown('esc');
 	for (const [f, k] of KEYS) if (frames >= +f && frames < +f + 2) keyDown(k);
 	if (frames >= now.end + 16 && frames < now.end + 18) keyDown('p');
-	if (PAUSE >= 0 && ((frames >= PAUSE && frames < PAUSE + 4) || (frames >= PAUSE + 7 && frames < PAUSE + 9))) keyDown('p');
+	if (PAUSE >= 0 && ((frames >= PAUSE && frames < PAUSE + 4) || (frames >= PAUSE + 7 && frames < PAUSE + 9))) keyDown(MENUF < 0 ? 'p' : 'm');
 };
 
 // what the file must give (tests/video/vpos.h's rules, from the file's description and the machine's field times, not from video.c):
@@ -570,7 +571,7 @@ const menuPic = (up, said) => {
 	});
 	return { y: 120 - (n >> 1), n, px };
 };
-const MENUS = CLIP || MUS ? [] : SAVENOW < 0 ? [menuPic(0)] : [menuPic(0), menuPic(1), menuPic(2), menuPic(2, 'Done')];
+const MENUS = CLIP || MUS || (SAVENOW < 0 && MENUF < 0) ? [] : SAVENOW < 0 ? [menuPic(0)] : [menuPic(0), menuPic(1), menuPic(2), menuPic(2, 'Done')];
 let MENU = MENUS[0], menuI = 0;
 const menuBad = (pic, M) => M.px.findIndex((v, i) => (pic[(M.y + 8 - FIRST) * LB + (i >> 2)] >> (6 - 2 * (i & 3)) & 3) !== 3 * v);
 const menuNow = (pic) => { for (let i = menuI; i < MENUS.length; i++) if (menuBad(pic, MENUS[i]) < 0) { MENU = MENUS[menuI = i]; return; } };
@@ -1370,7 +1371,7 @@ if (SAVENOW >= 0) {
 	ev.push(`Save prefs: ${now.n} flash calls (${now.ops}), the last in frame ${now.end}`);
 }
 if (MENU && SAVENOW < 0 && menuN !== Math.max(0, pz.n - (CV ? 0 : 2 * pz.runs))) notes.push(`the pause's menu in ${menuN} of ${pz.n} paused fields`);
-if (SAVENOW < 0 && (pz.runs !== +(PAUSE >= 0) || (PAUSE >= 0 && !(pz.from - PAUSE >= 1 && pz.from - PAUSE <= 3 && pz.to - PAUSE >= 8 + 2 * !CV && pz.to - PAUSE <= 10 + 2 * !CV))))
+if (SAVENOW < 0 && (pz.runs !== +(PAUSE >= 0) || (PAUSE >= 0 && !(pz.from - PAUSE >= 1 && pz.from - PAUSE <= 3 && pz.to - PAUSE >= 8 + 2 * (!CV && MENUF >= 0) && pz.to - PAUSE <= 10 + 2 * (!CV && MENUF >= 0)))))
 	notes.push(`the pauses: ${pz.runs} (${pz.n} fields, the first made at frame ${pz.from}, the emulator on at ${pz.to}), want ${+(PAUSE >= 0)}${PAUSE >= 0 ? ` from P at frame ${PAUSE}, on at ${PAUSE + 7}` : ''}`);
 // (a Game Boy's: cv.pad, port 1's alone, its bits' order vpad_gb's; the 2600's pads are its own registers: its pictures show them)
 const padsOf = (k) => {

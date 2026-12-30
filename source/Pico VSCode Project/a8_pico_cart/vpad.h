@@ -70,6 +70,6 @@ static inline unsigned vpad_b(const uint8_t r[RAW_REGS])
 	return (~r[RAW_SKSTAT] >> 3 & 1) | (!(r[RAW_SKSTAT] & 4) && (r[RAW_KBCODE] & 0x3F) == 0x21) << 1;
 }
 int nes_quit_key(const uint8_t r[RAW_REGS]);				// ESC down
-int nes_pause_key(const uint8_t r[RAW_REGS]);				// P down
+int nes_pause_key(const uint8_t r[RAW_REGS]);				// P down: 1, a pause; M: 2, the menu (osd.h)
 
 #endif
