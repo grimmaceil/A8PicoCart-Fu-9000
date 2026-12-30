@@ -340,11 +340,11 @@ done
 # frames (Start at 310, 610, 910, 1210: into play, a pause, play): NES_CONTRA, Contra (U) (mapper 2, graphics RAM),
 # NES_SMBDH, Super Mario Bros - Duck Hunt (U) (mapper 66), NES_TETRIS, Tetris (U) [!] (mapper 1, MMC1), NES_SMB3, Super
 # Mario Bros 3 (U) (PRG 1) (mapper 4, MMC3)
-gcc -std=c11 -O2 -c "$FW/nes_video.c" -o "$OUT/nes_video_rmw.o"
+for u in nes_video cvideo video; do gcc -std=c11 -O2 -ffunction-sections -c "$FW/$u.c" -o "$OUT/${u}_rmw.o"; done
 for t in test_rmw test_irq test_boards test_fetch test_apu test_mean; do
 	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
 		"$FW/nes/infones/InfoNES.cpp" "$FW/nes/infones/K6502.cpp" "$FW/nes/infones/InfoNES_pAPU.cpp" \
-		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT/nes_video_rmw.o" -o "$OUT/$t"
+		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT"/{nes_video,cvideo,video}_rmw.o -Wl,--gc-sections -o "$OUT/$t"
 	"$OUT/$t"
 done
 par "$HERE/nes/run_nes_host.sh" "$OUT/nes"
