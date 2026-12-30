@@ -56,7 +56,8 @@ InfoNES v0.93J, (c) 1999-2004 Jay's Factory (Jay Kumogata). GPL version 2
     Alastair Bridgewater: commercial use only with the author's written
     permission, anyone else as they like with credit (a copy:
     https://github.com/iPodLinux-Community/iDarcNES). Its wave and length
-    tables in InfoNES_pAPU.cpp are replaced by this project's own (v0.3.26).
+    tables in InfoNES_pAPU.cpp are replaced by this project's own (v0.3.26);
+    so are its way to a sample and the notes' pitch (v0.5).
     K6502.cpp thanks VirtuaNES, by Norix, for the unlisted instructions.
 pico-infones, Shuichi Takano. GPL version 3: FW/nes/infones/LICENSE.
     https://github.com/shuichitakano/pico-infones

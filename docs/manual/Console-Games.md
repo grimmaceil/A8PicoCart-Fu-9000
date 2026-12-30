@@ -296,6 +296,9 @@ The core, the 6502 player and the session are this fork's own code, by grimmacei
   (GPL version 3 or later): https://github.com/SourMesen/Mesen2
 - **Joy2B+** by ascrnet, the joystick with more buttons: read from its published wiring and test
   program: https://github.com/ascrnet/Joy2Bplus
+- **The sound:** the voices are InfoNES's, reworked here by grimmaceil, developed with Claude (Anthropic): our own wave and length tables, each voice averaged
+  over the scan line, the notes' true pitch, the triangle and the noise put right. All that brings it to the Atari, the levels through POKEY, the equalizer
+  and the filters, is this fork's own.
 - The NES session, the 6502 player, the views over flash and the virtual
   pad by grimmaceil, developed with Claude (Anthropic). The mappers from
   the NESdev wiki's pages (https://www.nesdev.org/wiki/Mapper; several of
