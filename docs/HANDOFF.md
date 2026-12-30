@@ -9,7 +9,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Nothing since v0.4.2 is pushed (2026-12-27: `main`, tag and release `v0.4.2`) |
 | The release | **v0.4.2**, firmware commit `55f266f`, `firmware/a8_pico_cart-v0.4.2-b8a18492.uf2` (md5 `b8a1849274ac7b50867f17c13af701df`) |
-| The test build | **v0.4.2.33**, commit `f0207d8`, md5 `e63b250158d15dcd896ed665d8110364`: paddles in the NES's Arkanoid, the dancer's shoulders, videos on the shared player, trackers at twice the rate, a settings menu in every console (`M`, all of it at once; `P` only pauses), the sound's filters, kept settings, a memory card, Save prefs; on cart 2 since 2026-12-30, cart 3 has v0.4.2.31 (`4cc31ba`). v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.4.2.33**, commit `f0207d8`, md5 `e63b250158d15dcd896ed665d8110364`: paddles in the NES's Arkanoid, the dancer's shoulders, videos on the shared player, trackers at twice the rate, a settings menu in every console (`M`, all of it at once; `P` only pauses), the sound's filters, kept settings, a memory card, Save prefs; on carts 2 and 3 since 2026-12-30. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. What it has over the release: [the manual's list](manual/Introduction.md#after-v042-not-released-yet); build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-29, the PDF made from them. They describe the test build; what the release hasn't got is said once, on the manual's list and in the README |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -139,7 +139,7 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.4.2.16** since 2026-12-29 14:28, 404 files, about 2 MB free (its files: `cart3-2026-12-29-v04216` in `cart-files`). `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
+| **3** (volume 562177BD) | **v0.4.2.33** since 2026-12-30 13:03, 426 files, about 2 MB free (before it: `2026-12-30-cart3-v04231b` in `cart-files`). `\2600` 123 games, 25 for paddles. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
 | **2** (volume 56217749) | **v0.4.2.33** since 2026-12-30 12:18, 1.3 MB free. `\7800` 25 games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: `\SMS`, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
