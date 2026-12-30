@@ -545,7 +545,8 @@ static void made(bool in)		// in: within ns_frame, whose cv is still the menu's
 		menu[n & 7] = now && (cvm || NS_TOP(n)->win == cv.top), pz_all += now, pz_menu += menu[n & 7];
 			// (the NES's last two: the picture again, the menu's pair free)
 	if (now && in) {
-		ns_tone->f[0].a1 = 1, ns_tone->f[0].m0 = 8192;		// (a filter from before, turned off in this menu: the game must go on without it, or its levels aren't the model's)
+		if (pz_all == 1)		// (once, in the first field: nothing sets it after the session's last look)
+			ns_tone->f[0].a1 = 1, ns_tone->f[0].m0 = 8192;		// (a filter from before, turned off in this menu: the game must go on without it, or its levels aren't the model's)
 		int q = (npic + 4) & 7;
 		osd_t o;
 		osd_open(&o, cvm);
