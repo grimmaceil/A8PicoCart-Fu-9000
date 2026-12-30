@@ -585,7 +585,7 @@ control session.h '/nes_narrow ^=/d' "the picture's views 1, the keys' 4" "$x"
 control session.h 's/ && !nes_aspect;/;/' "the picture's views 4, the keys' 2" "$x"
 control session.h 's/if (pause > 1) {/if (pause) {/' "a pause by p" "split.sms 600 key=esc pause=400 source=sms"
 x="split.sms 600 key=esc menu=400"
-control session.h 's/if (!shut++)/if (shut++)/' "showed the menu in" "$x source=sms"
+control session.h 's/if (!shut++)/if (shut++)/' "display list isn't nes_dlist's" "$x source=sms"
 control session.h 's/end |= k == 2/end = k == 2/' "didn't go back to the menu" "$x.esc source=sms"
 control session.h 's/tone_set(ns_tone->f), //' "D20[1357] gets" "worst.gb 600 key=esc menu=400 source=gb"
 runs=0
