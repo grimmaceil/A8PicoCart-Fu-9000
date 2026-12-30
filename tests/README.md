@@ -67,6 +67,8 @@ It also makes what the bus simulation reads: the flash images `tests/sim/flashfs
   small 6502 against a model of the data port, for 1-512 bytes at buffers on and across page edges: a read copies
   exactly the buffer, a misread byte is fetched again (three tries, then STATUS = `$8F`), a send delivers the bytes and
   then the sum `atr_sum6502()` has.
+- **`test_menu_stick.py`** (the menu's sticks in `rom.h`, on a small 6502 with a beam, NTSC and PAL): both ports, the repeat, fire; a trak-ball in either
+  port at 0.4 to 16 counts a field, a line every 4 counts and 20 a second at most; no field missed by the wait that reads it.
 - **`test_atr_dev.c`** (`atr_dev.c`, the drive list and the printer):
   - which disk is which drive with 1-10 disks (D1:-D4:; D5: and up are nobody's), each with its geometry and write
     protection; D2: reads what D1: wrote when both have one disk;
@@ -698,7 +700,8 @@ In `run_tests.sh`. Made-up games, a card and a wait stood in for (`a52shim/`), c
   comes back.
 - **`test_vpad.c`** (`vpad.c`, the pads of every console's session): the record's ten registers, as the 6502 writes
   them, to both ports' pads; a core's map; the session's keys; a trak-ball's and a driving controller's counts into the
-  d-pad, the setting keys; a Joy2B+'s buttons on the pot lines (228 is a button down only on a line that read below it
+  d-pad, the setting keys; a trak-ball with no setting, looked at once a field at every speed: the way it is rolled and no other, and no stick
+  or pair of paddle buttons taken for one; a Joy2B+'s buttons on the pot lines (228 is a button down only on a line that read below it
   before).
 
 Against real games these two cores are compared by hand, outside the repository: the 5200 with atari800, the 7800 with
@@ -739,7 +742,7 @@ they must show from the consoles' documents, not from the core.
   against bytes written out by hand; the sound of the consoles: without a filter the levels of v0.4.2.23 to the bit, the
   high and low pass and the equalizer by a sine through them, a boost turned down instead of cut off.
 - **`test_osd.c`** (`osd.c`), the pause's menu: each console's lines read back out of the picture by the font, stick, fire and
-  keys, every kind of value, the bands' lines that come and go, a list longer than the band. In `vsim`: `pause=FRAME` with
+  keys, every kind of value, the bands' lines that come and go, a list longer than the band; a trak-ball and its button, a stick after Trak-ball was chosen, a driving controller. In `vsim`: `pause=FRAME` with
   `.fire` (Go on), `.esc`, `.end` (End the game). Save prefs on the whole cart, core 1 beside the flash writes, and a 2600's memory card: `video_run.sh`'s `savenow=`, `saved=card`.
 - **`test_cplayer.py`** (`cplayer.h`, the 6502's side of a Game Boy, 2600 or music session), cycle by cycle with ANTIC's
   DMA: each of the six registers once a line, on its cycle; every WSYNC by cycle 103; the split, the inputs, the end,

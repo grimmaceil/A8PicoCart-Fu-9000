@@ -551,17 +551,15 @@ STICK_BYTE = 0x06FC	# stick_rom: the menu's joystick, as bits that are 1 for a d
 
 
 def stick_rom(rom, d):
-    """A copy of the ROM whose menu reads STICK_BYTE for port 1's joystick
-    (read_joystick's "lda STICK0 / and STICK1 / and #$0F" becomes "lda
-    STICK_BYTE / eor #$0F / and STICK1": 0, as RAM is after power-on, is the
-    stick at rest; port 2's, at rest in Altirra, still counts), with its
-    labels."""
+    """A copy of the ROM whose menu reads STICK_BYTE for the joysticks
+    (sticks' "lda PORTA / eor #$FF" becomes "lda STICK_BYTE / eor #0": 0, as
+    RAM is after power-on, is the stick at rest), with its labels."""
     os.makedirs(d, exist_ok=True)
     data = bytearray(open(rom, 'rb').read())
-    code = bytes([0xAD, 0x78, 0x02, 0x2D, 0x79, 0x02, 0x29, 0x0F])
-    assert data.count(code) == 1, 'read_joystick: "lda STICK0 / and STICK1 / and #$0F" not found once in the ROM'
+    code = bytes([0xAD, 0x00, 0xD3, 0x49, 0xFF])
+    assert data.count(code) == 1, 'sticks: "lda PORTA / eor #$FF" not found once in the ROM'
     at = data.index(code)
-    data[at:at + 8] = bytes([0xAD, STICK_BYTE & 0xFF, STICK_BYTE >> 8, 0x49, 0x0F, 0x2D, 0x79, 0x02])
+    data[at:at + 5] = bytes([0xAD, STICK_BYTE & 0xFF, STICK_BYTE >> 8, 0x49, 0])
     out = os.path.join(d, 'stick.rom')
     open(out, 'wb').write(data)
     shutil.copy(os.path.splitext(rom)[0] + '.lab', os.path.splitext(out)[0] + '.lab')

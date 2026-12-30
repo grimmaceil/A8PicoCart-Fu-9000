@@ -269,7 +269,7 @@ static void scan_cases(void)
 	vpad_scan(in, n, p); CHECK(p[0].dx == -127 && p[0].dy == -127 && (p[0].b & 0xF0) == 0x50);	// Left, Up
 	n[0] = -32768; p[0].c[0] = 32767;						// across the wrap: +1
 	vpad_scan(in, n, p); CHECK(p[0].dx == 1 && p[0].c[0] == -32768);
-	p[0].dev = 0; in[RAW_PORTA] = 0xF6;					// a stick (its decoder counts nothing): its lines (Up,
+	p[0].dev = p[0].was = 0; in[RAW_PORTA] = 0xF6;					// a stick (its decoder counts nothing): its lines (Up,
 	vpad_scan(in, n, p); CHECK((p[0].b & 0xF0) == 0x90 && p[0].dx == 0 && p[0].dy == 0);	// Right), dx = dy = 0
 	memset(p, 0, sizeof p); p[1].dev = 2;					// port 2 an encoder: n[1] its x, n[3] its y
 	int16_t m[4] = {0, -3, 0, 2};
@@ -334,8 +334,58 @@ static void swap_cases(void)
 	vpad_set(0xFF, p); CHECK(p[0].sw == 0 && p[1].sw == 0);				// no key ($FF: A's low bits, not S's)
 }
 
+// A trak-ball with no setting (dev 0), its lines once a field: it shows itself. The ball: an axis's motion line a square wave, its direction's latched as that
+// rises (1 right, down). From its first roll left or up the pad has the roll's way and no other, held while it rolls, let go within seven fields after. A stick, whatever it
+// does, stays one; so does a port with paddles (their buttons are the left and right lines, both down at times); a stick plugged in after a ball is one after an up or a left
+static uint8_t ball(double pos[2], double vx, double vy)		// a field of it at vx, vy counts: port 1's lines, port 2's up
+{
+	static uint8_t l = 0xFF;
+	for (int s = 0; s < 262; s++)
+		for (int a = 0; a < 2; a++) {
+			double v = a ? vy : vx;
+			int hi = (long)((pos[a] += v / 262) * 2 + 1e6) & 1, b = 2 * a;
+			if (hi && !(l >> (b + 1) & 1)) l = (l & ~(1 << b)) | (v > 0) << b;
+			l = (l & ~(2 << b)) | hi << (b + 1);
+		}
+	return l;
+}
+static uint8_t look(uint8_t porta) { memcpy(in + 1, idle + 1, RAW_REGS - 1), in[RAW_PORTA] = porta, vpad_scan(in, n0, p); return p[0].b >> 4; }
+static void ball_cases(void)
+{
+	static const struct { int8_t x, y; uint8_t b; } way[] = {{-1, 0, 4}, {1, 0, 8}, {0, -1, 1}, {0, 1, 2}, {-1, -1, 5}, {1, 1, 10}};
+	// (a hand's: 0.75 to 1.25 of each. One held to the count beats with the fields)
+	static const double speed[] = {0.4, 0.9, 1.7, 3.3, 7.1, 14.3, 31.7};		// counts a field
+	double pos[2] = {0.3, 0.2};
+	for (unsigned s = 0; s < sizeof speed / sizeof *speed; s++) {
+		memset(p, 0, sizeof p);
+		for (int t = 0; t < 40; t++) look(ball(pos, -speed[s], -speed[s]));
+		for (unsigned w = 0; w < sizeof way / sizeof *way; w++) {
+			int wrong = 0, down = 0, late = 0;
+			for (int t = 0; t < 10; t++) look(ball(pos, 0, 0));
+			for (int t = 0; t < 120; t++) { double v = speed[s] * (.75 + t / 240.); uint8_t b = look(ball(pos, way[w].x * v, way[w].y * v)); wrong += t > 5 && b & ~way[w].b, down += t > 5 && b == way[w].b; }
+			for (int t = 0; t < 30; t++) { uint8_t b = look(ball(pos, 0, 0)); late += t > 6 && b; }
+			CHECK(!wrong && down > 80 && !late);		// (the least where the speed passes a count a field)
+			if (wrong || down <= 80 || late) printf("  speed %.1f way %d: %d wrong, %d of 114 down, %d late\n", speed[s], way[w].b, wrong, down, late);
+		}
+	}
+	int bad = 0;
+	for (int t = 0; t < 4; t++) look(0xFF);
+	look(0xFE), look(0xFF), look(0xFE), look(0xFF);			// (a stick again: up, twice)
+	for (int t = 0; t < 200000; t++) {
+		static const uint8_t d[9] = {15, 14, 13, 11, 7, 10, 6, 9, 5};
+		uint8_t l = d[rand() % 9];
+		for (int k = rand() % 4; k >= 0; k--) bad += look(0xF0 | l) != (l ^ 15);
+	}
+	CHECK(bad == 0);
+	memset(p, 0, sizeof p);
+	for (int t = 0; t < 1000; t++) { uint8_t l = rand() & 0x0C; memcpy(in, idle, RAW_REGS), in[RAW_PORTA] = 0xF3 | l, in[RAW_POT0] = 90; vpad_scan(in, n0, p); bad += p[0].b >> 4 != (l ^ 12); }
+	CHECK(bad == 0);
+	CHECK(sizeof(vpad_t) == 14);
+}
+
 int main(void)
 {
+	ball_cases();
 	pad_cases();
 	key_cases();
 	pair_cases();

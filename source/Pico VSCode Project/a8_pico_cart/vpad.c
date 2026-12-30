@@ -21,6 +21,31 @@ volatile vpad_irq_t vpad_irq;
 static const uint32_t vpad_dev[3] = {0, 0x00007070, 0x3443C11C};
 
 /*
+ A port's four lines (l, 1 down), once a field, to its ways (Up 1, Down 2, Left 4, Right 8). A trak-ball shows itself, no setting needed: its motion line (Down,
+ Right) changes while its direction's (Up, Left) is down, both of a pair that no stick has down together; so from its first roll left or up. Then an axis whose motion
+ line changed since the last field was rolled the way its direction's line says: at most speeds every second field or more (an edge late as it turns back). A stick shows
+ itself again: a direction's line changes twice (an up, let go) with no motion between. Pots that charge are paddles, whose two buttons are a pair: never a ball.
+ A driving controller (D) is a step of its Gray code: Left, Right
+*/
+unsigned vpad_ways(vpad_t *v, unsigned l)
+{
+	unsigned o = v->was & 15, e = l ^ o, m = e >> 1 & 5, f = v->was & 0x30;
+	if (m)
+		f = (f & 16) | (m & l & o && !(v->x & 0xC0)) << 4;
+	else if (e)
+		f = f & 32 ? 0 : f | 32;
+	v->was = f | l;
+	if (!(f & 16))
+		return l;
+	if (v->dev == 2) {
+		static const uint8_t g[4] = {2, 1, 3, 0};		// (the lines, down 1, to the quarter clockwise: 00 10 11 01 as they read)
+		unsigned d = (g[l & 3] - g[o & 3]) & 3;
+		return d == 1 ? 8 : d == 3 ? 4 : 0;
+	}
+	return (m & 1 ? l & 1 ? 4 : 8 : 0) | (m & 4 ? l & 4 ? 1 : 2 : 0);
+}
+
+/*
  The record to both ports' pads (HRM: PORTA, TRIG, CONSOL, SKSTAT, every one 0 = down). Sticks: PORTA's low
  nibble port 1's up, down, left, right, its high nibble port 2's. A: the port's trigger (bit 0). B: its Joy2B+
  button 2, or SHIFT (pad 1) / SPACE (pad 2), vpad_b. NES Select and Start: SELECT and START
@@ -36,7 +61,8 @@ static const uint32_t vpad_dev[3] = {0, 0x00007070, 0x3443C11C};
  since the last over its speed (dx > 0 Right, < 0 Left; dy > 0 Down, < 0 Up), as Atari made the trak-ball a stick
  (the CX22's JS mode holds the direction while pulses come): none of the five games reads a ball, whose pulses read
  as a stick would be random directions; dx, dy stay for a core that reads counts. A stick's port: PORTA's lines,
- the newest sample (the NES's every scan line)
+ the newest sample (the NES's every scan line). A trak-ball there without its setting (vpad_ways): its ways, each held six fields after the last count
+ seen (dx, dy count them down): a roll of about a whole number of counts a field looks still for some
 */
 void vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[2])
 {
@@ -55,9 +81,16 @@ void vpad_scan(const uint8_t r[RAW_REGS], const volatile int16_t n[4], vpad_t p[
 			q = q < 0 ? -(-q >> v->sp) : q >> v->sp;
 			d[j] = q > 127 ? 127 : q < -127 ? -127 : q;	// (a fast ball, a late frame: 156 a PAL field at most)
 		}
+		unsigned l = ~r[RAW_PORTA] >> 4 * i & 0x0F, w = vpad_ways(v, l), ball = v->dev | VPAD_BALL(v);
+		if (!v->dev)
+			vpad_irq.dec[i ^ v->sw] = ball ? vpad_dev[1] : 0;		// (where the port is read every line the counts say it too: no beat)
+		if (!v->dev && ball) {
+			d[0] = w & 8 || d[0] > 0 ? 6 : w & 4 || d[0] < 0 ? -6 : v->dx - (v->dx > 0) + (v->dx < 0);
+			d[1] = w & 2 || d[1] > 0 ? 6 : w & 1 || d[1] < 0 ? -6 : v->dy - (v->dy > 0) + (v->dy < 0);
+		}
 		v->dx = d[0], v->dy = d[1];
-		unsigned m = v->dev ? (d[1] < 0) | (d[1] > 0) << 1 | (d[0] < 0) << 2 | (d[0] > 0) << 3	// an encoder: its signs
-			: ~r[RAW_PORTA] >> 4 * i & 0x0F;													// a stick: its lines
+		unsigned m = ball ? 0u | (d[1] < 0) | (d[1] > 0) << 1 | (d[0] < 0) << 2 | (d[0] > 0) << 3	// an encoder: its signs
+			: l;																				// a stick: its lines
 		v->b = m << 4 | s | ((k >> i | x) & 1) << 1 | (~r[RAW_TRIG0 + i] & 1);
 		v->pot[0] = a, v->pot[1] = b;
 	}

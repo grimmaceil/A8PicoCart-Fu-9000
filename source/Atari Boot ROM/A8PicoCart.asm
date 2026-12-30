@@ -64,6 +64,7 @@ COLDSV = $E477				; Coldstart (powerup) entry point
 CH = $2FC				; Internal hardware value for the last key pressed
 BOOT = $09
 CASINI = $02
+PORTA = $D300
 PORTB = $D301
 NMIEN = $D40E
 PMBASE = $D407
@@ -76,7 +77,6 @@ PCOLR3 = $2C3
 COLOR1 = $2C5
 COLOR2 = $2C6
 COLOR4 = $2C8
-STICK0 = $278				; (STICK1 after it: the menu takes either port)
 
 HPosP0	equ $D000
 HPosP1	equ $D001
@@ -146,6 +146,15 @@ remember_on	= $9b	// Remember, as the cartridge keeps it: 1 = on (get_switches)
 printer_on	= $9c	// the cartridge's printer, as the cartridge keeps it (CART_CMD_PRINTER): 1 = on
 sw_ptr		= $9d	// word: row 23, the switch line (show_switches; not tmp_ptr, which the text routines use)
 bank3_mask	= $a0	// "K=48K" on the switch line: 0 blank, $7F normal (bank 3 RAM off), $FF its "48K" inverse (on): bank3_answer
+ball_was	= $a5	// 2 bytes, a port each: its stick lines a look ago, 1 down (sticks)
+ball_is		= $a7	// 2: bit 7 a trak-ball has shown itself there, bit 0 a direction's line has changed alone once
+ball_roll	= $a9	// 2: its edges since the last line: left and right, up and down
+ball_line	= $ab
+ball_edge	= $ac
+ball_ways	= $ad
+ball_port	= $ae
+ball_step	= $af	// a line for the menu to go: stick_input's bits
+ball_gap	= $b0	// frames to the next
 back_ok		= $a2	// the list is a folder's, a search's or the type list: stick left on its first entry goes back as B does (read_dir_ok)
 bank3_rem	= $a1	// at the menu's start: a 32K 400/800 (the probe said "free"): bank 3's start-up step follows (bank3_remembered)
 diag_on		= $9f	// the timing and diagnostic lines (key ?, show_diag): 1 = shown, 0 = hidden
@@ -893,6 +902,11 @@ search
 	mva #$01 trigger_state
 	mva #$0F stick_state
 	mva #0 stick_timer
+	ldx #ball_gap-ball_was
+@	sta ball_was,x		; (and the rest of sticks')
+	dex
+	bpl @-
+	mva #$0F ball_ways
 	rts
 	.endp
 
@@ -910,9 +924,17 @@ search
 	cmp trigger_state
 	bne trigger_change	; trigger change
 
-	lda STICK0		; port 1 or 2 (a bit 0 = that way)
-	and STICK0+1
-	and #$0F
+	lda ball_gap
+	beq @+
+	dec ball_gap
+	bne @+1
+@	lda ball_step
+	beq @+
+	sta stick_input		; a trak-ball's line on: every third frame at most
+	mva #0 ball_step
+	mva #3 ball_gap
+	bne awake		; (always)
+@	lda ball_ways		; port 1 or 2 (a bit 0 = that way)
 	cmp stick_state
 	bne stick_change	; stick change
 	ldy stick_timer
@@ -935,6 +957,86 @@ awake	lda #0			; the OS's attract mode off, as a key does (the OS
 	sta ATRACT		; never clears it for the stick or the trigger)
 done
 	rts
+	.endp
+
+; Both ports' sticks to ball_ways, as STICK0 has one (0 = that way), all through the wait for the next frame. A
+; trak-ball (switched to trak-ball) shows itself, as on the cartridge (vpad.c, vpad_ways: the rule and why): its motion
+; line (down, right) changes while its direction's (up, left) is down, which no stick's does. Its lines are no ways then:
+; every BALL_EDGES edges, 4 counts, are a line for the menu (ball_step) the way it is rolled. A direction's line that
+; changes twice with no motion between is a stick again. Read once a frame, a roll of 60 counts a second stood still
+BALL_EDGES = 8
+.proc	sticks
+	mva #$0F ball_ways
+	lda PORTA
+	eor #$FF
+	sta ball_port
+	:4 lsr
+	ldy #1
+port	sta ball_line
+	eor ball_was,y
+	beq known		; (as it was)
+	and #$0A
+	beq alone
+	lsr
+	sta ball_edge		; a motion line changed: bit 0 left and right's, bit 2 up and down's
+	and ball_line
+	and ball_was,y
+	beq @+
+	lda #$80
+@	ora ball_is,y
+	and #$80
+	sta ball_is,y
+	bpl known
+	ldx #0
+axis	lsr ball_edge
+	bcc next
+	lda ball_line
+	and minus,x		; its direction's line: down is left, up
+	beq @+
+	dec ball_roll,x
+	dec ball_roll,x
+@	inc ball_roll,x
+	lda ball_roll,x
+	cmp #BALL_EDGES
+	beq step
+	cmp #[256-BALL_EDGES]
+	bne next
+step	asl			; (carry: minus)
+	lda way,x
+	bcs @+
+	asl
+@	sta ball_step
+	lda #0			; (the other way's drift is forgotten)
+	sta ball_roll
+	sta ball_roll+1
+next	lsr ball_edge
+	inx
+	cpx #2
+	bcc axis
+	bcs known		; (always)
+alone	lda ball_is,y
+	lsr
+	lda #0
+	bcs @+			; the second time: a stick
+	lda ball_is,y
+	ora #1
+@	sta ball_is,y
+known	lda ball_line
+	sta ball_was,y
+	lda ball_is,y
+	bmi @+
+	lda ball_line
+	eor #$0F
+	and ball_ways
+	sta ball_ways
+@	dey
+	bmi @+
+	lda ball_port
+	and #$0F
+	jmp port
+@	rts
+minus	.byte 1,4
+way	.byte 4,1		; left, up; twice that right, down
 	.endp
 
 ; BASIC for disk images is a switch the cartridge keeps (off at power-on),
@@ -1038,8 +1140,13 @@ switch_text
 	.endp
 
 .proc wait_for_vsync		; (the menu's main loop, once a frame)
-	lda VCount
-	rne
+@	lda VCount
+	beq @+
+	cmp #124
+	bcs @-			; (from line 248 on nothing but the beam: line 0's count is two lines long)
+	jsr sticks
+	jmp @-
+@
 	lda VCount
 	req
 	rts

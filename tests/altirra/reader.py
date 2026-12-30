@@ -28,7 +28,7 @@ SCREEN = 0x9C40		# graphics 0 with a cartridge at $A000 (48K or more)
 DLIST = 0x9C20		# ... and its display list: $70 $70 $70 $42 lo hi ...
 PAGE = 0xB400		# the reader's page (READER_PAGE)
 STEP_BYTE = 0x06FE	# the harness's count of the keys it has pressed
-STICK_BYTE = 0x06FC	# joystick_rom: the menu's STICK0 ...
+STICK_BYTE = 0x06FC	# joystick_rom: port 1's stick as STICK0 has it (0 = that way) ...
 TRIG_BYTE = 0x06FD	# ... and TRIG0
 ROWS, COLS, LINES = 23, 40, 60
 KEY_RETURN, KEY_ESC, KEY_DOWN, KEY_UP, KEY_CTRL_DOWN, KEY_CTRL_UP, KEY_X, KEY_SPACE = 0x0C, 0x1C, 0x0F, 0x0E, 0x8F, 0x8E, 0x16, 0x21
@@ -55,9 +55,10 @@ def page_at(text, top):
 
 
 def joystick_rom(rom, d):
-    """A copy of the ROM whose menu reads STICK_BYTE for STICK0 and TRIG_BYTE
-    for TRIG0 in read_joystick (and nowhere else: the trigger test at the
-    menu's start stays the real one)."""
+    """A copy of the ROM whose menu reads STICK_BYTE for PORTA (sticks: "lda
+    PORTA / eor #$FF" becomes "lda STICK_BYTE / eor #$0F") and TRIG_BYTE for
+    TRIG0 in read_joystick (and nowhere else: the trigger test at the menu's
+    start stays the real one)."""
     data = bytearray(open(rom, 'rb').read())
     lab = {}
     for line in open(os.path.splitext(rom)[0] + '.lab'):
@@ -66,10 +67,10 @@ def joystick_rom(rom, d):
             lab[parts[2]] = int(parts[1], 16)
     a, b = lab['READ_JOYSTICK'] - 0xA000, lab['CHECK_OPTION'] - 0xA000
     body = bytes(data[a:b])
-    trig, stick = bytes([0xAD, 0x10, 0xD0]), bytes([0xAD, 0x78, 0x02])	# lda Trig0, lda STICK0
-    assert body.count(trig) == 1 and body.count(stick) == 1, 'read_joystick: one lda Trig0, one lda STICK0'
+    trig, stick = bytes([0xAD, 0x10, 0xD0]), bytes([0xAD, 0x00, 0xD3, 0x49, 0xFF])	# lda Trig0, lda PORTA / eor #$FF
+    assert body.count(trig) == 1 and body.count(stick) == 1, 'read_joystick, sticks: one lda Trig0, one lda PORTA'
     body = body.replace(trig, bytes([0xAD, TRIG_BYTE & 0xFF, TRIG_BYTE >> 8]))
-    body = body.replace(stick, bytes([0xAD, STICK_BYTE & 0xFF, STICK_BYTE >> 8]))
+    body = body.replace(stick, bytes([0xAD, STICK_BYTE & 0xFF, STICK_BYTE >> 8, 0x49, 0x0F]))
     data[a:b] = body
     out = os.path.join(d, 'joystick.rom')
     os.makedirs(d, exist_ok=True)
