@@ -770,6 +770,9 @@ picture's lines in order, a sound sample a scan line, the peak, and pictures in 
 
 `video_run.sh` compares fields 40 and 41 (a game must show something by then) and presses its key at frame 45.
 
+**The speed gate, `nes/run_arm.sh GAME.NES|FOLDER [FRAMES]`:** the core as Cortex-M0+ code on a simulated Pico, 1,500 frames: the PC's pictures and sound, 15 ms a frame at most in the mean and no field late,
+with 10% on top. A folder on the bench: `BIN=PROG tests/nes/run_arm.sh`, then `python tests/bench.py cores --core PROG --roms FOLDER --frames 1500`.
+
 Made-up files, no game's code:
 
 - **`test_nes.c`** (`nes_video.c`): the grey table, the display lists of both standards byte for byte, the picture's
@@ -778,11 +781,12 @@ Made-up files, no game's code:
 - **`nes/test_rmw.cpp`**: the twelve read-modify-write instructions on a mapper's register: MMC1 takes the first of the
   two writes, UxROM the second.
 - **`nes/test_irq.cpp`**: MMC3's IRQ: every latch to the line its bank switch shows from, the level, `I`, `CLI`, `PLP`,
-  `RTI`, and `$E000` taking a waiting one back.
+  `RTI`, and `$E000` taking a waiting one back. The blank: its flag read a cycle later each time (seen, seen and no NMI, or lost, as on the chip), the NMI switched on in it one instruction later; the frame
+  counter's interrupt acknowledged by `STA $4000,X`; `$2003` 0 again after the picture's lines.
 - **`nes/test_boards.cpp`**: a made-up cartridge of each other board: the 6502's stores reach its latch at `$4100`,
   `$6000` or `$8000`, and `$2007`'s the graphics RAM and never the ROM.
 - **`nes/test_fetch.cpp`**: MMC2's and MMC4's latches switched by a tile and by a sprite, each on its line; the cycle
-  counters of RAMBO-1, H3001 and FME-7; mapper 71's sprite 0.
+  counters of RAMBO-1, H3001 and FME-7, RAMBO-1's by lines 4 cycles after MMC3's; mapper 71's sprite 0.
 - **`nes/test_apu.cpp`**: the sound by its registers against NESdev's: the four duties, the triangle's sixteen levels,
   the 32 note lengths, the halted triangle staying on its step.
 - **`nes/test_mean.cpp`**: a scan line's sound sample is its voice's mean over that line, not a point of it (a point

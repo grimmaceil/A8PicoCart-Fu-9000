@@ -92,7 +92,7 @@
  * (FrameSkip 1: an odd frame shows the even one's picture again, its A then its B); underruns counted, not
  * failed (the emulator's time in rp2040js isn't the Pico's: not cycle-exact, no flash cache misses). The
  * inputs, the real path end to end (nplayer's writes, core 1's pushes into the inter-core FIFO,
- * vid_in_irq, the session): the emulator's pads (InfoNES's PAD1_Latch, PAD2_Latch, read out of RAM by
+ * vid_in_irq, the session): the emulator's pads (nes/nes.h's nes_pad, read out of RAM by
  * their map symbols each frame) no button before the key, the key's buttons in the 3 frames it is down and the
  * 3 after (SHIFT, fire and stick 1 pad 1's; SPACE, fire2 and stick 2 pad 2's; SELECT and START both's; joy2,
  * joy2b a Joy2B+'s button 2, port 1's or 2's B; joy3, joy3b its button 3, no NES button); the pots as POKEY
@@ -102,7 +102,7 @@
  * the stop (key=esc, else ESC KEYFRAMES on: no stop before it), the fade field after it, QUIT, no VID_STOP
  * write; core 1's
  * FIFO 2 pushes a line at most (the stick, the record's write; 8 deep). pause=F: P down at frame F for 4
- * frames, up 3, down 2 (the press that resumes): one pause, the emulator stopped (InfoNES's frames, nes_frame's
+ * frames, up 3, down 2 (the press that resumes): one pause, the emulator stopped (the NES's frames, nes_frame's
  * and cv_frame's calls, as each field is made: none in it), the fields going on with the pair of windows the field before had,
  * the sound faded to 0 over the first and none after.
  * A Master System game (GAME.SMS): to the session a NES (session.c: the same player, lists, HIP, inputs), so all of the above but: host= is
@@ -425,7 +425,7 @@ const symbolAt = (name) => { const m = mapText.match(new RegExp(`^\\s+0x([0-9a-f
 const S = Object.fromEntries(['cart_ram', 'cart_d5xx', 'vid_seq', 'vid_ring', 'vid_underruns', 'vid_stop_req', 'vid_mstd'].map((n) => [n, symbolAt(n)]));
 const sectionAt = (n) => parseInt((mapText.match(new RegExp(`^ \\.bss\\.${n}\\s+0x([0-9a-f]+)`, 'm')) ?? fatal(`.bss.${n} not in the map`))[1], 16) - 0x20000000;	// (a static: its section)
 const AR_VID_STREAM = 44352;	// arena.h: the stream's place in cart_ram (vid_s)
-Object.assign(S, CV ? { cv: symbolAt('cv') } : SMS ? { pad: S.cart_ram + 44352 + 571 } : { pad1: symbolAt('PAD1_Latch'), pad2: symbolAt('PAD2_Latch') }, { ns_n: sectionAt('ns_n'), ns_bot: sectionAt('ns_bot') });	// (InfoNES's pads; arena.h's AR_NES_HEAP, sms_t's pad, 0 down; cv_t; the fields made; the bottom views)
+Object.assign(S, CV ? { cv: symbolAt('cv') } : SMS ? { pad: S.cart_ram + 44352 + 571 } : { pad1: symbolAt('nes_pad'), pad2: symbolAt('nes_pad') + 4 }, { ns_n: sectionAt('ns_n'), ns_bot: sectionAt('ns_bot') });	// (nes/nes.h's pads; arena.h's AR_NES_HEAP, sms_t's pad, 0 down; cv_t; the fields made; the bottom views)
 const hasSled = /\semulate_reset_sled_ras\s*$/m.test(mapText);
 const u32 = (a) => mcu.sramView.getUint32(a, true), u16 = (a) => mcu.sramView.getUint16(a, true);
 const stepAt = () => S.cart_ram + AR_VID_STREAM + STEP_AT;

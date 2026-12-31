@@ -5,7 +5,7 @@
 //  - the mean: both pulses in the four duties, A1 to C7 (55-2,093 Hz); the triangle, A0 to C6. Four frames from the
 //    voice's start (its phase counter zeroed here, the one thing taken from inside the core) against the chip's voice
 //    stepped every CPU cycle (the chip's own clock: its exact mean), within a step of the voice's byte (255 at volume
-//    15: nes_port.cpp's weights); three frames: the noise's 16 periods in both modes (up to 28 shifts a line) and the
+//    15: nes/apu.c's weights); three frames: the noise's 16 periods in both modes (up to 28 shifts a line) and the
 //    highest periods the core plays, the pulses' 8 to 40 (12.4 kHz down), the triangle's 2 to 30 (two waves a line).
 //    Under a pulse or the noise the triangle, halted, stays on its first step, 15 (APU: "its last value rather than 0")
 //  - the pitch: four seconds of both pulses (50 %) and the triangle on each of those notes, the peak of the sound's
@@ -16,15 +16,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
-#include "nes_video.h"
-#include "InfoNES.h"
-#include "InfoNES_pAPU.h"
+#include "nes/nes.h"
 
-extern DWORD ApuC1Index, ApuC2Index, ApuC3Index, ApuC4Index, ApuC4Sr;	// the voices' phase counters, the noise's register
 
 enum { P1, P2, TRI, NOISE };
 static const char *const name[4] = {"pulse 1", "pulse 2", "the triangle", "the noise"};
-static const int full[4] = {15 * 153, 15 * 153, 15 * 170, 15 * 99};	// a voice at 15 in nes_sound's value: 17, 17, 17 and 16.5 a volume step x nes_port.cpp's 9, 9, 10, 6 (NESdev's APU Mixer, linear, x 20,000: 150, 150, 170, 99)
+static const int full[4] = {15 * 153, 15 * 153, 15 * 170, 15 * 99};	// a voice at 15 in nes_sound's value: 17, 17, 17 and 16.5 a volume step x nes/apu.c's 9, 9, 10, 6 (NESdev's APU Mixer, linear, x 20,000: 150, 150, 170, 99)
 struct note { int v, d, t, frames; };	// the voice, its duty (the noise's mode), its period (the noise's: 0-15), the frames taken: 4 or 3 the mean, more the pitch
 static std::vector<note> notes;
 static std::vector<int> s;				// the samples since the voice's start
@@ -32,20 +29,19 @@ static unsigned at;						// the note playing
 static int fails, left = -1;			// frames left of it (-1: not started)
 static struct { int n, bad; double worst, lo = 9, hi = -9; } res[4];	// a voice's samples compared, those off, the worst (in steps of its byte); its pitches, cents
 
-void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_line(int, const uint16_t *) {}
 void nes_line2(int, const uint16_t *) {}
 void nes_sound(int raw) { s.push_back(raw); }
-static void reg(int a, int v) { if (a == 0x15) { InfoNES_pAPUWriteControl(0x4015, v); } else pAPUSoundRegs[a](0x4000 + a, v); }
+static void reg(int a, int v) { apu_wr(a, v); }
 
 // the chip's voice at CPU cycle c of its note, 0-15: a pulse's sequencer steps every 2 (t + 1) cycles through its duty's
 // waveform, the triangle's every t + 1 through 15..0, 0..15; the noise's 15-bit register, 1 at the start, shifts right every
 // period, bit 0 ^ bit 1 (mode 1: bit 6) in at bit 14, and the output is the volume unless bit 0 is set
+static const int period[16] = {4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068};
 struct chip { note n; unsigned sr = 1; long clocks = 0; };
 static int level(chip &c, double cyc)
 {
 	static const char duty[4][9] = {"01000000", "01100000", "01111000", "10011111"};
-	static const int period[16] = {4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068};
 	if (c.n.v < TRI)
 		return (duty[c.n.d][(long)(cyc / (2 * (c.n.t + 1))) & 7] - '0') * 15;
 	if (c.n.v == TRI) {
@@ -141,7 +137,7 @@ int nes_frame(uint8_t pad[2], int)
 		reg(r + 2, n.v == NOISE ? n.d << 7 | n.t : n.t & 255), reg(r + 3, n.v == NOISE ? 0x08 : n.t >> 8 | 0x08);
 		return left = -2, 0;
 	}
-	ApuC1Index = ApuC2Index = ApuC3Index = ApuC4Index = 0, ApuC4Sr = 1;
+	AP.p[0].pos = AP.p[1].pos = AP.tr.pos = 0, AP.p[0].c = AP.p[1].c = 2 * (n.t + 1), AP.tr.c = n.t + 1, AP.no.sr = 1, AP.no.c = period[n.t & 15];
 	left = n.frames;
 	s.clear();
 	return 0;

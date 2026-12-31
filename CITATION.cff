@@ -30,9 +30,9 @@ notes: >-
   listed in README.md (Credits) and NOTICE. It also plays
   games of six consoles. Atari 7800 (from v0.5): this fork's code in the shape
   of Ivan Vettori's Pi7800, under its GPL version 3. Atari 5200 (from v0.4.2): this fork's code, with
-  Altirra's 5200 BIOS replacement by Avery Lee. NES (from v0.3.22): the InfoNES emulator by Jay
-  Kumogata (Jay's Factory), through Shuichi Takano's pico-infones and Frank
-  Hoedemakers' / PicoPlus-devel's pico-infonesPlus, under the GPL. Game Boy
+  Altirra's 5200 BIOS replacement by Avery Lee. NES (from v0.5.1): this fork's code, from the NESdev
+  wiki's pages; up to v0.5 InfoNES by Jay Kumogata, through pico-infones and
+  pico-infonesPlus. Game Boy
   (from v0.3.23): Peanut-GB and the projects below it, MIT. Atari 2600 (from
   v0.3.23): this fork's code in the shape of Pi2600, under its GPL version 3.
   Sega Master System (from v0.3.29): this fork's code, its Z80 in
@@ -49,41 +49,6 @@ references:
       - given-names: Robin
         family-names: Edwards
     repository-code: "https://github.com/robinhedwards/A8PicoCart"
-  - type: software
-    title: InfoNES
-    version: "0.93J"
-    authors:
-      - given-names: Jay
-        family-names: Kumogata
-      - name: "Jay's Factory"
-    license: GPL-2.0-only
-    notes: >-
-      v0.93J's readme.html: the source may be reused, changed and
-      redistributed under "GPL2" (no "or later"); its files reached this
-      repository through pico-infonesPlus. The author's later repository,
-      https://github.com/jay-kumogata/InfoNES (v0.97J), carries an Apache-2.0
-      LICENSE.
-  - type: software
-    title: pico-infones
-    authors:
-      - given-names: Shuichi
-        family-names: Takano
-    repository-code: "https://github.com/shuichitakano/pico-infones"
-    license: GPL-3.0
-    notes: "InfoNES on the Raspberry Pi Pico; its LICENSE is the GPL version 3."
-  - type: software
-    title: pico-infonesPlus
-    authors:
-      - given-names: Frank
-        family-names: Hoedemakers
-      - name: PicoPlus-devel
-    repository-code: "https://github.com/PicoPlus-devel/pico-infonesPlus"
-    commit: 9be9fbf3babef69373e4054bfe3d29edd8fc9c73
-    license: GPL-3.0
-    notes: >-
-      The source of the InfoNES files here (pinned at this commit; every
-      local edit in nes/infones/UPSTREAM.md); its top-level LICENSE, the GPL
-      version 3, is nes/infones/LICENSE byte for byte.
   - type: software
     title: Peanut-GB
     authors:

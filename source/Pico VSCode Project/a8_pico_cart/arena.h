@@ -63,7 +63,7 @@
 // Master System (sms/sms.h): the NES's row, since its picture is the NES's, HIP. The core's state at AR_NES_HEAP (CV_HEAP bytes, to the
 // bottoms), the list at AR_NES_SEC (a 1 MB game's 2,048 sectors, a smaller odd size filled up to a power of two in it), and past it, from AR_NES_END,
 // the cartridge's RAM (SMS_RAM, 16K: to 101,780, below the menu's work area)
-#define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: nes_alloc's NES_HEAP
+#define AR_NES_HEAP		(AR_VID_IMG + 2 * VID_BLOCK)						// 44,352: NES_HEAP, nes/'s variables (memmap_custom.ld's .nes_state)
 #define AR_NES_BOT		(AR_NES_HEAP + 27440)								// 71,792: 4 x NES_BOT_SIZE, 9,504, after the largest core's state (cvideo.h's CV_HEAP)
 #define AR_NES_SEC		(AR_NES_BOT + 4 * NES_BOT_SIZE)						// 81,296: NES_SECTORS x 2, 4,098
 #define AR_NES_END		((AR_NES_SEC + NES_SECTORS * 2 + 3) & ~3u)			// 85,396
@@ -98,7 +98,7 @@ _Static_assert(AR_NES_BOT % 4 == 0 && NES_BOT_SIZE % 4 == 0 && AR_NES_BOT >= NES
 _Static_assert(AR_CV_SEC + (2 << 20) / 512 * 2 <= AR_VID_RING && AR_CV_END <= AR_WORK,
 	"a 2 MB game's list below the ring; a Game Boy cartridge's RAM (the list's place on its way) below the menu's work area");
 _Static_assert(AR_CARD >= AR_CV_BOT + 3 * NES_BOT_SIZE && AR_CARD + 32768 <= AR_WORK, "the memory card between a 2600 game's pictures and the menu's work area");
-_Static_assert(AR_CV_SEC == 24576 && AR_NES_HEAP == 44352, "memmap_custom.ld's .mu_list and .mu_state");
+_Static_assert(AR_CV_SEC == 24576 && AR_NES_HEAP == 44352, "memmap_custom.ld's .mu_list, .mu_state and .nes_state");
 _Static_assert(AR_BANK3 == 68928 && AR_WORK == 124604, "words in pinned loops (tests/engine_identity.py): bank 3's RAM and atr_buf stay put");
 // the sled and USB from 0: USB's make_text_file's copy, the flash test's hashes and its bc_env_t, its words
 // 16K-32K (flash_test.c); TinyUSB's .bss at 80K (memmap_custom.ld's .usb_bss, the number there, asserted against

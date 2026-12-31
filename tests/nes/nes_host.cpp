@@ -1,12 +1,12 @@
-// The NES emulator on the host (run_nes_host.sh): the firmware's core and nes_port.cpp driven through
+// The NES emulator on the host (run_nes_host.sh): the firmware's core driven through
 // nes_video.h's C interface, as session.c drives them. The pads are let go but for Start at frames 310-319, and
 // again every 300 frames (610-619, 910-919, ...: past a menu or a title into play, then a pause and play again; Task
 // D3): a title screen is silent, so the game starts and plays its tune (the sound's peak). The game's file sectors are
 // put at scattered places, read only, as the cart's flash file system may have them: a read that takes the file for
 // one piece shows as a wrong picture or a fault, a store into them (the graphics ROM's, Task D2) a fault. The machine's lines (Task P2, nes_dlist: NTSC NES 8-231, 224; with pal,
 // PAL's 0-238, 239), one to one, no blend. The checks: nes_frame called N times, a picture on every other one
-// (FrameSkip 1); each picture's lines nes_y0 to nes_y0 + nes_ny - 1 once each and in order, none in a frame without
-// one; 262 sound samples between two frames (one a scan line: ApuQual's third row). Printed: the peak sound value
+// (nes/nes.c's draw); each picture's lines nes_y0 to nes_y0 + nes_ny - 1 once each and in order, none in a frame without
+// one; 262 sound samples between two frames (one a scan line). Printed: the peak sound value
 // (nes_level's full scale, NES_RAW_FULL). Pictures at frames 120, every 300th (300: the title) and N - 1 (the game;
 // each the last picture drawn; a run of 600 frames: 120, 300, 599), PGM, nes_ny rows: fNNN-a (field A, GTIA 9:
 // luminance x 17), fNNN-b (field B, GTIA 10: code x 34), fNNN-hip (160 colour clocks: the two mixed as the eye sees
@@ -30,7 +30,6 @@ static FILE *pics, *snds, *levs;			// pic.raw, snd.raw, lev.raw
 static int32_t mean;					// (nes_level's)
 static tone_t tone;
 
-void *nes_alloc(unsigned n) { return calloc(1, n); }
 
 // next: the line due (nes_y0 at a frame's start)
 static void row(int y) { badline += y != next, next = y + 1; }
@@ -121,7 +120,7 @@ int main(int argc, char **argv)
 	bool pal = false;
 	for (int i = 4; i < argc; i++)
 		pal |= !strcmp(argv[i], "pal"), nes_aspect |= !strcmp(argv[i], "aspect");
-	nes_dlist(d, pal);		// (the machine's lines: InfoNES draws them, frame 0 too)
+	nes_dlist(d, pal);		// (the machine's lines: the core draws them, frame 0 too)
 	next = nes_y0;
 	// sector k (512 bytes, the last holds 16) at slot 2 (ns - 1 - k) of one block (the list's form, the cart's: a
 	// slot a 512-byte step from base): reverse order, a slot of zeros after each; then read only, as the cart's flash

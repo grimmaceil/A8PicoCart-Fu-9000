@@ -12,10 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
-#include "nes_video.h"
-#include "InfoNES.h"
+#include "nes/nes.h"
 
-void *nes_alloc(unsigned n) { return calloc(1, n); }
 static int white, bad, frames, irqs, first[2];		// the running picture's first white line; the last two pictures'
 void nes_line(int y, const uint16_t *px) { if ((px[128] & 15) == 15 && y < white) white = y; else if ((px[128] & 15) == 0 && y > white) bad++; }
 void nes_line2(int, const uint16_t *) {}
@@ -26,7 +24,7 @@ int nes_frame(uint8_t pad[2], int drawn)
 	if (drawn)
 		first[0] = first[1], first[1] = white, white = 999;
 	if (frames == 4)
-		irqs = RAM[0x10];
+		irqs = nes_ram[0x10];
 	return ++frames == 12;
 }
 
@@ -37,7 +35,7 @@ static uint16_t list[NES_SECTORS];
 // main at $E100 after the set-up at $E000, the NMI's tail at the end of its handler ($E200), the IRQ handler at $E300
 static void run(int n, const code &main, const code &nmi, const code &irq)
 {
-	static const uint8_t setup[] = {0x78, 0xA2, 0xFF, 0x9A,				// SEI, LDX #$FF, TXS
+	static const uint8_t setup[] = {0x78, 0xA2, 0xFF, 0x9A, 0xA9, 0x40, 0x8D, 0x17, 0x40,	// SEI, LDX #$FF, TXS; the frame counter's IRQ, on at power-up, off
 		0xA9, 0x3F, 0x8D, 0x06, 0x20, 0xA9, 0x00, 0x8D, 0x06, 0x20, 0xA9, 0x0F, 0x8D, 0x07, 0x20, 0xA9, 0x30, 0x8D, 0x07, 0x20,	// $3F00 black, $3F01 white
 		0xA9, 0x00, 0x8D, 0x06, 0x20, 0x8D, 0x06, 0x20, 0x8D, 0x05, 0x20, 0x8D, 0x05, 0x20,
 		0xA9, 0x0A, 0x8D, 0x01, 0x20, 0xA9, 0x88, 0x8D, 0x00, 0x20, 0x4C, 0x00, 0xE1};	// the background on, NMI, sprites $1000
@@ -56,7 +54,7 @@ static void run(int n, const code &main, const code &nmi, const code &irq)
 	if (nes_check(img, sizeof img) || nes_start(img, list, (uintptr_t)img))
 		puts("test_irq: the made-up file refused"), exit(1);
 	nes_main();
-	irqs = RAM[0x10] - irqs;		// between the fifth and the twelfth vertical blank: 7 frames'
+	irqs = nes_ram[0x10] - irqs;		// between the fifth and the twelfth vertical blank: 7 frames'
 }
 
 int main()
@@ -64,7 +62,7 @@ int main()
 	int fails = 0;
 	auto want = [&](const char *what, int n, bool ok) {
 		if (!ok) printf("FAIL test_irq: %s, latch %d: first white lines %d %d, black under white %d, IRQs %d, moved %d\n",
-			what, n, first[0], first[1], bad, irqs, RAM[0x14]), fails++;
+			what, n, first[0], first[1], bad, irqs, nes_ram[0x14]), fails++;
 	};
 	const code spin = {0x58, 0x4C, 0x01, 0xE1}, rti = {0x68, 0x40};				// CLI, JMP to itself; PLA, RTI
 	const code sw = {0x48, 0xE6, 0x10, 0xA9, 0x02, 0x8D, 0x01, 0x80, 0x8D, 0x00, 0xE0, 0x68, 0x40};	// INC $10, R0 2, $E000
@@ -85,19 +83,51 @@ int main()
 	// I set by the main loop: waits for the NMI's flag, then ~67 lines (the IRQ, line 19, waits), then lets it in: INC $12
 	// follows at once. The IRQ notes how far $12 got
 	const code note = {0x48, 0xE6, 0x10, 0x38, 0xA5, 0x12, 0xE5, 0x13, 0xC5, 0x14, 0x90, 0x02, 0x85, 0x14, 0x8D, 0x00, 0xE0, 0x68, 0x40};
+	// The blank's flag and its NMI, one BIT $2002 a cycle later each run, from about 25 before line 241 (PPU frame timing, NMI, CPU interrupts). R: the
+	// cycle the flag is set in. A read before R: not set yet (.); in R: the NMI is lost, the flag seen or not (r, x); in R + 1 to R + 5: seen, and the
+	// NMI after it (s), for an instruction looks for one a cycle before its last and sees it a cycle late; later the NMI's own read was first (.)
+	char seq[61] = {0}; const char *q = seq;
+	for (int k = 0; k < 60; k++) {
+		code m = {0xA5, 0x11, 0xF0, 0xFC, 0xA0, 0x18, 0xA2, (uint8_t)(26 + k / 5), 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA};	// wait for $11, the delay, 5 cycles a step
+		for (int c = 6 + k % 5; c > 0; c -= c & 1 ? 3 : 2) if (c & 1) m.insert(m.end(), {0xA5, 0x00}); else m.push_back(0xEA);	// ... and 1
+		m.insert(m.end(), {0xA5, 0x11, 0x85, 0x12, 0x2C, 0x02, 0x20, 0x08, 0x68, 0x85, 0x13, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0xA5, 0x11, 0x85, 0x14});	// $12 the NMIs so far, BIT, $13 its flags, a while, $14
+		m.insert(m.end(), {0x4C, (uint8_t)m.size(), 0xE1});
+		run(0, m, {0x2C, 0x02, 0x20, 0x68, 0x40}, rti);
+		bool seen = nes_ram[0x13] & 0x80, nmi = nes_ram[0x14] > 1; seq[k] = seen ? nmi ? 's' : 'r' : nmi ? '.' : 'x';
+	}
+	while (*q == '.') q++;
+	if (q == seq || strncmp(q + 1, "sssss.....", 10) || (*q != 'r' && *q != 'x') || strspn(q + 6, ".") != strlen(q + 6))
+		printf("FAIL test_irq: the blank's flag read a cycle later each time: %s\n", seq), fails++;
+	// $2003 is 0 again after a line with the picture on (PPU registers, OAMADDR): $5A to $0200, $10 to $2003, two frames on the copy to the sprites starts at 0
+	run(255, {0xA9, 0x5A, 0x8D, 0x00, 0x02, 0xA5, 0x11, 0xF0, 0xFC, 0xA9, 0x10, 0x8D, 0x03, 0x20, 0xA5, 0x11, 0xC9, 0x03, 0xD0, 0xFA, 0xA9, 0x02, 0x8D, 0x14, 0x40, 0x4C, 0x19, 0xE1}, rti, rti);
+	if (nes_oam[0] != 0x5A || nes_oam[0x10] == 0x5A) printf("FAIL test_irq: $2003 outlasts the picture's lines\n"), fails++;
+	// The NMI switched on with the flag still set comes after the instruction behind the write, which often stores the program's copy of $2000 (the handler writes
+	// that back): in the blank $2000 off and on, INC $12 twice; the second NMI notes $12
+	run(0, {0xA5, 0x11, 0xF0, 0xFC, 0xA9, 0x08, 0x8D, 0x00, 0x20, 0xA9, 0x88, 0x8D, 0x00, 0x20, 0xE6, 0x12, 0xE6, 0x12, 0x4C, 0x12, 0xE1},
+		{0xA5, 0x11, 0xC9, 0x02, 0xD0, 0x04, 0xA5, 0x12, 0x85, 0x14, 0x68, 0x40}, rti);
+	if (nes_ram[0x14] != 1 || nes_ram[0x12] != 2) printf("FAIL test_irq: the NMI switched on in the blank: after %d instructions, not 1\n", nes_ram[0x14]), fails++;
 	const code wait = {0x78, 0xA5, 0x11, 0xF0, 0xFC, 0xA9, 0x00, 0x85, 0x11, 0xA0, 0x06, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA,
 		0xA5, 0x12, 0x85, 0x13};												// SEI, wait $11, the delay, $13 = $12
 	code tail = {0xE6, 0x12, 0xE6, 0x12, 0xE6, 0x12, 0xE6, 0x12, 0xE6, 0x12, 0xE6, 0x12, 0xE6, 0x12, 0xE6, 0x12, 0x4C, 0x00, 0xE1};
 	auto masked = [&](code open) { code c = wait; c.insert(c.end(), open.begin(), open.end()), c.insert(c.end(), tail.begin(), tail.end()); return c; };
-	run(20, masked({0x58}), rti, note), want("CLI", 20, irqs == 7 && RAM[0x14] <= 1);
+	run(20, masked({0x58}), rti, note), want("CLI", 20, irqs == 7 && nes_ram[0x14] <= 1);
 	run(20, masked({0x58}), rti, level), want("CLI, a level", 20, irqs == 28);
-	run(20, masked({0xA9, 0x00, 0x48, 0x28}), rti, note), want("PLP", 20, irqs == 7 && RAM[0x14] <= 1);
-	run(20, masked({0x8D, 0x00, 0xE0, 0x58}), rti, note), want("$E000 takes it away", 20, irqs == 0 && RAM[0x10] == 0);
-	run(20, masked({}), rti, note), want("masked", 20, irqs == 0 && RAM[0x10] == 0);
+	run(20, masked({0xA9, 0x00, 0x48, 0x28}), rti, note), want("PLP", 20, irqs == 7 && nes_ram[0x14] <= 1);
+	run(20, masked({0x8D, 0x00, 0xE0, 0x58}), rti, note), want("$E000 takes it away", 20, irqs == 0 && nes_ram[0x10] == 0);
+	run(20, masked({}), rti, note), want("masked", 20, irqs == 0 && nes_ram[0x10] == 0);
+	// CLI and PLP let it in after the instruction behind them; RTI at once. So CLI, RTI to a program that has I set: never (CPU interrupts)
+	code late = {0xA9, 0xE1, 0x48, 0xA9, 0, 0x48, 0x08, 0x58, 0x40}; late[4] = (uint8_t)(wait.size() + late.size());
+	run(20, masked(late), rti, level), want("CLI, RTI to a program with I set", 20, irqs == 0 && nes_ram[0x10] == 0);
+	// the frame counter's: acknowledged by the read before the write in STA $4000,X (Ironsword; Tricky-to-emulate games), not by STA $4015
+	for (int k = 0; k < 2; k++) {
+		run(255, {0xA9, 0x00, 0x8D, 0x17, 0x40, 0xA5, 0x11, 0xC9, 0x03, 0xD0, 0xFA, 0xA2, 0x15, 0xA9, 0x0F, (uint8_t)(k ? 0x8D : 0x9D), (uint8_t)(k ? 0x15 : 0x00), 0x40, 0x58, 0xEA, 0xEA, 0x78, 0x4C, 0x16, 0xE1},
+			rti, {0xE6, 0x10, 0x2C, 0x15, 0x40, 0x40});
+		if (nes_ram[0x10] != k) printf("FAIL test_irq: the frame counter's after %s: %d\n", k ? "STA $4015" : "STA $4000,X", nes_ram[0x10]), fails++;
+	}
 	// RTI: the NMI handler itself outlasts the IRQ's line; the main loop counts, and has not moved when the IRQ comes
 	const code count = {0x58, 0xE6, 0x12, 0x4C, 0x01, 0xE1};
 	run(20, count, {0x8A, 0x48, 0x98, 0x48, 0xA0, 0x06, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA, 0xA5, 0x12, 0x85, 0x13, 0x68, 0xA8, 0x68, 0xAA,
-		0x68, 0x40}, note), want("RTI", 20, irqs == 7 && RAM[0x14] == 0);
+		0x68, 0x40}, note), want("RTI", 20, irqs == 7 && nes_ram[0x14] == 0);
 	printf("test_irq: %s (latches 0-255 to their line, a line later, the level, I, CLI, PLP, RTI, $E000)\n", fails ? "FAIL" : "PASS");
 	return fails != 0;
 }

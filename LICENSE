@@ -45,7 +45,7 @@ source/Pico VSCode Project/a8_pico_cart/
     basic_rom.h  bc800.S  bigcart.c  bigcart.h  bus_timing.h  cas.c  cas.h
     cplayer.h  cvideo.c  cvideo.h  dance.h  ear.h  flash_test.c  flash_test.h
     flash_verdict.h  list.c  list.h  menu_names.c  menu_names.h  music.c  music.h
-    nes_video.c  nes_video.h  nplayer.h  osd.c  osd.h  prn_files.c  prn_files.h
+    nes/  nes_video.c  nes_video.h  nplayer.h  osd.c  osd.h  prn_files.c  prn_files.h
     reader.c  reader.h  remember.c  remember.h  reset_sled.c  reset_sled.h
     runlog.c  runlog.h  save.c  save.h  savekey.c  savekey.h  session.c  session.h  video.c
     video.h  vis.c  visart.h  vpad.c  vpad.h  vplayer.h

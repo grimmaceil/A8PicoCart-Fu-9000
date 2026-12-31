@@ -14,9 +14,7 @@
 #include <string.h>
 #include <algorithm>
 #include <vector>
-#include "nes_video.h"
-#include "InfoNES.h"
-#include "InfoNES_pAPU.h"
+#include "nes/nes.h"
 
 // a note's length by its code, in half frames
 static const int len[32] = {10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12, 26, 14,
@@ -24,31 +22,31 @@ static const int len[32] = {10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12
 static std::vector<int> s;			// the samples since the last case
 static int fails, left, test = -1;	// the case running, frames left of it
 
-void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_line(int, const uint16_t *) {}
 void nes_line2(int, const uint16_t *) {}
 void nes_sound(int raw) { s.push_back(raw); }
-static void reg(int a, int v) { if (a == 0x15) { InfoNES_pAPUWriteControl(0x4015, v); } else pAPUSoundRegs[a](0x4000 + a, v); }
+static void reg(int a, int v) { apu_wr(a, v); }
 
 static void judge()
 {
 	if (test == 4 || test > 38)
-		s.erase(s.begin(), s.begin() + 262);				// its linear counter loads at the next frame's tick
+		s.erase(s.begin(), s.begin() + 262);				// its linear counter loads at the next quarter frame
 	int n = s.size(), hi = 0, last = 0, at[16] = {}, odd = 0, bad = 0;
-	if (test > 38) {										// period 0, 1: every line 7.5 steps (the byte 128, x 10)
-		for (int v : s) bad += v != 1280;
+	if (test > 38) {										// period 0, 1: every line 7.5 steps of 170
+		for (int v : s) bad += v != 1275;
 		if (bad)
-			printf("FAIL test_apu: the triangle at period %d: %d of %d samples aren't the wave's mean, 1280 (the first %d)\n", test - 39, bad, n, s[0]), fails++;
+			printf("FAIL test_apu: the triangle at period %d: %d of %d samples aren't the wave's mean, 1275 (the first %d)\n", test - 39, bad, n, s[0]), fails++;
 		return;
 	}
 	if (test > 36) {										// a bass line: a frame of the rest before, then 8 notes of 12 frames
 		for (int i = 1; i < n; i++)
 			bad += abs(s[i] - s[i - 1]) > 170;				// (a step every 254 CPU cycles or more: one in two lines at most)
-		for (int k = 0; k < 8; k++) {						// a note: its rest on a step; 1 + 6 frames from its write (the load's, 24 quarter frames), or 5 (10 half frames)
+		for (int k = 0; k < 8; k++) {						// a note: its rest on a step; from its write to the 25th quarter frame after it (the first loads 24), or the 10th half frame: the frame counter
+														// runs by itself, a quarter 65.6 lines, a half 131.2, so the first comes 0 to 1 of them on
 			const int *p = &s[262 + k * 3144], rest = p[3143];
 			for (int i = last = 0; i < 3144; i++)
 				if (p[i] != rest) last = i + 1;
-			odd += rest % 170 || (last + 131) / 262 != (test == 37 ? 7 : 5);
+			odd += rest % 170 || (test == 37 ? last < 1572 || last > 1642 : last < 1179 || last > 1314);
 		}
 		if (bad || odd)
 			printf("FAIL test_apu: the triangle's bass line ended by the %s counter: %d lines step by more than the sequencer's one, %d notes of 8 not their length or not resting on a step\n", test == 37 ? "linear" : "length", bad, odd), fails++;
@@ -60,7 +58,7 @@ static void judge()
 	for (int i = 0; i < n; i++) {
 		hi += s[i] -= base;
 		if (s[i]) last = i + 1;
-		// 17 x 10 (nes_port.cpp's weight) a step, a line 170 parts; a line that holds parts of two steps lies between them: to each its part
+		// 17 x 10 (nes/apu.c's weight) a step, a line 170 parts; a line that holds parts of two steps lies between them: to each its part
 		int v = s[i] / 170, part = s[i] % 170;
 		if (s[i] > 2550 || (part && i && i < n - 1 && (s[i - 1] % 170 || abs(s[i + 1] - s[i - 1]) != 170 || (s[i] - s[i - 1]) * (s[i + 1] - s[i]) <= 0))) odd++;
 		else at[v] += 170 - part, at[v + (part > 0)] += part;
@@ -76,9 +74,9 @@ static void judge()
 		if (odd || lo < n / 16 * 153 || top > n / 16 * 187)
 			printf("FAIL test_apu: the triangle: %d of %d samples off its 16 levels, a level %d to %d samples\n", odd, n, lo / 170, top / 170), fails++;
 	} else {
-		int f = (last + 131) / 262, w = len[test - 5] / 2;
-		if (f != w)
-			printf("FAIL test_apu: length code %d plays %d frames, not %d\n", test - 5, f, w), fails++;
+		int w = len[test - 5];								// (half frames, the first 0 to 1 of them after the write; the wave's last low half is up to 18 lines)
+		if (last < (w - 1) * 131.2 - 20 || last > w * 131.2 + 2)
+			printf("FAIL test_apu: length code %d plays %.2f half frames, not %d\n", test - 5, last / 131.2, w), fails++;
 	}
 }
 

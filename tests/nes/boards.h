@@ -2,7 +2,7 @@
 // (https://www.nesdev.org/wiki/INES_Mapper_NNN, or the page named), apart from nes_video.c's rows: what the CPU and the
 // PPU see after each write. test_nes.c holds the engine's views to it under random writes, nes/test_boards.cpp the same
 // boards run by the real core. C and C++.
-// prg[s]: the 8K program bank at $8000 + $2000s; chr[n]: the 1K graphics bank at $0400n; nt: the name tables, InfoNES's
+// prg[s]: the 8K program bank at $8000 + $2000s; chr[n]: the 1K graphics bank at $0400n; nt: the name tables, by the old core's
 // number (0 horizontal, 1 vertical mirroring, 2 one screen at CIRAM's second 1K, 3 at its first), -1 the header's, -2 pg's:
 // the CIRAM 1K each of the four shows. ram: bit n, slot n's bank is one of the 8K of graphics RAM (a file without graphics
 // ROM: all). A bank counts past the file's end round again: a board wires only the bits its size needs (the readers mask).

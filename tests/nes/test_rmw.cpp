@@ -1,5 +1,5 @@
-// The 6502 core's read-modify-write on a mapper register (Task D4: K6502_Write's byOld, K6502_rw.h), run by the real core (K6502.cpp,
-// InfoNES.cpp, nes_mapper0.cpp, nes_video.c, as run_nes_host.sh links them) on made-up iNES files: a few instructions,
+// The 6502 core's read-modify-write on a mapper register (Task D4: nes/nes.c's board), run by the real core (nes/nes.c,
+// nes/apu.c, nes_video.c, as run_nes_host.sh links them) on made-up iNES files: a few instructions,
 // no game's. Each of the twelve (DEC, INC, ASL, LSR, ROL, ROR, SLO, RLA, SRE, RRA, DCP, ISC), absolute, on a program ROM
 // byte whose old and new values differ in bit 0, neither with bit 7 (carry clear):
 // - MMC1 (mapper 1, 32K, 32K of graphics ROM): Control loaded $10 (two 4K graphics banks), then the RMW as the first of
@@ -14,9 +14,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "nes_video.h"
+#include "nes/nes.h"
 
-void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_line(int, const uint16_t *) {}
 void nes_line2(int, const uint16_t *) {}
 void nes_sound(int) {}

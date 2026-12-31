@@ -1,4 +1,4 @@
-// Arkanoid's knob from Atari paddles (nes_port.cpp, nes_map's NES_KNOB, K6502_rw.h's $4016 and $4017), through the real core: a program that
+// Arkanoid's knob from Atari paddles (nes/nes.c: frame, paddle, $4016 and $4017; nes_map's NES_KNOB), through the real core: a program that
 // strobes and reads both ports eight times a frame, in a file made up to have the game's CRC-32 (its last four bytes). NESdev's Arkanoid controller page: the
 // knob's eight bits, the highest first, inverted, its button not. The NES's: $4017 bits 4 and 3, Arkanoid's $62 (left) to $F2 (its ship's last place; the knob turns on to $102); the
 // Famicom's: $4017 bit 1 and $4016 bit 1, a second one chained on it $4017 bits 4 and 3; Arkanoid II's from $4D to $F2. The paddles: a port's two pots (228 all the
@@ -6,10 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "nes_video.h"
+#include "nes/nes.h"
 
-extern uint8_t *RAM;
-void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_line(int, const uint16_t *) {}
 void nes_line2(int, const uint16_t *) {}
 void nes_sound(int) {}
@@ -43,11 +41,11 @@ static uint32_t crc(uint32_t c, const uint8_t *p, unsigned n)
 }
 static void run(int m, uint32_t want, void (*s)(uint8_t *))		// mapper m, a file of the CRC want
 {
-	static const uint8_t code[] = {0x78, 0x2C, 0x02, 0x20, 0x10, 0xFB, 0xCA, 0xD0, 0xFD, 0xA2, 1, 0x8E, 0x16, 0x40, 0xCA, 0x8E, 0x16, 0x40,	// SEI; BIT $2002, BPL; into the blank (X round); strobe
-		0xAD, 0x16, 0x40, 0x9D, 0x00, 0x02, 0xAD, 0x17, 0x40, 0x9D, 0x08, 0x02, 0xE8, 0xE0, 8, 0xD0, 0xEF, 0x4C, 0x01, 0xC0};	// eight of each to $200, $208
+	static const uint8_t code[] = {0x78, 0xA9, 0x80, 0x8D, 0x00, 0x20, 0x4C, 0x06, 0xC0, 0xA2, 1, 0x8E, 0x16, 0x40, 0xCA, 0x8E, 0x16, 0x40,	// SEI, the NMI on, JMP to itself; the NMI ($C009): strobe
+		0xAD, 0x16, 0x40, 0x9D, 0x00, 0x02, 0xAD, 0x17, 0x40, 0x9D, 0x08, 0x02, 0xE8, 0xE0, 8, 0xD0, 0xEF, 0x40};	// eight of each to $200, $208. (Not by $2002 in a loop: that misses a blank now and then, on the chip too)
 	unsigned len = 16 + 49152;
 	memset(img, 0xEA, len), memcpy(img, "NES\x1A\2\2", 6), img[6] = m << 4, img[7] = m & 0xF0, memset(img + 8, 0, 8);
-	memcpy(img + 16 + 16384, code, sizeof code), img[16 + 32768 - 4] = 0, img[16 + 32768 - 3] = 0xC0;
+	memcpy(img + 16 + 16384, code, sizeof code), memcpy(img + 16 + 32768 - 6, "\x09\xC0\x00\xC0", 4);
 	uint32_t t = ~want, w;
 	for (int k = 0; k < 32; k++) t = t >> 31 ? (t ^ 0xEDB88320) << 1 | 1 : t << 1;	// back over the four bytes
 	w = t ^ crc(~0u, img + 16, len - 20), memcpy(img + len - 4, &w, 4);
@@ -56,7 +54,7 @@ static void run(int m, uint32_t want, void (*s)(uint8_t *))		// mapper m, a file
 static int bits(int a, int b)			// port a's (0 $4016, 1 $4017) bit b, the eight reads, the first the highest
 {
 	int v = 0;
-	for (int i = 0; i < 8; i++) v = v << 1 | (RAM[0x200 + 8 * a + i] >> b & 1);
+	for (int i = 0; i < 8; i++) v = v << 1 | (nes_ram[0x200 + 8 * a + i] >> b & 1);
 	return v;
 }
 static void pots(int a, int b, int c, int d) { nes_pot[0] = a, nes_pot[1] = b, nes_pot[2] = c, nes_pot[3] = d; }
@@ -85,7 +83,7 @@ static void nes(uint8_t *pad)
 			bits(1, 4), bits(1, 3), t[i].knob, t[i].fire);
 		CHECK(p0 == (t[i].pad[0] & (i < 2 ? 0xFF : 0x0F)) && p1 == (t[i].pad[1] & (i < 2 ? 0xFF : 0x0F)), "%s: the pads $%02X $%02X", t[i].what, p0, p1);
 	}
-	memcpy(nes_pot, t[i].pot, 4), memcpy(pad, t[i].pad, 2), RAM[0x19] = t[i].turn;
+	memcpy(nes_pot, t[i].pot, 4), memcpy(pad, t[i].pad, 2), nes_ram[0x19] = t[i].turn;
 }
 // the whole turn, a count a frame: the place a count or none further each, from $62, or for Arkanoid II $4D, to $F2
 static int from, last;
@@ -117,7 +115,7 @@ static void fc(uint8_t *pad)			// the Famicom's: both paddles at once, each its 
 	if (f == 5) CHECK(bits(1, 1) == a && !bits(0, 1) && bits(1, 4) == b && bits(1, 3) == 0xFF && !bits(0, 0), "the Famicom's: $%02X, button $%02X; the second $%02X, $%02X",
 		bits(1, 1), bits(0, 1), bits(1, 4), bits(1, 3));
 	if (f == 9) { CHECK(bits(1, 1) == a && bits(0, 1) == 0xFF && !bits(1, 3), "the Famicom's first button"); stop = 1; }
-	pots(100, 50, 228, 228), pad[0] = f < 5 ? 0x80 : 0x40, RAM[0x19] = 1;
+	pots(100, 50, 228, 228), pad[0] = f < 5 ? 0x80 : 0x40, nes_ram[0x19] = 1;
 }
 
 // the game itself, two players: its Vaus at $011A ($10 left to $A0), $19 whose turn: player 1's by paddle A, then, its balls let fall, player 2's by paddle B
@@ -128,12 +126,12 @@ static void game(uint8_t *pad)
 	pots(228, 228, 228, 228);
 	if (f < 10) pots(100, 100, 228, 228);
 	pad[0] = f >= 200 && f < 210 ? 0x04 : f >= 300 && f < 310 ? 0x08 : 0;		// Select: two players; Start
-	if (f == 1000 || (!at && f > 1200 && RAM[0x19] == 1)) at = f + (f == 1000 ? 0 : 300);
+	if (f == 1000 || (!at && f > 1200 && nes_ram[0x19] == 1)) at = f + (f == 1000 ? 0 : 300);
 	int g = f - at, i = g / 20, two = f >= 1200;
 	if (at && g >= 0 && i < 5) {
 		nes_pot[two] = p[i];
-		if (g % 20 == 19) CHECK(RAM[0x19] == two && abs(RAM[0x11A] - x[i]) <= 1, "Arkanoid: player %d's turn, player %d's paddle at %d, the Vaus at $%02X (want $%02X)", RAM[0x19] + 1,
-			two + 1, p[i], RAM[0x11A], x[i]);
+		if (g % 20 == 19) CHECK(nes_ram[0x19] == two && abs(nes_ram[0x11A] - x[i]) <= 1, "Arkanoid: player %d's turn, player %d's paddle at %d, the Vaus at $%02X (want $%02X)", nes_ram[0x19] + 1,
+			two + 1, p[i], nes_ram[0x11A], x[i]);
 	} else if (f == 1200)
 		at = 0;
 	else if (at && i == 5 && two)

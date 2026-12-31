@@ -14,15 +14,10 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 FW="$HERE/../../source/Pico VSCode Project/a8_pico_cart"
 OUT="$(mktemp -d)"
-# the emulator's five units as run_nes_host.sh builds them (C++, NDEBUG as the firmware's); vsim and the rest C
-for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port; do
-	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/../nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
-		-c "$FW/nes/$u.cpp" -o "$OUT/${u#*/}.o"
-done
 for u in "$HERE/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/osd.c" "$FW/savekey.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/$(basename "$u" .c).o"
 done
-for u in "$FW"/gb/*.c "$FW"/sms/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/$(basename "${u%.*}").o"; done	# (the other cores)
+for u in "$FW"/nes/*.c "$FW"/gb/*.c "$FW"/sms/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/$(basename "${u%.*}").o"; done	# (the consoles' cores)
 g++ "$OUT"/*.o -lm -o "$OUT/vsim"
 "$OUT/vsim" "$@"
 rm -rf "$OUT"

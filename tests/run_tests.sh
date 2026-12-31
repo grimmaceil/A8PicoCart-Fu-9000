@@ -333,7 +333,7 @@ done
 gcc -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$FW" "$FW/sms/sms_core.c" "$FW/sms/sms_z80.c" "$HERE/sms/test_pdl.c" \
 	"$FW/nes_video.c" "$FW/cvideo.c" "$FW/video.c" -o "$OUT/test_pdl"
 "$OUT/test_pdl" ${SMS_PADDLE:+"$SMS_PADDLE"}
-# ... and the emulator itself (nes/infones, nes/nes_port.cpp) on the host: the 6502 core's twelve read-modify-writes
+# ... and the core itself (nes/nes.c, nes/apu.c) on the host: the 6502's twelve read-modify-writes
 # on a mapper register (nes/test_rmw.cpp, made-up files: MMC1 takes the old value, UxROM the new); MMC3's IRQ through it
 # (nes/test_irq.cpp: every latch's line, the level, I, the acknowledge); a store to each other board's latch (nes/test_boards.cpp);
 # the latches of MMC2 and MMC4 in the picture, the cycle counters to their line, 71's sprite 0 (nes/test_fetch.cpp); the sound's
@@ -345,11 +345,9 @@ gcc -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-secti
 # frames (Start at 310, 610, 910, 1210: into play, a pause, play): NES_CONTRA, Contra (U) (mapper 2, graphics RAM),
 # NES_SMBDH, Super Mario Bros - Duck Hunt (U) (mapper 66), NES_TETRIS, Tetris (U) [!] (mapper 1, MMC1), NES_SMB3, Super
 # Mario Bros 3 (U) (PRG 1) (mapper 4, MMC3)
-for u in nes_video cvideo video; do gcc -std=c11 -O2 -ffunction-sections -c "$FW/$u.c" -o "$OUT/${u}_rmw.o"; done
+for u in nes/nes nes/apu nes_video cvideo video; do gcc -std=gnu11 -O2 -Wall -Wextra -Werror -ffunction-sections -c "$FW/$u.c" -o "$OUT/$(basename $u)_rmw.o"; done
 for t in test_rmw test_irq test_boards test_fetch test_apu test_mean test_knob; do
-	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
-		"$FW/nes/infones/InfoNES.cpp" "$FW/nes/infones/K6502.cpp" "$FW/nes/infones/InfoNES_pAPU.cpp" \
-		"$FW/nes/nes_mapper0.cpp" "$FW/nes/nes_port.cpp" "$HERE/nes/$t.cpp" "$OUT"/{nes_video,cvideo,video}_rmw.o -Wl,--gc-sections -o "$OUT/$t"
+	g++ -std=gnu++17 -O2 -I"$FW" "$HERE/nes/$t.cpp" "$OUT"/{nes,apu,nes_video,cvideo,video}_rmw.o -Wl,--gc-sections -o "$OUT/$t"
 	"$OUT/$t" "${NES_ARKANOID:-}"
 done
 par "$HERE/nes/run_nes_host.sh" "$OUT/nes"
@@ -383,16 +381,12 @@ python3 "$HERE/video/mkclip.py" "$OUT/g25p" pal fps=25 grey packed
 gcc -std=c11 -Wall -Wextra -Werror -I"$FW" "$HERE/test_video.c" "$FW/inflate.c" -lm -o "$OUT/test_video"
 "$OUT/test_video" "$OUT/clip" "$OUT/clipp" "$OUT/c25" "$OUT/c30p" "$OUT/c15" "$OUT/c24p" "$OUT/k30" "$OUT/k25p" "$OUT/g30" "$OUT/g25p" > "$OUT/test_video.log" || { grep FAIL "$OUT/test_video.log" | head -20; tail -1 "$OUT/test_video.log"; exit 1; }
 tail -1 "$OUT/test_video.log"
-# (vsim links the NES emulator too, for source=nes below: its five units as run_nes_host.sh builds them; and the other three cores)
+# (vsim links the four consoles' cores)
 mkdir -p "$OUT/vsimo"
-for u in infones/InfoNES infones/K6502 infones/InfoNES_pAPU nes_mapper0 nes_port; do
-	g++ -std=gnu++17 -O2 -DNDEBUG -I"$HERE/nes/shim" -I"$FW/nes" -I"$FW/nes/infones" -I"$FW/nes/shim" -I"$FW" \
-		-c "$FW/nes/$u.cpp" -o "$OUT/vsimo/${u#*/}.o"
-done
 for u in "$HERE/video/vsim.c" "$FW/nes_video.c" "$FW/cvideo.c" "$FW/osd.c" "$FW/savekey.c" "$FW/vpad.c" "$FW/video.c" "$FW/inflate.c"; do
 	gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "$u" .c).o"
 done
-for u in "$FW"/gb/*.c "$FW"/sms/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "${u%.*}").o"; done
+for u in "$FW"/nes/*.c "$FW"/gb/*.c "$FW"/sms/*.c "$FW"/vcs/*.cpp; do gcc -O2 -Wall -Wextra -Werror -I"$FW" -c "$u" -o "$OUT/vsimo/$(basename "${u%.*}").o"; done
 g++ "$OUT/vsimo"/*.o -lm -o "$OUT/vsim"
 runs=0
 vsim() {		# (put on a list; vsimgo runs it, as many at a time as there are processors, and ends the suite at the first that fails)

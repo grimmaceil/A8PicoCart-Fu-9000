@@ -1,8 +1,11 @@
-/* cpu52.h - the 6502 of a52.c and a7800/a78.c (which brings its own memory: CPU_MEM): all opcodes, the undocumented ones and decimal mode; cycles and the order of things as atari800's cpu.c does them, so that the
+/* cpu52.h - the 6502 of a52.c, a7800/a78.c and nes/nes.c (which bring their own memory: CPU_MEM): all opcodes, the undocumented ones and decimal mode; cycles and the order of things as atari800's cpu.c does them, so that the
    two can be compared cycle for cycle. nz: Z is (nz & 255) == 0, N is nz & 0x180. PC is a pointer into the page it runs in. */
 #define P_V 0x40
 #define P_D 8
 #define P_I 4
+#ifndef DECIMAL
+#define DECIMAL	(S.p & P_D)		/* (the NES's 6502 has the flag and no decimal mode: 0) */
+#endif
 static const u8 cyc[256] = {
  7,6,2,8,3,3,5,5,3,2,2,2,4,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7, 6,6,2,8,3,3,5,5,4,2,2,2,4,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7,
  6,6,2,8,3,3,5,5,3,2,2,2,3,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7, 6,6,2,8,3,3,5,5,4,2,2,2,5,4,6,6, 2,5,2,8,4,4,6,6,2,4,2,7,4,4,7,7,
@@ -33,6 +36,10 @@ static inline __attribute__((always_inline)) u32 rd_(u32 a, int x) { if (a < 0xC
 #define FLAGS(bb) ((((nz | nz >> 1) & 0x80) | ((nz & 255) ? 0 : 2) | c | (S.p & (P_V|P_D|P_I)) | (bb)))
 #define SETF(f)	do { u32 f_ = (f); c = f_ & 1; nz = (f_ & 0x80) << 1 | (~f_ & 2); S.p = f_ & (P_V|P_D|P_I); } while (0)
 
+#ifndef IRQLATE			/* (the NES's own: CLI and PLP let an interrupt in an instruction later; STA a,X reads before it writes) */
+#define IRQLATE	IRQCHK
+#define WRX		WR
+#endif
 /* run to the free cycle lim of the line; wl: the line's true limit, where that is later (one instruction at a time: a timer's interrupt is due) */
 static void NOINL run(int lim, int wl)
 {
@@ -82,17 +89,17 @@ edge:	JUMP(PC()); { u32 i_ = *p++; x += cyc[i_]; goto *op[i_]; }
  o71: IZY; M16; PY; d = RD(ad); goto adc; o75: ZPX; d = ZR(ad); goto adc; o79: ABY; M16; PY; d = RD(ad); goto adc; o7d: ABX; M16; PX; d = RD(ad); goto adc;
  oe1: IZX; d = RD(ad); goto sbc; oe5: ZP; d = ZR(ad); goto sbc; oeb: oe9: d = *p++; goto sbc; oed: ABS; d = RD(ad); goto sbc;
  of1: IZY; M16; PY; d = RD(ad); goto sbc; of5: ZPX; d = ZR(ad); goto sbc; of9: ABY; M16; PY; d = RD(ad); goto sbc; ofd: ABX; M16; PX; d = RD(ad); goto sbc;
- adc: if (!(S.p & P_D)) { u32 t = a + d + c; S.p = (S.p & ~P_V) | ((~(a ^ d) & (a ^ t) & 0x80) >> 1); c = t >> 8; nz = a = t & 255; }
+ adc: if (!DECIMAL) { u32 t = a + d + c; S.p = (S.p & ~P_V) | ((~(a ^ d) & (a ^ t) & 0x80) >> 1); c = t >> 8; nz = a = t & 255; }
 	else { u32 t = (a & 15) + (d & 15) + c, z; if (t >= 10) t = ((t + 6) & 15) + 16; t += (a & 0xF0) + (d & 0xF0); z = (a + d + c) & 255;
 		S.p = (S.p & ~P_V) | ((~(a ^ d) & (d ^ t) & 0x80) >> 1); nz = (t & 0x80) << 1 | (z ? 1 : 0); if (t >= 0xA0) t += 0x60; c = t > 255; a = t & 255; }
 	NEXT;
  sbc: { u32 t = a - d - 1 + c; S.p = (S.p & ~P_V) | (((a ^ d) & (a ^ t) & 0x80) >> 1); nz = t & 255;
-	if (S.p & P_D) { u32 q = (a & 15) - (d & 15) - 1 + c; if (q & 16) q = ((q - 6) & 15) - 16; q += (a & 0xF0) - (d & 0xF0); if (q & 0x100) q -= 0x60; a = q & 255; }
+	if (DECIMAL) { u32 q = (a & 15) - (d & 15) - 1 + c; if (q & 16) q = ((q - 6) & 15) - 16; q += (a & 0xF0) - (d & 0xF0); if (q & 0x100) q -= 0x60; a = q & 255; }
 	else a = nz;
 	c = t <= 0xFF; }
 	NEXT;
  o85: ZP; ZW(ad, a); NEXT; o95: ZPX; ZW(ad, a); NEXT; o86: ZP; ZW(ad, xr); NEXT; o96: ZPY; ZW(ad, xr); NEXT; o84: ZP; ZW(ad, y); NEXT; o94: ZPX; ZW(ad, y); NEXT;
- o81: IZX; WR(ad, a); NEXT; o91: IZY; M16; WR(ad, a); NEXT; o8d: ABS; WR(ad, a); NEXT; o9d: ABX; M16; WR(ad, a); NEXT; o99: ABY; M16; WR(ad, a); NEXT;
+ o81: IZX; WR(ad, a); NEXT; o91: IZY; M16; WR(ad, a); NEXT; o8d: ABS; WR(ad, a); NEXT; o9d: ABX; M16; WRX(ad, a); NEXT; o99: ABY; M16; WR(ad, a); NEXT;
  o8e: ABS; WR(ad, xr); NEXT; o8c: ABS; WR(ad, y); NEXT;
  oa2: nz = xr = *p++; NEXT; oa6: ZP; nz = xr = ZR(ad); NEXT; ob6: ZPY; nz = xr = ZR(ad); NEXT; oae: ABS; nz = xr = RD(ad); NEXT; obe: ABY; M16; PY; nz = xr = RD(ad); NEXT;
  oa0: nz = y = *p++; NEXT; oa4: ZP; nz = y = ZR(ad); NEXT; ob4: ZPX; nz = y = ZR(ad); NEXT; oac: ABS; nz = y = RD(ad); NEXT; obc: ABX; M16; PX; nz = y = RD(ad); NEXT;
@@ -102,7 +109,7 @@ edge:	JUMP(PC()); { u32 i_ = *p++; x += cyc[i_]; goto *op[i_]; }
 #define TR(o, e) o: nz = e; NEXT;
  TR(oaa, xr = a) TR(oa8, y = a) TR(o8a, a = xr) TR(o98, a = y) TR(oba, xr = s) TR(oe8, xr = (xr + 1) & 255) TR(oca, xr = (xr - 1) & 255) TR(oc8, y = (y + 1) & 255) TR(o88, y = (y - 1) & 255)
  o9a: s = xr; NEXT; o18: c = 0; NEXT; o38: c = 1; NEXT; od8: S.p &= ~P_D; NEXT; of8: S.p |= P_D; NEXT; ob8: S.p &= ~P_V; NEXT; o78: S.p |= P_I; NEXT;
- o58: S.p &= ~P_I; IRQCHK(); NEXT; o28: SETF(PULL()); IRQCHK(); NEXT; o08: PUSH(FLAGS(0x30)); NEXT; o48: PUSH(a); NEXT; o68: nz = a = PULL(); NEXT;
+ o58: S.p &= ~P_I; IRQLATE(); NEXT; o28: SETF(PULL()); IRQLATE(); NEXT; o08: PUSH(FLAGS(0x30)); NEXT; o48: PUSH(a); NEXT; o68: nz = a = PULL(); NEXT;
  o40: SETF(PULL()); ad = PULL(); ad |= PULL() << 8; JUMP(ad); IRQCHK(); NEXT; o60: ad = PULL(); ad |= PULL() << 8; ad = (ad + 1) & 0xFFFF; JUMP(ad); NEXT;
  o20: ad = p[0] | p[1] << 8; d = PC() + 1; PUSH(d >> 8 & 255); PUSH(d & 255); JUMP(ad); NEXT; o4c: ad = p[0] | p[1] << 8; JUMP(ad); NEXT;
  o6c: ABS; { u32 h = (ad & 0xFF00) | ((ad + 1) & 255); ad = RD(ad) | RD(h) << 8; } JUMP(ad); NEXT;
@@ -130,7 +137,7 @@ edge:	JUMP(PC()); { u32 i_ = *p++; x += cyc[i_]; goto *op[i_]; }
  o87: ZP; ZW(ad, a & xr); NEXT; o97: ZPY; ZW(ad, a & xr); NEXT; o8f: ABS; WR(ad, a & xr); NEXT; o83: IZX; WR(ad, a & xr); NEXT;
  o0b: o2b: nz = a &= *p++; c = nz >> 7; NEXT; o4b: d = a & *p++; c = d & 1; nz = a = d >> 1; NEXT; oab: nz = xr = a &= *p++; NEXT; ocb: xr &= a; d = *p++; c = xr >= d; nz = xr = (xr - d) & 255; NEXT;
  o8b: d = *p++; nz = a & xr & d; a &= xr & (d | 0xEF); NEXT;
- o6b: d = a & *p++; if (S.p & P_D) { u32 t = d >> 1 | c << 7; nz = t; S.p = (S.p & ~P_V) | ((t ^ d) & 0x40); if ((d & 15) + (d & 1) > 5) t = (t & 0xF0) + ((t + 6) & 15); if (d + (d & 16) >= 0x60) t += 0x60, c = 1; else c = 0; a = t & 255; }
+ o6b: d = a & *p++; if (DECIMAL) { u32 t = d >> 1 | c << 7; nz = t; S.p = (S.p & ~P_V) | ((t ^ d) & 0x40); if ((d & 15) + (d & 1) > 5) t = (t & 0xF0) + ((t + 6) & 15); if (d + (d & 16) >= 0x60) t += 0x60, c = 1; else c = 0; a = t & 255; }
 	else { nz = a = d >> 1 | c << 7; c = d >> 7; S.p = (S.p & ~P_V) | ((c ^ (a >> 5 & 1)) ? P_V : 0); } NEXT;
  o93: d = *p++; ad = mem[d] | mem[(d + 1) & 255] << 8; d = a & xr; goto shy; o9f: ABS; d = a & xr; goto shy; o9b: ABS; s = d = a & xr; goto shy; o9e: ABS; d = xr; goto shy;
  shy: d &= (ad >> 8) + 1; if ((ad & 255) + y > 255) ad = ((ad + y) & 255) | d << 8; else ad += y; WR(ad, d); NEXT;

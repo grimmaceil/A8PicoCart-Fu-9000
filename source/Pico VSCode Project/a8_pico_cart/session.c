@@ -51,7 +51,7 @@ extern bool right_slot_seen;	// a cartridge in an 800's right slot (its ROM at $
 extern FILINFO fno;
 int is_video_file(char *filename);
 char *get_filename_ext(char *filename);
-extern uint8_t *SRAM;		// InfoNES's: the NES cartridge's RAM, 8K at $6000
+extern uint8_t nes_wram[8192];		// nes/nes.c's: the NES cartridge's RAM, 8K at $6000
 static uint8_t vid_in[RAW_REGS];	// the session's inputs, the record: a snapshot of vpad_irq.raw a frame (ns_frame)
 
 #define ns_tone	((tone_t *)(void *)&cart_ram[AR_TONE])
@@ -94,11 +94,8 @@ int game_magic(FIL *f)
 	return m ? m : !memcmp(b, "TMR SEGA", 8) ? CV_SMS + 1 : 0;
 }
 
-// the emulator's ends (nes_video.h): its RAM from AR_NES_HEAP on (arena.h: the session's places), never freed
-// (game_open sets nes_heap); the rest session.h's. The four a line calls in the picture, sound and line set
+// the NES core's ends (nes_video.h), session.h's. The four a line calls in the picture, sound and line set
 // (NES_RAM: RAM in a session), as their callers. The Master System's core calls the same (.ov_hip, memmap_custom.ld): to the field loop it is a NES
-static uint8_t *nes_heap;
-void *nes_alloc(unsigned n) { void *p = nes_heap; nes_heap += n; return p; }
 void NES_RAM(nes_line)(int y, const uint16_t *px) { ns_line(y, px, nes_pack); }
 void NES_RAM(nes_line2)(int y, const uint16_t *px) { ns_line(y, px, nes_pack2); }
 void NES_RAM(nes_sound)(int raw) { ns_sound(raw); }
@@ -201,7 +198,6 @@ int game_open(char *path, char *msg)
 			ov_load(sms);
 			m = sms_open(heap, &cart_ram[AR_NES_END], list, base, size);
 		} else {
-			nes_heap = heap;
 			ov_load(nes);
 			if (nes_start(hdr, list, base))
 				m = "NES: mapper not supported";
@@ -241,7 +237,7 @@ int game_open(char *path, char *msg)
 		memset(ns_tone, 0, sizeof *ns_tone), tone_set(ns_tone->f);
 	// (a Master System game's header tells no battery: every one that writes its cartridge's RAM is saved)
 	if (mach == CV_NES)
-		save_open(path, fno.fname, SRAM, hdr[6] & 2 ? 8192 : 0);
+		save_open(path, fno.fname, nes_wram, hdr[6] & 2 ? 8192 : 0);
 	else if (mach == CV_GB)
 		save_open(path, fno.fname, &cart_ram[AR_GB_RAM], gb_battery());
 	else if (mach == CV_SMS)

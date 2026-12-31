@@ -216,14 +216,13 @@ The iNES header's mapper number says which board the game was on.
 | 71, 232 | Camerica (Fire Hawk, Bee 52, Dizzy); the Quattro cartridges |
 | 79, 113, 146 | American Video Entertainment, Sachen |
 | 206 | DxROM, MMC3's forerunner |
-| 47, 118, 119 | MMC3 wired otherwise (Super Spike V'Ball, Goal! Two, Pin-Bot, High Speed) |
+| 47, 118, 119, 158 | MMC3 wired otherwise (Super Spike V'Ball, Goal! Two, Alien Syndrome, Pin-Bot, High Speed) |
 | 64 | Tengen's RAMBO-1 (Klax, Shinobi) |
 | 65, 69 | Irem H3001; Sunsoft FME-7 (Batman: Return of the Joker), without the 5B's sound |
 | 38, 70, 86, 87, 89, 93, 94, 101, 140, 152, 180, 184, 240 | Japanese and Asian boards of one or two chips |
 
 Not there: MMC5 (Castlevania III, Koei's games), Sunsoft-4 (After Burner) and the rest; `.FDS`
-and `.UNF` files. (`.NSF` files are [music](Music.md).) Klax shows one wrong line near the bottom. An MMC3 game that keeps its
-background's tiles at `$1000` can split its screen on another line than a NES. On an Atari
+and `.UNF` files. (`.NSF` files are [music](Music.md).) On an Atari
 mappers 0, 1, 2, 4 and 66 have played; the others in tests on a PC.
 
 ### Game Boy cartridges
@@ -282,23 +281,13 @@ The core, the 6502 player and the session are this fork's own code, by grimmacei
 
 ### NES
 
-- **InfoNES** by Jay Kumogata (Jay's Factory): the NES emulator. Its
-  v0.93J files are under the GNU GPL version 2 (its `readme.html`: "GPL2").
-  His repository, with a later version:
-  https://github.com/jay-kumogata/InfoNES. It is based on pNesX by Racoon,
-  NesterJ and nester by Darren Ranalli ([a copy](https://github.com/pqrs-org/NesterDC)), and DarcNES by Alastair Bridgewater
-  ([a copy](https://github.com/iPodLinux-Community/iDarcNES)); its processor thanks VirtuaNES by Norix.
-- **pico-infones** by Shuichi Takano: InfoNES on the Raspberry Pi Pico
-  (GPL version 3): https://github.com/shuichitakano/pico-infones
-- **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel, where the
-  firmware's InfoNES files come from (GPL version 3):
-  https://github.com/PicoPlus-devel/pico-infonesPlus. Its sampled sound (DMC) follows **Mesen2** by Sour
-  (GPL version 3 or later): https://github.com/SourMesen/Mesen2
+- **The emulator** (from v0.5.1) is this fork's own, MIT, by grimmaceil, developed with Claude (Anthropic): the picture chip and the sound from the
+  NESdev wiki's pages, https://www.nesdev.org/wiki/; the 6502 is the 5200's.
+- Up to v0.5 it was **InfoNES** by Jay Kumogata (https://github.com/jay-kumogata/InfoNES), through **pico-infones** by Shuichi Takano
+  (https://github.com/shuichitakano/pico-infones) and **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel
+  (https://github.com/PicoPlus-devel/pico-infonesPlus), under the GPL. The cart's first NES games ran on their work.
 - **Joy2B+** by ascrnet, the joystick with more buttons: read from its published wiring and test
   program: https://github.com/ascrnet/Joy2Bplus
-- **The sound:** the voices are InfoNES's, reworked here by grimmaceil, developed with Claude (Anthropic): our own wave and length tables, each voice averaged
-  over the scan line, the notes' true pitch, the triangle and the noise put right. All that brings it to the Atari, the levels through POKEY, the equalizer
-  and the filters, is this fork's own.
 - The NES session, the 6502 player, the views over flash and the virtual
   pad by grimmaceil, developed with Claude (Anthropic). The mappers from
   the NESdev wiki's pages (https://www.nesdev.org/wiki/Mapper; several of

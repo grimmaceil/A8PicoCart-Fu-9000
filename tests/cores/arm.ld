@@ -3,7 +3,7 @@ ENTRY(entry)
 SECTIONS
 {
 	. = 0x20000000;
-	.text : { KEEP(*(.start)) *(.text* .rodata* .data* .time_critical*) }
+	.text : { KEEP(*(.start)) *(.text* .nes_ram.* .rodata* .data* .time_critical*) }
 	.init_array : { KEEP(*(.init_array* .ctors*)) }
 	.bss : { *(.bss* COMMON) }
 	/DISCARD/ : { *(.ARM.* .comment) }

@@ -75,7 +75,7 @@ SECTIONS
          * (A8PicoCart: the game cores' files are left out here, in .rodata and in .data: .ov_gb, .ov_vcs and .ov_sms take them) */
         *(.init)
         *(.at_start*)	/* (A8PicoCart: what a game core runs once, a7800/a78.h) */
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .text*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj *nes/nes.c.obj *nes/apu.c.obj) .text*)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)
@@ -95,7 +95,7 @@ SECTIONS
     } > FLASH
 
     .rodata : {
-        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .rodata*)
+        *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a: *gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj *nes/nes.c.obj *nes/apu.c.obj) .rodata*)
         . = ALIGN(4);
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.flashdata*)))
         . = ALIGN(4);
@@ -172,9 +172,9 @@ SECTIONS
         *(.ram_deferred*)	/* A8PicoCart: what no set above took (bigcart.c's bc_ssi, bc_leave, bc8_preflight): resident */
 
         /* remaining .text and .rodata; i.e. stuff we exclude above because we want it in RAM */
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .text*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj *nes/nes.c.obj *nes/apu.c.obj) .text*)
         . = ALIGN(4);
-        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj) .rodata*)
+        *(EXCLUDE_FILE(*gb_core.c.obj *gb_apu.c.obj *vcs_core.cpp.obj *sms_core.c.obj *sms_z80.c.obj *mos/mos.c.obj *vgm/vgm.c.obj *vgm/fm.c.obj *ay/ay.c.obj *ay/z80run.c.obj *gbs/gbs.c.obj *spc/spc.c.obj *mp3/mp3.c.obj *a5200/a52.c.obj *a7800/a78.c.obj *a7800/a78_pic.c.obj *nes/nes.c.obj *nes/apu.c.obj) .rodata*)
         . = ALIGN(4);
 
         *(.data*)
@@ -274,6 +274,10 @@ SECTIONS
     ASSERT(__a78_end + 2052 <= __arena_end - 3664, "a 7800 session runs into the menu's work area")
     ASSERT(__a78_end <= cart_ram + 85396, "a 7800 session runs into the memory card (arena.h's AR_CARD)")
 
+    /* a NES session's (nes/): the core's variables, the machine's memory among them, at arena.h's AR_NES_HEAP, below the bottoms (AR_NES_BOT). nes_start clears them */
+    .nes_state (cart_ram + 44352) (NOLOAD) : { *nes/nes.c.obj(.bss* COMMON) *nes/apu.c.obj(.bss* COMMON) . = ALIGN(4); __nes_end = .; }
+    ASSERT(__nes_end <= cart_ram + 44352 + 27440, "a NES session's state runs into its pictures (arena.h's AR_NES_BOT)")
+
     /* Start and end symbols must be word-aligned */
     .scratch_x : {
         __scratch_x_start__ = .;
@@ -311,7 +315,7 @@ SECTIONS
     /* A8PicoCart: the games' two slots, as the two above, in RAM past .bss and the empty heap (PICO_HEAP_SIZE 0: no
        malloc, so nothing grows into it): HIP's set, then one machine's, copied from flash by game_open (ov_load, atari_cart.h),
        not by crt0 (its copy runs at the ring oscillator's clock before the 400/800's cartridge check): only that
-       machine's session runs them, never between bc_ssi and a bus loop. Calls into flash (the NES's 6502, the SDK's
+       machine's session runs them, never between bc_ssi and a bus loop. Calls into flash (the NES's boards, the SDK's
        divide and memset, the once-a-frame code) go through ld's veneers, which ld puts in the set that calls */
     OVERLAY : {
         /* the line, sound and clock of HIP's picture (nes_video.h's NES_RAM), the NES's and the Master System's: a slot of its own in front of the
@@ -320,9 +324,9 @@ SECTIONS
         .ov_c52 { __slot_ov_c52 = .; *(.a52_run) . = ALIGN(4); }	/* core 1's loop for the 5200's and the 7800's fields: with either one's set, which has no HIP */
     } > RAM AT > FLASH
     OVERLAY : NOCROSSREFS {
-        /* the rest of the NES's picture, sound and line set (Task C1; nes_video.h's NES_RAM: input sections .nes_ram.<f>, a name
+        /* the NES's core whole, and what of its boards runs in a line (nes_video.h's NES_RAM: input sections .nes_ram.<f>, a name
            neither .text*'s nor .data's *(.time_critical*) takes) */
-        .ov_nes { __slot_ov_nes = .; *(.nes_ram.*) . = ALIGN(4); }
+        .ov_nes { __slot_ov_nes = .; *nes/nes.c.obj(.text* .rodata*) *nes/apu.c.obj(.text* .rodata*) *(.nes_ram.*) . = ALIGN(4); }
         /* the Game Boy's, the 2600's and the Master System's cores whole, code and constants, by file as .ov_usb (so left out of .text,
            .rodata and .data above). Their variables are everyone's (.data, .bss: crt0 sets them once, not each
            session); no C++ constructor: crt0 would run it before the set is in */

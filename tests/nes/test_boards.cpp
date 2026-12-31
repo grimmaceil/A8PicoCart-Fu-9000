@@ -1,17 +1,14 @@
 // The boards of nes/boards.h through the real core (linked as test_rmw.cpp): a made-up iNES file of each (its banks numbered,
 // a few instructions in each 8K, no game's), whose program stores a byte where this file says ($10 a store to do, $11-$12
 // its address, $13 the byte), then reads the first byte of each 8K at $8000-$FFFF ($20-$23) and of each 1K below $2000
-// through $2007 ($28-$2F), and writes the byte to each 1K's $10 through $2007: the 6502's stores reach the board's latch wherever it is ($4100, $6000, $8000: Map0_Init's
-// hooks), the banks and the name tables (PPUBANK) are the model's, a store to $6000-$7FFF is in the RAM there too, one through $2007
+// through $2007 ($28-$2F), and writes the byte to each 1K's $10 through $2007: the 6502's stores reach the board's latch wherever it is ($4100, $6000, $8000), the banks and the name tables (NS.nt) are the model's, a store to $6000-$7FFF is in the RAM there too, one through $2007
 // in the graphics RAM of the slots that show it and in no ROM. A store a frame, random ones as test_nes.c's
 // Usage: test_boards (exit 0: PASS)
 #include <stdio.h>
 #include <stdlib.h>
 #include "boards.h"
-#include "nes_video.h"
-#include "InfoNES.h"
+#include "nes/nes.h"
 
-void *nes_alloc(unsigned n) { return calloc(1, n); }
 void nes_line(int, const uint16_t *) {}
 void nes_line2(int, const uint16_t *) {}
 void nes_sound(int) {}
@@ -24,29 +21,29 @@ static unsigned a, v;
 
 int nes_frame(uint8_t pad[2], int)
 {
-	static const uint8_t nt[4][4] = {{8, 8, 9, 9}, {8, 9, 8, 9}, {9, 9, 9, 9}, {8, 8, 8, 8}};	// InfoNES's numbers' 1K pages
+	static const uint8_t nt[4][4] = {{8, 8, 9, 9}, {8, 9, 8, 9}, {9, 9, 9, 9}, {8, 8, 8, 8}};	// boards.h's numbers' 1K pages
 	pad[0] = pad[1] = 0;
 	if (!frames)
 		for (int n = 0; n < 8; n++)
-			PPURAM[1024 * n] = n | (b.c ? 0x80 : 0);	// (graphics RAM: numbered here; beside ROM from $80)
+			nes_vram[1024 * n] = n | (b.c ? 0x80 : 0);	// (graphics RAM: numbered here; beside ROM from $80)
 	else if (frames > 1) {								// the store before: done, and what it did
-		int e = RAM[0x10] != 0;
+		int e = nes_ram[0x10] != 0;
 		for (int s = 0; s < 4; s++)
-			e |= RAM[0x20 + s] != (b.prg[s] & (2 * b.p - 1));
+			e |= nes_ram[0x20 + s] != (b.prg[s] & (2 * b.p - 1));
 		for (int n = 0; n < 8; n++) {
 			unsigned ram = BIT(b.ram, n), k = b.chr[n] & (ram ? 7 : 8 * b.c - 1);
-			e |= RAM[0x28 + n] != (ram ? PPURAM[1024 * k] & 0x80 | k : k);
-			e |= ram ? PPURAM[1024 * k + 16] != v : img[16 + 16384 * b.p + 1024 * k + 16] != 0xEA;
+			e |= nes_ram[0x28 + n] != (ram ? nes_vram[1024 * k] & 0x80 | k : k);
+			e |= ram ? nes_vram[1024 * k + 16] != v : img[16 + 16384 * b.p + 1024 * k + 16] != 0xEA;
 		}
 		for (int n = 0; n < 4; n++)
-			e |= PPUBANK[8 + n] != PPURAM + 1024 * (b.nt == -2 ? 8 + b.pg[n] : nt[b.nt < 0 ? 1 : b.nt][n]);
-		e |= a >= 0x6000 && a < 0x8000 && SRAM[a & 0x1FFF] != v;
+			e |= NS.nt[n] != nes_vram + 1024 * (b.nt == -2 ? 8 + b.pg[n] : nt[b.nt < 0 ? 1 : b.nt][n]);
+		e |= a >= 0x6000 && a < 0x8000 && nes_wram[a & 0x1FFF] != v;
 		if (e && !bad++)
 			printf("FAIL test_boards: mapper %d, store %d, $%02X to $%04X: program %d %d %d %d, graphics %d %d %d %d %d %d %d %d\n", M, frames - 1, v, a,
-				RAM[0x20], RAM[0x21], RAM[0x22], RAM[0x23], RAM[0x28], RAM[0x29], RAM[0x2A], RAM[0x2B], RAM[0x2C], RAM[0x2D], RAM[0x2E], RAM[0x2F]);
+				nes_ram[0x20], nes_ram[0x21], nes_ram[0x22], nes_ram[0x23], nes_ram[0x28], nes_ram[0x29], nes_ram[0x2A], nes_ram[0x2B], nes_ram[0x2C], nes_ram[0x2D], nes_ram[0x2E], nes_ram[0x2F]);
 	}
 	a = board_addr(M), v = rand() & 0xFF;
-	RAM[0x11] = a, RAM[0x12] = a >> 8, RAM[0x13] = v, RAM[0x10] = 1;
+	nes_ram[0x11] = a, nes_ram[0x12] = a >> 8, nes_ram[0x13] = v, nes_ram[0x10] = 1;
 	board_write(&b, M, a, v);
 	return ++frames == N;
 }

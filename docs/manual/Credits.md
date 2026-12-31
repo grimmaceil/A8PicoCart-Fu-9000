@@ -118,7 +118,7 @@ Wizard Deluxe (Krzysztof "Amarok" Piotrowski, Adam Gilmore), Space Harrier
 
 The fork's own files are under the MIT licence: `LICENSE` in the repository
 has the text and the list. Upstream A8PicoCart states no licence:
-it is credited and linked, as every project here is. The NES, 2600 and 7800 cores, the
+it is credited and linked, as every project here is. The 2600 and 7800 cores, the
 Master System's but for its Z80, and the music player's code for `.SAP`, `.SID` and the Mega Drive are under the GPL,
 the `.SPC` player under the LGPL (`NOTICE`).
 How to cite the fork:

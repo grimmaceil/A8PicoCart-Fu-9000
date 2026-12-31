@@ -126,7 +126,7 @@ static inline void ns_open(uint8_t *bot, const uint8_t *bin, int n)
 }
 
 // nes_line: NES line y
-// (InfoNES draws nes_y0 on) into the other pair, its view's (top below 192, bottom from it) NES_AT(y). No wait: the
+// (nes.c draws nes_y0 on) into the other pair, its view's (top below 192, bottom from it) NES_AT(y). No wait: the
 // pair was last shown by the field before the last picture's first, and core 1 has entered the last picture's first
 // field (FrameSkip 1, nes_start's, never reset: a drawn frame follows a frame not drawn, whose ns_frame waited for it).
 // pack: the view's, nes_pack or nes_pack2 (a constant in each caller, nes_line and nes_line2: a direct call)

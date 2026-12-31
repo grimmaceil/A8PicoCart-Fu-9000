@@ -181,29 +181,23 @@ prints a line a job; an unexpected result comes with its output. The setup and t
 How to play them: [manual/Console-Games.md](manual/Console-Games.md).
 `FW` = `source/Pico VSCode Project/a8_pico_cart`.
 
-- **Where:** `FW/nes/infones/`, upstream's InfoNES files pinned at
-  pico-infonesPlus 9be9fbf (`UPSTREAM.md`: the files, every local edit
-  numbered, the licences); `FW/nes/nes_port.cpp` (InfoNES's platform
-  calls), `FW/nes/nes_mapper0.cpp` (the mapper table: one init, whatever the
-  board: `nes_video.c`'s `nes_types` has them, a row a mapper), `FW/nes/shim/` (three headers upstream's submodules supply);
+- **Where:** `FW/nes/` (`nes.c`: the 6502's memory, the picture chip by lines, the frame, the pads; `apu.c`: the five voices; the 6502 itself is
+  `FW/a5200/cpu52.h`), our own since v0.5.1 ([the design](superpowers/specs/2026-12-30-nes-core-design.md));
   `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
-  the packer, the sound level, the iNES check, the timing text),
+  the packer, the sound level, the iNES check),
   `FW/session.c`/`.h` (the session on core 0, all the consoles'), `FW/vpad.c`/`.h` (the
   virtual pad), `FW/arena.h` (the NES row of
   `cart_ram`), `source/Atari Boot ROM/nplayer.asm` (the 6502 player;
   `tools/mkrom.py` writes `FW/nplayer.h`).
-- **Upstream's changes** are taken by hand: `UPSTREAM.md` names the pinned
-  commit and every local edit (`git diff <import>.. -- nes/infones` shows
-  them); a refresh is the listed files from the newer commit, the edits
-  made again, the commit line changed, then the gate below.
+- **RAM:** the core's code and tables all run from RAM (`.ov_nes`); its variables, the NES's memory among them, lie in the arena (`.nes_state`).
 - **The identity check** (the consoles must leave the cart's timed code as
   it is): `python3 tests/engine_identity.py REF.elf NEW.elf`, `REF` the
   previous build (its ELF is kept with its UF2): every name `same`.
 - **Tests:** `tests/run_tests.sh` runs `test_nes`, `test_vpad`,
-  `tests/nes/test_rmw.cpp`, `tests/nes/test_irq.cpp` and vsim's NES cases (`source=nes`); with
+  the seven of `tests/nes/` and vsim's NES cases (`source=nes`); with
   `NES_ROM` (and `NES_CONTRA`, `NES_SMBDH`, `NES_TETRIS`, `NES_SMB3`, each taken only by
-  its size and CRC-32) also `tests/nes/run_nes_host.sh`, the emulator on
-  the PC with pictures as PGM. `tests/sim/video_run.sh` with `NES_ROM` to
+  its size and CRC-32) also `tests/nes/run_nes_host.sh`, the core on
+  the PC with pictures as PGM. The speed gate: `tests/nes/run_arm.sh GAME.NES|FOLDER`, on the bench by `bench.py cores`. `tests/sim/video_run.sh` with `NES_ROM` to
   `NES_ROM5` runs the real UF2 in rp2040js with every pin watched (lines
   `{13-20, 26, 27}`); the bench is `tests/bench.py`. Games come from the
   user's own folder, never the repository (`check_private.py` fails on a

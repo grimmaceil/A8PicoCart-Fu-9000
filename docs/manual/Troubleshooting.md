@@ -62,7 +62,7 @@ firmware starts on when it is wired right; for other boards, and for the 5 V, th
   banks by counting accesses (52, 69, 70) miss an access that comes in the cycle right after another.
 - **Tapes:** turbo tapes are refused, and a program with a tape routine of its own can't load its second part.
 - **Games of other consoles:** a game's save is written at `ESC` or by **Save prefs**, not when the Atari is switched off in the game; no light guns; only the Atari 7800's, 5200's and 2600's are in colour.
-  Some NES cartridges are refused (MMC5 among them), Klax shows one wrong line, and two
+  Some NES cartridges are refused (MMC5 among them), and two
   Master System games stay black ([Games of Other Consoles](Console-Games.md)).
 - **Music:** [what isn't played](Music.md#the-files).
 - **Videos** made for the other TV standard (NTSC or PAL) have close colours, not exact ones.

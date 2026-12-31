@@ -1,6 +1,6 @@
 // Host tests for nes_video.c, the NES cartridge's pure C side: the grey
 // table, the display list one to one (nes_dlist: NTSC's and PAL's byte for
-// byte, InfoNES's lines; NES_AT, a NES line's place in its view), the HIP packer
+// byte, the drawn lines; NES_AT, a NES line's place in its view), the HIP packer
 // (NES columns 8-247 to field A's 80 GTIA 9 pixels and field B's 80 GTIA 10
 // codes, against the rule written out here and, on 200,000 random lines,
 // the packer before Task B3's word packer; the aspect view's, 256 columns to 128,
@@ -23,6 +23,7 @@
 #include "cplayer.h"
 #include "nplayer.h"
 #include "vpad.h"
+#include "nes/nes.h"
 #include "nes/boards.h"
 set_t set;				// (cvideo.c's)
 
@@ -96,7 +97,7 @@ static void pack3_ref(const uint16_t *p, uint8_t *ra, uint8_t *rb)
 	}
 }
 
-// nes_grey: 0-15, white ($20, $30) 15, the blacks 0; $00 a grey, not 0 (InfoNES_RefreshPalTable takes an entry
+// nes_grey: 0-15, white ($20, $30) 15, the blacks 0; $00 a grey, not 0 (the palette's entry
 // of 0 for one the game has not written)
 static void grey_cases(void)
 {
@@ -111,7 +112,7 @@ static void grey_cases(void)
 // one instruction of 8 blank lines ($70), then NES 8-231 on scan lines 16-239; PAL NES 0-238 on 8-246; mode F a line,
 // an LMS ($4F) at the first line, at NES 102 ($B000: no 4K run crosses it) and NES 192 (the bottom view's $B6B8, scan
 // line 200), the JVB ($41) to $BE10 on scan line 240 / 247 (not a mode F line: HRM 4.6); 234 / 248 bytes from $BE10,
-// in one 1K block; InfoNES's lines set to match. NES_AT: lines 0-101 from $A000, 102-191 from $B000, 192-238 from
+// in one 1K block; the drawn lines set to match. NES_AT: lines 0-101 from $A000, 102-191 from $B000, 192-238 from
 // $B6B8, each line inside one 4K run and its part (the top's below $BE10, the bottom's from its block's start)
 static void dlist_cases(void)
 {
@@ -329,7 +330,7 @@ static void check_cases(void)
 		{11, 8, 16}, {11, 2, 4}, {11, 8, 0}, {34, 8, 0}, {34, 8, 1}, {34, 4, 8}, {38, 8, 4}, {41, 16, 16}, {70, 8, 16}, {71, 16, 0}, {71, 4, 0}, {79, 4, 8},
 		{79, 2, 4}, {86, 8, 8}, {87, 2, 4}, {89, 8, 16}, {93, 8, 0}, {94, 8, 0}, {101, 2, 4}, {113, 16, 16}, {140, 8, 16}, {146, 4, 8}, {152, 8, 16},
 		{180, 8, 0}, {184, 2, 4}, {206, 8, 8}, {228, 16, 16}, {232, 16, 0}, {240, 32, 16}, {118, 8, 16}, {119, 8, 8}, {119, 8, 16}, {47, 16, 32},
-		{9, 8, 16}, {10, 16, 16}, {64, 16, 32}, {65, 32, 32}, {69, 32, 32}, {144, 4, 8}};
+		{9, 8, 16}, {10, 16, 16}, {64, 16, 32}, {65, 32, 32}, {69, 32, 32}, {144, 4, 8}, {158, 8, 16}};
 	// (Contra's 2/8/0, SMB/Duck Hunt's 66/4/2, Tetris's 1/2/2, Super Mario Bros 3's 4/16/16; 1 MB: 2/64/0; MMC3's most: 4/32/32;
 	// Impossible Mission II's 34/4/8, Caltron's 41/16/16, the Quattros' 232/16/0, Cheetahmen II's 228/16/16)
 	int bad = 0;
@@ -342,9 +343,9 @@ static void check_cases(void)
 	// an old tool's name in the header ("DiskDude!" from byte 7, "DisNi0330"): bytes 12-15 not all 0 and no NES 2.0: the mapper is
 	// its low 4 bits (NESdev's INES page): 65 is MMC1, 71 AxROM; a NES 2.0 header's bytes 12-15 are its own (12: the region)
 	hdr(h, 1, 8, 16); memcpy(h + 7, "DiskDude!", 9); CHECK(nes_check(h, LEN(8, 16)) == NULL);
-	nes_map(h, NULL, 0, 0); CHECK(nes_f & NES_MMC1);
+	nes_map(h, NULL, 0); CHECK(nes_f & NES_MMC1);
 	hdr(h, 7, 8, 0); memcpy(h + 7, "DisNi0330", 9); CHECK(nes_check(h, LEN(8, 0)) == NULL);
-	nes_map(h, NULL, 0, 0); CHECK(nes_f & NES_ONE);
+	nes_map(h, NULL, 0); CHECK(nes_f & NES_ONE);
 	hdr(h, 66, 4, 2); h[7] |= 0x08; h[12] = 1; CHECK(nes_check(h, LEN(4, 2)) == NULL);
 	// each refused with its own message: too short; bad magic; another mapper (5, 13, 105, and NES 2.0's 258, which
 	// is 2 in its low 8 bits); a trainer; sizes the board can't have (graphics ROM on a RAM board and none on
@@ -379,7 +380,7 @@ static void check_cases(void)
 // The boards (Tasks D3-D5) as the NESdev wiki's pages wire them (.superpowers/sdd/2026-12-21-ram-then-nes-cartridges/
 // D3-facts.md, D4-facts.md, D5-facts.md), written out here apart from nes_video.c's rows: with the latch at v (MMC1: its registers,
 // mm), the file offset CPU address a ($8000-$FFFF) reads, the one PPU address g ($0000-$1FFF) reads (graphics RAM, 8K:
-// -1 - its offset in it), the one screen or MMC1's name tables (InfoNES's numbers; -1: the header's, no call). p 16K
+// -1 - its offset in it), the one screen or MMC1's name tables (boards.h's numbers; -1: the header's, no call). p 16K
 // program banks, c 8K graphics banks, powers of two; a bank is the register's bits for it masked by the count less 1 (a
 // board wires only the bits its size needs).
 // MMC1 (its page): a port at $8000-$FFFF taking bit 0 of five writes, LSB first, into the register the fifth's address
@@ -460,32 +461,30 @@ static long model_chr(int m, unsigned v, unsigned g, unsigned p, unsigned c)
 	}
 	return c ? (long)(16 + 16384 * p + (o & (8192 * c - 1))) : -1 - (long)(o & 8191);
 }
-static int scr;								// the last InfoNES_Mirroring's number (the emulator's: nes_video.h)
-void InfoNES_Mirroring(int n) { scr = n; }
-static uint8_t oam[256];
-uint8_t *SPRRAM = oam;						// its sprites and the line of sprite 0's hit (mapper 71's: nes/test_fetch.cpp)
-void InfoNES_GetSprHitY(void) {}
-uint16_t PPU_Scanline, SCAN_VBLANK_END = 261;	// the emulator's, nes_hsync's (InfoNES.cpp, K6502.cpp): the line, the pre-render
-uint8_t PPU_R1, IRQ_State = 1;				// line, $2001, the IRQ line (bit 0 low: the APU's; bit 1: MMC3's)
+static int scr;								// the last nes_nt's name tables (the core's: nes_video.h) as boards.h numbers them, and as it gave them, 2 bits a table
+static unsigned ntm;
+void nes_nt(unsigned m) { ntm = m, scr = m == NT_H ? 0 : m == NT_V ? 1 : m == NT_1 ? 2 : m == NT_0 ? 3 : -3; }
+nes_core_t NS;								// the core's: here its interrupt line alone (irq: bit 2 the board's, bits 0-1 the sound's)
+void nes_beam(void) {}
 
 // nes_map, nes_on and the board's write over a file's sector list, the cart's form (bigcart_feed's: a sector's slot, at
 // base + slot * 512), its sectors at scattered slots of one block as the flash file system may have them (one block: a
-// 64-bit host's words are base + slot * 512 as the Pico's); the power-on (Map0_Init's nes_on), then random writes (values
+// 64-bit host's words are base + slot * 512 as the Pico's); the power-on (nes_on), then random writes (values
 // and addresses $8000-$FFFF, repeats among them: a slot whose bank didn't change keeps its words), and after each every
-// CPU address $8000-$FFFF read as K6502_Read does (the flat view's index 4 + 17 x slot + step, never outside words 4-71),
+// CPU address $8000-$FFFF read as the 6502 does (the flat view's index 4 + 17 x slot + step, never outside words 4-71),
 // every tile 0-255 of both tables, rows 0-7, both planes (NES_TILE, the picture code's fetch; its index 3 x slot + run)
 // and every PPU address below $2000 (NES_PPU, $2007's read; its index from a >> 4 alone, the same word), against the
-// model; the name tables against it. A RAM board's words: into vram, where a store through NES_PPU lands. MMC1: two bits
+// model; the name tables against it. A RAM board's words: into nes_vram, where a store through NES_PPU lands. MMC1: two bits
 // in, INC on a $FF byte (the 6502's old value $FF, a reset; its new, $00, on the next cycle, ignored), PRG 1 and CHR 0 2
 // loaded; then writes with bit 7 one in 16, and one in four a read-modify-write of the ROM byte at its address (INC,
-// DEC, ASL, LSR, ROL, ROR): the port given what the 6502 core gives it (K6502_rw.h: the old value, then the new where it
+// DEC, ASL, LSR, ROL, ROR): the port given what the 6502 core gives it (nes.c's board: the old value, then the new where it
 // alone has bit 7), the model the hardware's two writes (the second ignored but for its reset); every program and
 // graphics mode seen, and a reset by a new value's bit 7 after an old without it (Shinsenden's case)
 #define SLOTS 2111							// (a prime: 37 k + 11 mod it scatters 2,049 sectors over distinct slots)
-static uint8_t pool[SLOTS * 512], img[NES_FILE_MAX], vram[16384];	// (vram: PPURAM's 8K of graphics, then the name tables')
-uint8_t *PPUBANK[16];						// the emulator's, the PPU's 1K banks: 8-11 the name tables
+static uint8_t pool[SLOTS * 512], img[NES_FILE_MAX];
+uint8_t nes_vram[0x3000];					// the core's: 8K of graphics RAM, then the name tables'
 static uint32_t now;						// the 6502's clock
-uint32_t K6502_Now(void) { return now; }
+uint32_t nes_now(void) { return now; }
 static uint16_t list[NES_SECTORS];
 // a file of the checksum crc (the CRC-32 past the header, nes_map's): its last 4 bytes made to give it
 static uint32_t forge;
@@ -513,12 +512,12 @@ static void cart(int m, unsigned p, unsigned c, int four)
 		list[k] = (k * 37 + 11) % SLOTS;
 		memcpy(pool + 512 * list[k], img + 512 * k, len - 512 * k < 512 ? len - 512 * k : 512);
 	}
-	for (int i = 0; i < 8192; i++) vram[i] = (uint8_t)(i * 7 + (i >> 10) * 13 + 1);
+	for (int i = 0; i < 8192; i++) nes_vram[i] = (uint8_t)(i * 7 + (i >> 10) * 13 + 1);
 	CHECK(nes_check(img, len) == NULL);
 	memset(nes_prg, 0, sizeof nes_prg);
 	memset(nes_chr, 0, sizeof nes_chr);
 	scr = -1;
-	nes_map(img, list, (uintptr_t)pool, (uintptr_t)vram);
+	nes_map(img, list, (uintptr_t)pool);
 }
 static void mapper_cases(int m, unsigned p, unsigned c, int writes)	// (m + 256: a four-screen header)
 {
@@ -526,7 +525,7 @@ static void mapper_cases(int m, unsigned p, unsigned c, int writes)	// (m + 256:
 	m &= 255;
 	cart(m, p, c, four);
 	memset(mm, 0, sizeof mm), mm_n = mm_d = 0, model_mmc1(0x8000, 0x80, 0);	// MMC1's power-on
-	memset(&m3, 0, sizeof m3), m3.scr = -1, IRQ_State = 1;
+	memset(&m3, 0, sizeof m3), m3.scr = -1, NS.irq = 0;
 	void (*w)(uint16_t, uint8_t) = nes_on();
 	int badp = 0, badix = 0, badt = 0, bada = 0, bads = 0, badq = 0, seen = 0;
 	unsigned v = 0;							// the latch (its power-on 0)
@@ -537,17 +536,16 @@ static void mapper_cases(int m, unsigned p, unsigned c, int writes)	// (m + 256:
 		unsigned a = 0x8000 + (rand() & 0x7FFF), d = rand() & (rand() & 15 ? 0x7F : 0xFF);
 		if (!n)
 			;								// (the power-on's views)
-		else if (m == 4) {					// (one in two a bank: $8000 or $8001; the scan lines between, the APU's line as it was)
+		else if (m == 4) {					// (one in two a bank: $8000 or $8001; the scan lines between, the sound's interrupts as they were)
 			if (n & 1)
 				a &= 0x9FFF;
 			d = rand() & 0xFF, w(a, d), model_mmc3(a, d, four);
 			seen |= 1 << (m3.sel >> 6);
-			PPU_Scanline = rand() % 262, PPU_R1 = rand(), IRQ_State = (IRQ_State & 2) | (rand() & 1);
-			int apu = IRQ_State & 1;
-			nes_hsync();
-			if ((PPU_R1 & 0x18) && (PPU_Scanline < 240 || PPU_Scanline == 261))
-				model_clock();
-			badq += IRQ_State != (apu | m3.irq << 1);
+			int apu = rand() & 3;
+			NS.irq = (NS.irq & 4) | apu;
+			if (rand() & 3)
+				nes_hsync(), model_clock();
+			badq += NS.irq != (apu | m3.irq << 2);
 		} else if (m != 1)
 			w(a, v = rand() & 0xFF);
 		else if (n <= 13) {
@@ -575,19 +573,19 @@ static void mapper_cases(int m, unsigned p, unsigned c, int writes)	// (m + 256:
 				for (int r = 0; r < 8; r++) {
 					const uint8_t *q = NES_TILE(ch, 12 * t) + r;
 					long g0 = model_chr(m, v, 4096 * t + 16 * ch + r, p, c), g1 = model_chr(m, v, 4096 * t + 16 * ch + 8 + r, p, c);
-					badt += q[0] != (g0 < 0 ? vram[-1 - g0] : img[g0]) || q[8] != (g1 < 0 ? vram[-1 - g1] : img[g1])
+					badt += q[0] != (g0 < 0 ? nes_vram[-1 - g0] : img[g0]) || q[8] != (g1 < 0 ? nes_vram[-1 - g1] : img[g1])
 						|| ((ch + 1) >> 5) + (ch >> 6) + 12 * t != 3 * (4 * t + (ch >> 6)) + (((ch & 63) + 1) >> 5);
 				}
-		for (uint16_t a = 0; a < 0x2000; a++) {	// (a WORD, as K6502_rw.h's addr)
+		for (uint16_t a = 0; a < 0x2000; a++) {
 			long g = model_chr(m, v, a, p, c);
-			bada += NES_PPU(a) != (uint8_t *)(nes_chr[3 * (a >> 10) + (((a & 0x3FF) + 16) >> 9)] + (a & 0xFFF)) || *NES_PPU(a) != (g < 0 ? vram[-1 - g] : img[g]);
+			bada += NES_PPU(a) != (uint8_t *)(nes_chr[3 * (a >> 10) + (((a & 0x3FF) + 16) >> 9)] + (a & 0xFFF)) || *NES_PPU(a) != (g < 0 ? nes_vram[-1 - g] : img[g]);
 		}
 		bads += scr != (m == 7 ? (v & 0x10 ? 2 : 3) : m == 1 ? mm_scr[mm[0] & 3] : m == 4 ? m3.scr : -1);
 	}
 	int badw = 0;
 	for (uint16_t a = 0; !c && a < 0x2000; a++) {
 		*NES_PPU(a) = (uint8_t)(a ^ 0x5A);
-		badw += vram[-1 - model_chr(m, v, a, p, c)] != (uint8_t)(a ^ 0x5A);
+		badw += nes_vram[-1 - model_chr(m, v, a, p, c)] != (uint8_t)(a ^ 0x5A);
 	}
 	CHECK(m != 1 || seen == 0x7F);			// (MMC1: program modes 0-3, graphics modes 8K and 4K, a new value's reset)
 	CHECK(m != 4 || seen == 0x0F);			// (MMC3: both program modes with both graphics halves)
@@ -603,17 +601,17 @@ static void mapper_cases(int m, unsigned p, unsigned c, int writes)	// (m + 256:
 }
 
 // The other boards (nes/boards.h's model, each from its page): random writes over $4020-$FFFF, a register's address most
-// of them, given to the board's write as K6502_Write does (below $8000 only a board with NES_LOW: Map0_Init's hooks);
+// of them, given to the board's write as the core does (below $8000 only a board with NES_LOW);
 // after each every CPU address and every PPU address below $2000 through the views, and the name tables, against the
 // model; every program and graphics bank of the file seen in some slot before the end. MMC2 and MMC4 (NES_LAT): between two
-// writes a random tile's fetch, one of the four that count half the time, given to the engine as InfoNES_DrawLine and its
-// sprites do (table, tile, the row's bits 1-3)
+// writes a random tile's fetch, one of the four that count half the time, given to the engine by its
+// address, as the chip's fetches do
 static void board_cases(int m, unsigned p, unsigned c, int writes)
 {
 	board_t b;
 	static uint8_t sp[256], sc[512];
 	int badp = 0, badc = 0, bads = 0, badt = 0, unseen = 0;
-	cart(forge ? m == 144 ? 11 : 232 : m, p, c, 0);
+	cart(forge ? m == 144 ? 11 : m == 118 ? 4 : 232 : m, p, c, 0);
 	void (*w)(uint16_t, uint8_t) = nes_on();
 	board_on(&b, m, p, c), b.img = img;
 	memset(sp, 0, sizeof sp), memset(sc, 0, sizeof sc);
@@ -625,7 +623,7 @@ static void board_cases(int m, unsigned p, unsigned c, int writes)
 			board_write(&b, m, a, v);
 			if (nes_f & NES_LAT) {
 				unsigned h = rand() & 1, t = 0xFD + (rand() & 1), y = rand() & 1 ? 0 : rand() & 7;
-				nes_fetch(h << 12 | t << 4 | y << 1), board_fetch(&b, m, h << 12 | t << 4 | 8 | y);
+				nes_fetch(h << 12 | t << 4 | 8 | y), board_fetch(&b, m, h << 12 | t << 4 | 8 | y);
 			}
 		}
 		for (unsigned a = 0x8000; a < 0x10000; a++) {
@@ -635,12 +633,12 @@ static void board_cases(int m, unsigned p, unsigned c, int writes)
 		for (uint16_t a = 0; a < 0x2000; a++) {
 			int ram = BIT(b.ram, a >> 10);
 			unsigned k = b.chr[a >> 10] & (ram ? 7 : 8 * c - 1);
-			sc[k] |= 1 << ram, badc += *NES_PPU(a) != (ram ? vram : img + 16 + 16384 * p)[1024 * k + (a & 0x3FF)];
+			sc[k] |= 1 << ram, badc += *NES_PPU(a) != (ram ? nes_vram : img + 16 + 16384 * p)[1024 * k + (a & 0x3FF)];
 			badt += NES_TILE(a >> 4 & 0xFF, a >> 12 ? 12 : 0) + (a & 15) != NES_PPU(a);
 		}
 		badc += nes_wr != b.ram;
-		for (int i = 0; i < 4 && b.nt == -2; i++) bads += PPUBANK[8 + i] != vram + 0x2000 + 0x400 * b.pg[i];
-		bads += scr != (b.nt == -2 ? -1 : b.nt);
+		for (int i = 0; i < 4 && b.nt == -2; i++) bads += (ntm >> 2 * i & 3) != b.pg[i];
+		bads += b.nt != -2 && scr != b.nt;
 	}
 	for (unsigned k = 0; k < 2 * p; k++) unseen += !sp[k];
 	for (unsigned k = 0; k < (m == 119 ? 64 : 8 * c); k++) unseen += !(sc[k] & 1);
@@ -652,31 +650,30 @@ static void board_cases(int m, unsigned p, unsigned c, int writes)
 	if (badp | badc | badt | bads | unseen) printf("  (mapper %d, %u x 16K, %u x 8K: program %d, graphics %d, tiles %d, screen %d, banks not seen %d)\n", m, p, c, badp, badc, badt, bads, unseen);
 }
 
-// MMC3's IRQ, whole frames of 262 lines as InfoNES runs them (the hook at each line's end, lines 0-261, 261 the pre-render
-// line) with the picture on: latch n and a reload written in the vertical blank, $E000 then $E001: the IRQ at the end of
+// MMC3's IRQ, whole frames of 262 lines as nes.c runs them (the clock once a line, 0-239 and 261, the pre-render line, with the picture
+// on: nes/test_irq.cpp has the core's own): latch n and a reload written in the vertical blank, $E000 then $E001: the IRQ at the end of
 // line n - 1 (0: of the pre-render line), then, its handler's $E000, $E001 at once, n + 1 lines on (the page: the
-// period), clocked 241 times a frame; none with $E001 not written, none with the picture off
+// period), clocked 241 times a frame; none with $E001 not written
 static void mmc3_cases(void)
 {
 	void (*w)(uint16_t, uint8_t);
 	int bad = 0;
 	hdr(img, 4, 2, 1);
-	nes_map(img, list, (uintptr_t)pool, (uintptr_t)vram);
+	nes_map(img, list, (uintptr_t)pool);
 	w = nes_on();
-	for (int mode = 0; mode < 3; mode++)
+	for (int mode = 0; mode < 2; mode++)
 		for (int n = 0; n < 256; n++) {
-			PPU_R1 = mode == 2 ? 0 : n & 1 ? 0x10 : 0x08, IRQ_State = 1;
+			NS.irq = 0;
 			w(0xC000, n), w(0xC001, 0), w(0xE000, 0);
-			if (mode != 1)
+			if (!mode)
 				w(0xE001, 0);
 			int next = mode ? -1 : n, k = 0;		// (clocks from the pre-render line's, 0)
 			for (int l = 250; l < 250 + 3 * 262; l++) {
-				PPU_Scanline = l % 262;
-				nes_hsync();
-				int clock = PPU_Scanline < 240 || PPU_Scanline == 261;
-				bad += IRQ_State != (clock && k == next ? 3 : 1);
-				if (IRQ_State & 2)
-					next += n + 1, w(0xE000, 0), w(0xE001, 0), bad += IRQ_State != 1;
+				int clock = l % 262 < 240 || l % 262 == 261;
+				if (clock) nes_hsync();
+				bad += NS.irq != (clock && k == next ? 4 : 0);
+				if (NS.irq)
+					next += n + 1, w(0xE000, 0), w(0xE001, 0), bad += NS.irq != 0;
 				k += clock;
 			}
 			bad += k != 3 * 241;
@@ -714,26 +711,31 @@ static void player_cases(void)
 }
 
 // The counters of 64, 65 and 69 against the model's, stepped a cycle at a time: random writes to their registers with some
-// cycles between, a line's end (nes_cycles, MapperHSync) now and then, on a drawn line or not (64's own clock, but by the
-// CPU's cycles); the 6502's IRQ line after each line's end is the model's
+// cycles between, nes_cycles now and then, and 64's clock by lines (nes_hsync) while it counts those; the 6502's IRQ line then is the
+// model's, and one in 16 the next interrupt comes in the very cycle nes_cycles says, none before it (or in 3,000 cycles)
 static void counter_cases(void)
 {
 	static const uint8_t m[3] = {64, 65, 69};
 	for (int i = 0; i < 3; i++) {
 		board_t b;
-		int bad = 0, irqs = 0;
+		int bad = 0, irqs = 0, late = 0, exact = 0;
 		cart(m[i], 8, 16, 0);
 		void (*w)(uint16_t, uint8_t) = nes_on();
-		board_on(&b, m[i], 8, 16), srand(m[i]), now = rand(), IRQ_State = 1;
+		board_on(&b, m[i], 8, 16), srand(m[i]), now = rand(), NS.irq = 0;
 		CHECK(nes_f & NES_CNT);
 		for (int n = 0; n < 200000; n++) {
 			unsigned k = rand() % 8, t = rand() % (n & 1024 ? 900 : 60), a, v = rand() & 0xFF, r = rand() % 6;
 			for (now += t; t; t--) board_cycle(&b, m[i]);
 			if (k < 5) {
-				PPU_Scanline = rand() % 262, PPU_R1 = rand();
-				nes_cycles();
-				if (m[i] == 64 && !b.cyc && PPU_R1 & 0x18 && (PPU_Scanline < 240 || PPU_Scanline == 261)) board_clock(&b);
-				bad += IRQ_State != (1 | b.irq << 1), irqs += b.irq;
+				int e = nes_cycles();
+				if (m[i] == 64 && !b.cyc && v & 1) nes_hsync(), board_clock(&b);
+				bad += NS.irq != b.irq << 2, irqs += b.irq;
+				if (!(n & 15) && !b.irq && (m[i] != 64 || b.cyc)) {
+					board_t c = b;
+					int q = 0;
+					while (q < 3000 && !c.irq) board_cycle(&c, m[i]), q++;
+					late += c.irq ? q != e : e <= 3000, exact += c.irq;
+				}
 				continue;
 			}
 			if (m[i] == 64) a = (r < 2 ? 0xC000 : r < 5 ? 0xE000 : 0x8000) | (rand() & 1), v >>= rand() & 7;
@@ -745,8 +747,9 @@ static void counter_cases(void)
 			w(a, v), board_write(&b, m[i], a, v);
 		}
 		CHECK(bad == 0);
+		CHECK(late == 0 && exact > 50);
 		CHECK(irqs > 1000 && irqs < 120000);
-		if (bad) printf("  (mapper %d: %d wrong, %d with the IRQ)\n", m[i], bad, irqs);
+		if (bad | late) printf("  (mapper %d: %d wrong, %d with the IRQ; %d of %d not in their cycle)\n", m[i], bad, irqs, late, exact);
 	}
 }
 
@@ -793,7 +796,8 @@ int main(void)
 	for (unsigned i = 0; i < sizeof bc / sizeof *bc; i++)
 		board_cases(bc[i][0], bc[i][1], bc[i][2], bc[i][0] == 47 || (bc[i][0] >= 64 && bc[i][0] < 70) ? 16000 : bc[i][0] == 118 || bc[i][0] == 119 ? 8000 : 2500);	// (two stores a bank)
 	forge = 0x5CAA3E61, board_cases(144, 4, 8, 2500);			// Death Race under mapper 11, Quattro Sports (Aladdin) under a plain 232
-	forge = 0x62EF6C79, board_cases(232 + 256, 16, 0, 2500), forge = 0;
+	forge = 0x62EF6C79, board_cases(232 + 256, 16, 0, 2500);
+	forge = 0xCBF4366F, board_cases(118, 8, 16, 8000), forge = 0;	// Alien Syndrome under mapper 4: its name tables by the graphics banks' bit 7
 	counter_cases();
 	player_cases();
 	printf("test_nes: %s (%d cases, %d failures)\n", failures ? "FAIL" : "PASS", cases, failures);

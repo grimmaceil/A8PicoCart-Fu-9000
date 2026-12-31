@@ -12,7 +12,7 @@ set(PICO_BOARD myboard)
 # initialize the Raspberry Pi Pico SDK
 pico_sdk_init()
 
-# the NES core (nes/infones) is C++17; set before the target is made: it only initialises targets made after it
+# the 2600's core is C++17; set before the target is made: it only initialises targets made after it
 set(CMAKE_CXX_STANDARD 17)
 
 add_executable(a8_pico_cart)
@@ -117,11 +117,8 @@ target_sources(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/a7800/a78.c
     ${CMAKE_CURRENT_LIST_DIR}/a7800/a78_pic.c
     ${CMAKE_CURRENT_LIST_DIR}/a7800/a78_open.c
-    ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES_pAPU.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/nes/nes_mapper0.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/nes/nes_port.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/nes/nes.c
+    ${CMAKE_CURRENT_LIST_DIR}/nes/apu.c
     ${CMAKE_CURRENT_LIST_DIR}/gb/gb_core.c
     ${CMAKE_CURRENT_LIST_DIR}/gb/gb_apu.c
     ${CMAKE_CURRENT_LIST_DIR}/vcs/vcs_core.cpp
@@ -156,20 +153,8 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/mp3/mp3_open.c PROPERTIES 
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vgm/vgm.c ${CMAKE_CURRENT_LIST_DIR}/vgm/fm.c ${CMAKE_CURRENT_LIST_DIR}/ay/ay.c ${CMAKE_CURRENT_LIST_DIR}/ay/z80run.c PROPERTIES COMPILE_OPTIONS "-O2")
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/vgm/vgm_open.c ${CMAKE_CURRENT_LIST_DIR}/ay/ay_open.c ${CMAKE_CURRENT_LIST_DIR}/ay/ym.c ${CMAKE_CURRENT_LIST_DIR}/ay/pt3.c PROPERTIES COMPILE_OPTIONS "-Os")
 
-# the emulator's units as upstream builds them: NDEBUG and its four warnings off (its CMakeLists.txt)
-set_source_files_properties(
-    ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/nes/infones/InfoNES_pAPU.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/nes/nes_mapper0.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/nes/nes_port.cpp
-    PROPERTIES COMPILE_DEFINITIONS NDEBUG
-    COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-unused-function;-Wno-cast-function-type;-Wno-maybe-uninitialized"
-)
-# the 6502's registers and clock (PC, A, X, Y, SP, F, g_wPassedClocks ...) as one .bss block reached from one base
-# (a section anchor) in place of a literal each: K6502.cpp alone (the cycle notes, option 2). Its .bss leaves
-# SORT_BY_NAME's per-variable order for one input section: every RAM address after it may move (engine_identity)
-set_property(SOURCE ${CMAKE_CURRENT_LIST_DIR}/nes/infones/K6502.cpp APPEND PROPERTY COMPILE_OPTIONS "-fno-data-sections;-fsection-anchors")
+# NES (nes/): in RAM (.ov_nes): for size, its drawing loop and the voices' for speed (nes.c, apu.c), measured so (tests/nes/run_arm.sh)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/nes/nes.c ${CMAKE_CURRENT_LIST_DIR}/nes/apu.c PROPERTIES COMPILE_OPTIONS "-Os")
 
 # the Game Boy's, the 2600's and the Master System's cores lie wholly in RAM (.ov_gb, .ov_vcs, .ov_sms): -O2, as their speed gates build them
 # (tests/cores/run.sh, tests/sms/run_sms.sh), not the release build's -O3, which the gates don't measure
@@ -185,9 +170,6 @@ set_source_files_properties(
 target_include_directories(a8_pico_cart PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_CURRENT_LIST_DIR}/fatfs
-    ${CMAKE_CURRENT_LIST_DIR}/nes
-    ${CMAKE_CURRENT_LIST_DIR}/nes/infones
-    ${CMAKE_CURRENT_LIST_DIR}/nes/shim
 )
 
 # In addition to pico_stdlib required for common PicoSDK functionality, add dependency on tinyusb_device

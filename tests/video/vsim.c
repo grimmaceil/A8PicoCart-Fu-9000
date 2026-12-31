@@ -20,7 +20,7 @@
 //
 // source=nes: the NES cartridge's session (FW/session.h, the cart's one copy of it) on the same
 // transport, the NES player (nplayer.h: no margin-mask players, GTIA 10's eight registers set once, no key stop,
-// the Atari's inputs raw to $D5E0-$D5E9, one a blank line, the sticks every line): the emulator (nes/infones, nes/nes_port.cpp, built
+// the Atari's inputs raw to $D5E0-$D5E9, one a blank line, the sticks every line): the emulator (nes/nes.c, nes/apu.c, built
 // as the firmware has them) plays the file (NES_ROM: never in the repo; an empty name: SKIP) and drives, as on
 // the cart's core 0: its waits run the simulated Atari a scan line each (__wfe()), so the emulator itself takes
 // no Atari time. NES Start is down at Atari frames 310-319 (START, its CONSOL: the game's tune; a title screen
@@ -44,7 +44,7 @@
 // AUDC1 at cycle 108 of the line before theirs; field n's sound frame n's samples (from the bottom's records from
 // line 200, its record 0 line 200's AUDC2-4) through nes_level, the last held to the field's end (a PAL ANTIC's 312
 // lines: 50 held), field 0 up from silence (vid_fade_in's rule; a game's first frame is silent, so
-// frame 0's samples are made full scale: the ramp shows); the emulator's RAM NES_HEAP bytes. The inputs: at each VID_REG_FIELD and
+// frame 0's samples are made full scale: the ramp shows). The inputs: at each VID_REG_FIELD and
 // VID_REG_START GRAFP0-3 and GRAFM 0, $D012-$D019 $00,$02,...,$0E and COLBK 0 (rinit's); before each VID_REG_FIELD
 // the record (Task E3: PORTA, TRIG0, TRIG1, CONSOL, SKSTAT, KBCODE, POT0-3) each read and written to VID_REG_IN +
 // 0-9 once, one a line, the value the LDA before it loaded, in a blank line, from RAM, the next three bus cycles not
@@ -470,7 +470,7 @@ static int32_t lvm;					// (nes_level's mean, the model's own)
 static bool rise = true;			// the next field up from silence: the first, the first after a pause
 static int nlv;
 static uint32_t npic;				// pictures delivered: the next one's lines go to xp[npic & 7]
-static long nframes, heap, loud;	// nes_frame's calls; nes_alloc's bytes; frames with sound
+static long nframes, loud;			// nes_frame's calls; frames with sound
 static uint8_t in_val[RAW_REGS], in_sk = 0xFF;	// the record as the 6502 last read it (ns_open's idle till then; SKSTAT
 												// in in_sk till the KBCODE read after it, as vpad_in)
 static long in_seq = -1, age_lo = 99, age_hi;	// the field core 1 played as the 6502 last wrote them (-1: not yet); fields
@@ -556,7 +556,6 @@ static void made(bool in)		// in: within ns_frame, whose cv is still the menu's
 	}
 }
 // the emulator's ends (nes_video.h): session.c's, each noting what it was given for the checks
-void *nes_alloc(unsigned n) { heap += n; return calloc(1, n); }
 static uint8_t views;				// the views this picture's lines came in so far: 1 the normal one, 2 the zoomed, 4 the narrow; a black line's 0: it is the same in all
 static long zpics, xpics;			// zoomed pictures, narrow ones
 static int lit(const uint16_t *px)
@@ -1441,7 +1440,7 @@ static int ses_end(int r)
 	int keys = cvm == CV_VID ? 0 : set_n + !!kc * (1 + held), listed = 1;
 	for (int k = 0; cvm && cvm != CV_VID && k < VID_WIN_SIZE / 2; k++)
 		listed &= ((uint16_t *)vid_win[3])[k] == k;
-	bool ok = r == 1 && safety == 0 && fok && vok && (cvm ? landed && checked && nkeys == keys && listed : pblank && (sms || heap == NES_HEAP)) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
+	bool ok = r == 1 && safety == 0 && fok && vok && (cvm ? landed && checked && nkeys == keys && listed : pblank) && back && starts == 1 + rs + rb + sl + sp && imgs == 2 + 2 * rs && (!rs || (reset_at >= 0 && vid_seq > reset_seq))
 		&& (miss_f < 0 ? stop_frame >= esc_at && fade_done : stop_frame < 0 && quit_frame >= miss_f)
 		&& (under ? reps > 0 : reps == 0 && (long)(vid_seq >> 1) >= (miss_f < 0 ? (esc_at < key_at ? esc_at : key_at) - 3 - 2 * (rs + rb + sl + sp) : miss_f - 5))	// (quit=: field 0 starts in frame 3 or 4)
 		&& kok && pok && aok && tok;
@@ -1467,17 +1466,14 @@ static int ses_end(int r)
 	}
 	snprintf(pd + strlen(pd), sizeof pd - strlen(pd), "; the sticks %ld writes, one a line (%ld field ends of %ld), in the pads of the frame whose "
 		"field is %ld to %ld on; set=%d keys, %ld pictures zoomed, %ld narrow", st_all, st_ends, LN, st_lo, st_hi, set_n, zpics, xpics);
-	char hp[64] = "";
-	if (!sms)
-		snprintf(hp, sizeof hp, "the emulator's RAM %ld bytes (%d wanted); ", heap, NES_HEAP);
 	printf("%s on a machine of %s ANTIC, %s GTIA%s: %s, %ld %s frames (%ld with sound%s), %u fields made, %u played (%ld frames), %ld "
 		"display lines checked; VID_START %ld time%s%s (%ld on a bottom), the split %ld times, a tag's step %ld (at a field's end %ld), underruns %ld%s (ns_reps %u), "
 		"frames begun on a bottom %ld, views' lists wrong %ld, PRIOR writes %ld (once a field: the "
-		"field's on every line, %ld blank lines of GTIA 10 fields at $81), late WSYNC %ld, errors %ld; %s"
+		"field's on every line, %ld blank lines of GTIA 10 fields at $81), late WSYNC %ld, errors %ld; "
 		"QUIT at frame %ld%s, the emulator %s\n%s%s\n", who, mpal ? "PAL" : "NTSC",
 		gpal ? "PAL" : "NTSC", slow ? " (slow)" : "", r == 1 ? "back to the menu" : "STOPPED", nframes, who, loud, pd, ns_n, vid_seq >> 1, frames,
 		checked, starts, starts == 1 ? "" : "s", rst, rb, splits, tags, ftags, reps, under ? " (wanted)" : "", ns_reps(), bot8, dl_bad,
-		prior_writes, pblank, late_wsync, errors, hp,
+		prior_writes, pblank, late_wsync, errors,
 		quit_frame, miss_f < 0 ? "" : " with no STOP (quit=: the marker missed)", q,
 		fade_done || miss_f >= 0 ? "" : "(the fade didn't end at 0)\n", ok ? "PASS" : "FAIL");
 	if (*fault)
