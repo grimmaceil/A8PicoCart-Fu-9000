@@ -19,9 +19,19 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.6.1: two waterfall pictures, the toasters without bars
+
+**On cart 3** since 2026-12-30 23:41 (the user: "is cart flashed? flash"), 443 files, the same after it. Commit `96579c7`, md5 `43b0dbbf5dd3dbc4fb38ec0b14c50d01`. Not seen on an Atari yet.
+- **A waterfall, flat and in 3D,** the user's idea ("2d and 3d with heat colors for the loudness"): the spectrum in 80 columns, 60 Hz to 6.5 kHz, a step every three fields. The flat one keeps no past of its own: each of the
+  player's three buffers has it. The 3D one holds 30 ridges of 40 heights, which fills the pictures' 2,064 bytes. Heat is the eighth set of colours.
+- **An afterglow** of 2 of 16 levels a step: without it a tune with fast cuts scrolled by as 6.5 flashes a second (`test_vis`, `flash_limit`: 3 at most); 1.0 with it.
+- **The flying toasters** have all lines, no bars, and don't roll (the user's wish). Their round is 286 lines, from 262: floating bread and metal share a line in none of 189,280 places looked at.
+- **Time** on the simulated Pico: 1.2 ms a field flat, 3.0 in 3D (the dance floor: 3.2 at most).
+- **Suites:** the players' 155 runs, 0 unexpected, both new pictures among them; `run_tests`, `run_gb`, `run_vcs`, `run_zex`, `run_sms` rc 0; the cartridges' engine v0.6's line for line, so no bus simulation nor Altirra; stack and RAM checks pass.
+
 ## v0.6: the release, v0.5.2 under its name
 
-**On cart 3** since 2026-12-30 23:21 (the user: "flash"), 443 files, the same after it. The user, 2026-12-30, asked whether to build v0.6, test it whole and publish it: "yes". Commit `078ef9d`, md5 `5b4be37186667f653e5e02d2a7090e57`: 31 bytes other than v0.5.2, the version and the build's id.
+**On cart 3** from 2026-12-30 23:21 to 23:41 (the user: "flash"), 443 files, the same after it. The user, 2026-12-30, asked whether to build v0.6, test it whole and publish it: "yes". Commit `078ef9d`, md5 `5b4be37186667f653e5e02d2a7090e57`: 31 bytes other than v0.5.2, the version and the build's id.
 - **Suites, on this UF2:** the bus simulation 534 runs, 0 unexpected; the players' 155 runs, 0 unexpected; Altirra 0 failures in 6 parts; `run_tests`, `run_gb`, `run_vcs`, `run_zex`, `run_sms` rc 0; Klax in eight ways, Zelda and Battletoads as whole sessions, picture and sound the PC core's (Contra and Punch-Out the sound only: blank at the frame looked at), 0 underruns. The ELF's gates: every timed loop as in v0.5.2, `ram_only` PASS, the stacks have room.
 
 ## v0.5.2: Klax's samples and voices together

@@ -39,6 +39,14 @@ the beginning.** Everything below works on an XL/XE too.
 
 "Tried" below means on a real Atari: an NTSC 800 and an NTSC 800XL. No PAL Atari has run it yet.
 
+## After v0.6: not released yet
+
+In the test builds only; the rest of these pages describes v0.6.
+
+- **Two more pictures for the music,** after the fine scopes: a **waterfall** and a **3D fall**. Both show the tune's spectrum, low notes on the left, high ones on the right, and loudness as heat: black, red,
+  orange, yellow. The waterfall is seen from above, the newest line on top; the other is a landscape, the newest ridge in front. **Heat** is an eighth set of colours: the two begin with it and keep it until you press `C`.
+- **The flying toasters** have the whole screen, without the spectrum below them, and don't roll with the phosphor saver any more.
+
 ## New in v0.6
 
 - **The NES games run on a new core,** this fork's own. The same games, keys and save files; on a real Atari Zelda keeps its save. Klax shows no wrong line any more, Alien Syndrome has its walls and scores, and

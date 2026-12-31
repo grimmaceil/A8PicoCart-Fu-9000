@@ -8,8 +8,8 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, stands at `2349d5e`, before the NES core). Pushed up to v0.6 (2026-12-30: `main`, tag and release `v0.6`) |
-| The release | **v0.6** (2026-12-30, the user's "yes"), firmware commit `078ef9d`, `firmware/a8_pico_cart-v0.6-5b4be371.uf2` (md5 `5b4be37186667f653e5e02d2a7090e57`; ELF and map in `.superpowers/v06/`): v0.5.2 but for the number: the NES core of our own, MIT. On cart 3 since 23:21. What it has: [the manual's list](manual/Introduction.md#new-in-v06). Before it v0.5 of the same day (`51045da`, md5 `a48add87`) |
-| The test build | None since v0.6. **On cart 2: v0.5.2** (`0b07f4c`, md5 `d214ba860bb18a0e403864a108b3e55b`, `.superpowers/v052/`), the same but for the number. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The release | **v0.6** (2026-12-30, the user's "yes"), firmware commit `078ef9d`, `firmware/a8_pico_cart-v0.6-5b4be371.uf2` (md5 `5b4be37186667f653e5e02d2a7090e57`; ELF and map in `.superpowers/v06/`): v0.5.2 but for the number: the NES core of our own, MIT. What it has: [the manual's list](manual/Introduction.md#new-in-v06). Before it v0.5 of the same day (`51045da`, md5 `a48add87`) |
+| The test build | **v0.6.1** (`96579c7`, md5 `43b0dbbf5dd3dbc4fb38ec0b14c50d01`, `.superpowers/v061/`): two waterfall pictures, the toasters without bars and roll. **On cart 3** since 2026-12-30 23:41, not reported yet. **On cart 2: v0.5.2** (`0b07f4c`, md5 `d214ba860bb18a0e403864a108b3e55b`, `.superpowers/v052/`), the same but for the number. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5, and brought to v0.6: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
 **Settled by the user on the test builds** (no retest): the new NES core with cart 3's four games (v0.5.1), the NES's sound, Klax's and Punch-Out's "better than before" (v0.5.2), the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -23,8 +23,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 ## Next
 
 1. **The player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay: asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)). The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
-2. **Two waterfall pictures for the music player,** flat and 3D, in heat colours for the loudness: the user's idea of 2026-12-30. A mock-up in the Atari's dots and colours is drawn and shown (`.superpowers/waterfall/`: luminance lines of hue 2, hue lines 3, 2, 1 at luminance 6); building them waits for the user's yes. To check first: the time in a field, the room for the 3D one's past lines (`mu.vis` has 2 KB, nearly all of it in use).
-   With them, asked for by the user on 2026-12-30: **the flying toasters without the spectrum below them and without the phosphor saver's roll** (`toast`'s bars, `SKY`, `vis_frame`'s last lines, as Deep space; the manual's line on the roll too).
+2. **v0.6.1, on cart 3** (the two waterfalls, the toasters): the user's eyes on it. Released with the next version: then the manual's Music.md (seventeen pictures, eight sets of colours, the roll's line, a new `music.png`) and the README's two counts.
 3. **The NES core** is out in v0.6. What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it). The code: `FW/nes/` (nes.c, apu.c, nes.h), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
    A game that plays worse than in v0.5 is a fault of it: compare on the PC first (`tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`); Super Mario Bros 3 and Fire Hawk sit a line lower (by NESdev's pages ours is right).
 
@@ -125,7 +124,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - **Rules:** one path, the simplest; tight code, dense comments (say so in every brief for an agent that writes code); the real machines decide; retest only what failed.
 - **Before a build goes on the cart:** the gates in [DEVELOPMENT.md](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart), then the user's yes.
 - **Emulation and suites run on the network's machines, not on this PC** (hal9000 is the fastest), through the one line `~/.atari-bench/dispatch.py`: [DEVELOPMENT.md](DEVELOPMENT.md#the-bench). Agents too.
-- **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's changelog, the manual's page and its list of what the release hasn't got ("After v0.6: not released yet"; none now). At a release, read the known issues through ([Troubleshooting](manual/Troubleshooting.md), README): only what is still true.
+- **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's changelog, the manual's page and its list of what the release hasn't got ("After v0.6: not released yet"). At a release, read the known issues through ([Troubleshooting](manual/Troubleshooting.md), README): only what is still true.
 - **After a change to a document:** `python .superpowers/tools-2026-12-24/docs26/lnk.py .` (0 bad), `python tests/check_private.py .` (PASS); after one to the manual `python tools/mkmanual.py`.
 - Commits on the work branch only, small, the reason in the message.
 - **Sessions start in `source\A8PicoCart-NES`** (the user's remote can't change folders): its `CLAUDE.md` points here, every command begins with a `cd` to this folder.
@@ -140,7 +139,7 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 | **2** (volume 56217749) | **v0.5.2** since 2026-12-30 22:37 (v0.5.1 before), 360 files, 0.3 MB free (its backup: `2026-12-30-cart2-v0.5.1` in `cart-files\INDEX.tsv`, without the six new NES games: they are on the NAS). `\NES` 16 games, six of them new; for them `\7800` was taken off (cart 3 has all 26 files). `\2600` with `0 PADDLE TEST`, `\SMS` six paddle games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: the other `\SMS` games, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
-A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOLUME -Backup FOLDER` (it copies the files first), then eject. A cart still ejected from its last flash shows no drive, and the firmware takes no "load": `.superpowers/v051/flash4.ps1` flashes it by its time of arrival and sums the files after.
+A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOLUME -Backup FOLDER` (it copies the files first), then eject. A cart still ejected from its last flash shows no drive, and the firmware takes no "load": `.superpowers/v061/flash.ps1` flashes it by its time of arrival and sums the files after.
 
 ## Where things are
 

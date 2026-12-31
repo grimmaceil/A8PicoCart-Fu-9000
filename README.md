@@ -613,6 +613,8 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * videos on the music's player, `P` pauses one; `/CART.LOG`, a short log for bug reports.
 * 30 Dec 2026 - (Fu 9000) Release v0.6 (two test builds before it, the same day: [build by build](docs/TEST-LOG.md)):
   * a NES core of this fork's own, MIT: the same games, keys and saves, quicker, 33K smaller. Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC). Played on an Atari, a save included.
+* Since v0.6, in the test builds only ([build by build](docs/TEST-LOG.md)):
+  * two more pictures for the music, the tune's spectrum as a waterfall, flat and in 3D, loudness as heat; the flying toasters have the whole screen and don't roll any more. Not tried on an Atari yet.
 
 ## Credits
 
