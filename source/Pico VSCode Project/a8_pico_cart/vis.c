@@ -799,7 +799,7 @@ static int ridges(void)						// how far the newest is on its way to the next, 0-
 // left, the higher the brighter, in black, grey, the line's colour and white, a dither between; the ridge's own line is sharp. The colours wander down
 static void land(void)
 {
-	static const uint8_t tone[4] = {0, 2, 3, 1};		// (as changes of black, 3)
+	static const uint8_t tone[8] = {0, 0, 0, 2, 3, 1, 1, 1};		// (as changes of black, 3; the first two and the last two for the light's sake)
 	int f = ridges(), rows = mu.rows;
 	uint8_t hor[160];
 	memset(mu_row(0), 0xFF, rows * 40), memset(hor, rows, 160);
@@ -813,21 +813,20 @@ static void land(void)
 			if ((unsigned)at >= (NOTES - 1) * 256)
 				continue;
 			const uint8_t *n = h + (at >> 8);
-			int go = n[1] - n[0], l = n[0] + (go * (at & 255) >> 8), y = base - (l * tall >> 8), o = hor[x], bit = 6 - 2 * (x & 3), line = y + 1 + ((go < 0 ? -go : go) * d * tall >> 16);	// (line: as high as it climbs in a dot, so it has no gaps)
+			int go = n[1] - n[0], l = n[0] + (go * (at & 255) >> 8), y = base - (l * tall >> 8), o = hor[x], bit = 6 - 2 * (x & 3);
 			if (y < 0)
 				y = 0;
 			if (y >= o)
 				continue;
-			hor[x] = y, go = go > 40 ? 80 : go < -40 ? -80 : 2 * go;
-			int t = (base - o) * up + go * 256;			// the height at line o as l's, 1/256; and the light
-			uint8_t *r = (uint8_t *)mu_row(o) + (x >> 2);
-			for (; r -= 40, --o >= line; ) {
-				t += up;
-				int s = t < 0 ? 0 : (t * 3 + ((x ^ o) & 1 ? o & 1 ? 0x7000 : 0x9000 : o & 1 ? 0xB000 : 0x5000)) >> 16;
-				*r ^= tone[s > 3 ? 3 : s] << bit;
-			}
-			for (; o >= y; o--, r -= 40)
-				*r ^= tone[1 + (l > 40) + (l > 130)] << bit;
+			hor[x] = y, o = o > base ? base + 1 : o;	// (below its base black)
+			int line = y + ((go < 0 ? -go : go) * d * tall >> 16) + 1;	// (as high as it climbs in a dot: no gaps in it)
+			go = go > 40 ? 80 : go < -40 ? -80 : 2 * go;
+			uint32_t t = ((base - o) * up + go * 256) * 3 + 0x20000, dither = (x ^ o) & 1 ? o & 1 ? 0x9000 : 0x7000 : o & 1 ? 0x5000 : 0xB000;	// (the height at line o as l's, and the light)
+			uint8_t *r = (uint8_t *)mu_row(o) + (x >> 2) - 40, *end = (uint8_t *)mu_row(line);
+			for (; r >= end; r -= 40)
+				t += 3 * up, *r ^= tone[(t + dither) >> 16] << bit, dither ^= 0xE000;
+			for (end = (uint8_t *)mu_row(y), o = tone[3 + (l > 40) + (l > 130)] << bit; r >= end; r -= 40)
+				*r ^= o;
 		}
 	}
 }
