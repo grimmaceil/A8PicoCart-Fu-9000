@@ -41,7 +41,7 @@ the beginning.** Everything below works on an XL/XE too.
 
 ## After v0.5: not released yet
 
-In the test build, v0.5.1 (30 December 2026). The release, v0.5, doesn't have it:
+In the test builds only; the release, v0.5, doesn't have it:
 
 - **A new NES core**, this fork's own (not tried yet): the same games, keys and saves. Klax shows no wrong line any more, Alien Syndrome has its walls and scores, Kickle Cubicle starts.
   The old one's licence didn't go together with the rest of the firmware's; this one is free for all: [Credits](Credits.md).

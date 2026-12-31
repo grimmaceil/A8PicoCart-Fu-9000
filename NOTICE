@@ -45,7 +45,7 @@ taken it out (it is still in the history). The files:
 
 2. The NES core: this fork's own, MIT, FW/nes/
 
-nes.c, nes.h, apu.c: written for v0.5.1 from the NESdev wiki's pages,
+nes.c, nes.h, apu.c: written after v0.5 from the NESdev wiki's pages,
     https://www.nesdev.org/wiki/, each named where it is used. The 6502 is the
     5200 core's (FW/a5200/cpu52.h), the cartridges' boards FW/nes_video.c, this
     fork's own too. No emulator's code is in it. It was compared, picture by

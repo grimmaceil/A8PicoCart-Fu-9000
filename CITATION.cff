@@ -30,7 +30,7 @@ notes: >-
   listed in README.md (Credits) and NOTICE. It also plays
   games of six consoles. Atari 7800 (from v0.5): this fork's code in the shape
   of Ivan Vettori's Pi7800, under its GPL version 3. Atari 5200 (from v0.4.2): this fork's code, with
-  Altirra's 5200 BIOS replacement by Avery Lee. NES (from v0.5.1): this fork's code, from the NESdev
+  Altirra's 5200 BIOS replacement by Avery Lee. NES (after v0.5): this fork's code, from the NESdev
   wiki's pages; up to v0.5 InfoNES by Jay Kumogata, through pico-infones and
   pico-infonesPlus. Game Boy
   (from v0.3.23): Peanut-GB and the projects below it, MIT. Atari 2600 (from

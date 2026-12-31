@@ -9,7 +9,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, is at the same commit). Pushed up to v0.5 (2026-12-30: `main`, tag and release `v0.5`); what comes after it isn't |
 | The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On cart 3 since 2026-12-30; cart 2 has v0.4.2.34. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
-| The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`, on cart 2 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.5.1**, commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5` (`.superpowers/v051/u2/`): a NES core of our own. **On no cart yet, not pushed.** Before it v0.4.2.34 (`cac4f11`), on cart 2 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -22,17 +22,11 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 ## Next
 
-1. **The new NES core, our own, MIT: start here.** The user, 2026-12-30: "Is there another more open nes emulator for a future version?", then "start the new nes build". Nothing of it is begun.
-   - **Why:** today's core is InfoNES, GPL 2 only, by way of two Pico ports, GPL 3: a clash (NOTICE, section 8). Of its lines about half are the ports'. No permissive one is made for a chip this small: fixNES and ObaraEmmanuel/NES (MIT) and
-     LaiNES (BSD) are PC programs, agnes (MIT) has no sound. They are to compare with. **Nothing is copied or carried over from InfoNES or the ports, nor from any GPL emulator: written from NESdev's pages.**
-   - **Ours already:** the 6502, `FW/a5200/cpu52.h` (all opcodes; the 5200 and the 7800 run on it; `CPU_MEM` gives it a machine's memory; the NES's has no decimal mode); the boards and the views over flash, `FW/nes_video.c`; the picture and the sound
-     on the Atari, `nes_line`, `nes_sound`, `nes_frame` and the pads (`FW/nes_video.h`, `FW/session.c`); in `InfoNES_pAPU.cpp` only what `UPSTREAM.md`'s edits 22, 24 and 25 name; Arkanoid's knob (`FW/nes/nes_port.cpp`).
-     **To write:** the picture chip, the five voices with their IRQs, the frame's timing. The pattern to follow: `FW/a7800/` and its [design](superpowers/specs/2026-12-28-atari7800-design.md), about 650 lines beside the shared 6502, against 8,900 for the NES today.
-   - **To beat (v0.5):** `.ov_nes` 11.6 KB of RAM code and about 37 KB of flash for InfoNES; 16.7 ms a field at 250 MHz; a 6502 instruction 94 cycles in the mean ([where they go](superpowers/specs/2026-12-21-nes-cycle-budget-notes.md)). The sound and the picture are settled ("NES sounds good"):
-     **today's core stays in until the new one plays as well**, every game of the user's compared, picture and sound, and the time on a simulated M0+.
-   - **Tests at hand:** `tests/nes/` (the voices, the boards, the IRQs, the knob: the behaviour, from NESdev), `tests/sim/video_run.sh`'s NES lines, the core on a simulated M0+ (`tests/cores/arm.mjs`; the NES's harness `.superpowers/v0422/nesmean/arm/nesarm.cpp`). Games: `.superpowers/mend044/v05/games.txt`, `..\cart-files\NES`, the NAS (read only).
-   - First a design, then the build; test builds are v0.5.1 and on.
-2. **Cart 2:** v0.5 on the user's yes (it has v0.4.2.34, the same but for the number).
+1. **v0.5.1 on a cart, on the user's yes** ([question 2](#questions-for-the-user)): the NES core of our own, MIT, in place of InfoNES. The user, 2026-12-30: "start the new nes build". Built and measured, never on an Atari.
+   What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it: their word on it is still open). The code: `FW/nes/` (nes.c, apu.c, nes.h: 524 lines), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
+   - **To see and hear on the Atari:** the twelve NES games of cart 3 as in v0.5, their sound above all; Super Mario Bros 3 and Fire Hawk sit a line lower (by NESdev's pages ours is right); Arkanoid by paddle; a save (none in a NES game was ever tried on an Atari).
+   - A game that plays worse than in v0.5 is a fault of the new core: v0.5 is the way back until it is mended. Compare on the PC first: `tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`.
+2. **The next release** with it, on the user's word: its papers below.
 3. Then, all asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)): **the player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay. The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
 
 **A release's papers:** the version, the UF2 into `firmware/` (the old one stays in its tag), the README's table, block and changelog, the manual's list "New in", `NOTICE` section 8, `LICENSE`'s list of our files, `tools/mkmenupics.py`, `tools/manual-cover.html`, `CITATION.cff`, the PDF.
@@ -43,7 +37,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. v0.5 on cart 2: flash it?
+2. v0.5.1, the new NES core, on a cart: which one, 3 (its NES games are there) or 2? And is [its design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it.
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -68,7 +62,7 @@ Saved up while they are away; ask them together when they are at the PC.
 - Disks: Bruce Lee's ATX (a duplicate sector; CHKSUM one too low after the trap); Lemmings stops part way on the 800 ([atr-survey.md](atr-survey.md)). **Ali Baba is shelved by the user: no work on it.**
 - PHI2 wired to a 400's pin S: one read of $D500 right after the menu's bus scan comes late since v0.4.2 (another session's simulation, 2026-12-29); the menu goes on. Not chased.
 - SIC!'s register can't be read back at `$D5xx`. XL/XE: a `$D5xx` access right after another isn't counted (CAR 52, 69, 70).
-- NES: one wrong line in Klax; no 5B sound. Master System: two games stay black, 2D48C1D3 and 78BBB2EC. Game Boy and 2600: only the last key of a pause counts.
+- NES: no 5B sound; Stadium Events (`63968624`) is a damaged dump, black since v0.5.1 (World Class Track Meet is the same game, whole). Master System: two games stay black, 2D48C1D3 and 78BBB2EC. Game Boy and 2600: only the last key of a pause counts.
 - A console game's start runs the cartridge's flash check for nothing, 1.3 s a MB. RESET inside an XEX: 2 bytes. `flash_verdict.h` and its test serve nothing since USB `M` went.
 - **The bench:** on hal9000 Altirra hangs at its start now and then ("0 commands", a wall-clock timeout, other cases each time): void, not a failure. Rerun those.
 
@@ -87,8 +81,8 @@ Saved up while they are away; ask them together when they are at the PC.
 - NES: MMC5 (8 of the user's games) and the other boards refused. KSS tunes are built in without a name until a real file is at hand.
 
 **Waiting on others:** Robin Edwards' answer to [the drive's bug](https://github.com/robinhedwards/A8PicoCart/issues/26) (2026-12-13); [issue 2](https://github.com/grimmaceil/A8PicoCart-Fu-9000/issues/2), the licence of our
-code in the original's files: answered (MIT). InfoNES v0.93J is GPL-2 only and its Pico ports GPL-3 ([the facts](history/SESSION-2026-12-21-NES.md#the-licence-question-for-the-owner)): one question to its author would settle it; not asked.
-`NOTICE`, section 8, says it. The sample video is others' clip, without a licence: the user knows.
+code in the original's files: answered (MIT).
+The sample video is others' clip, without a licence: the user knows.
 
 ## Settled: read before any talk of clocks
 

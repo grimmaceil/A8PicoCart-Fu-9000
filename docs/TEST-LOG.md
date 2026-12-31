@@ -19,6 +19,16 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.5.1: a NES core of our own
+
+**Not on a cart yet, not pushed.** Commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5`. The user, 2026-12-30: "start the new nes build". InfoNES is out; the NES runs on this fork's own core, MIT, written from NESdev's pages
+([the design](superpowers/specs/2026-12-30-nes-core-design.md)). Nothing else changed but the version: the 5200's and 7800's code the same to the byte, all 36 timed bus loops as in v0.5.
+- **To try:** NES games, by ear above all; their pictures as in v0.5. A line lower: Super Mario Bros 3, Fire Hawk. Other than in v0.5: Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts. Stadium Events, a damaged dump, is black (World Class Track Meet is the same game).
+- **Measured** on a simulated Pico, the twelve games of the cart, 1,500 frames each: 6.2 to 7.3 ms a frame in the mean (v0.5: about 9), the slowest frame 12.6, none late with 10% on top. The firmware is 33K smaller; the NES's code in RAM 28,232 bytes (11.6K, the rest ran from the flash).
+- **Beside v0.5's core on the PC:** 857 NES files, 4,000 frames each on the same pads: 826 run, 31 are refused by both; two fail that ran in v0.5, Stadium Events and the Pro Action Replay (a cheat device that wants its own hardware).
+- **Suites:** the players' 155 runs, 0 unexpected; `run_tests`, `run_gb`, `run_vcs`, `run_zex`, `run_sms` rc 0; thirteen whole sessions of real NES games on this UF2 (Pac-Man, Galaga, Contra, Duck Hunt, Tetris, Super Mario Bros 3), picture and sound the PC core's byte for byte, 0 underruns, but Contra's picture, blank at the frame looked at.
+  The bus simulation (534 runs, 0 unexpected) and Altirra (0 failures in 6 parts) on `650c6c1`, the same but for one starting value in `nes.c`: there the odd frames were drawn, a frame later than in v0.5, found by those sessions.
+
 ## v0.5: the release, v0.4.2.34 under its name
 
 **Released 2026-12-30; on cart 3 since that evening** (442 files the same after it). Commit `51045da`, md5 `a48add877553a87a9bcb74dfb9ffa427`; the user, 2026-12-30: "Make it v0.5". The one line that differs from v0.4.2.34 is the version's; it is in the menu's banner whole again (a test build's last digits didn't fit).

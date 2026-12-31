@@ -182,7 +182,7 @@ How to play them: [manual/Console-Games.md](manual/Console-Games.md).
 `FW` = `source/Pico VSCode Project/a8_pico_cart`.
 
 - **Where:** `FW/nes/` (`nes.c`: the 6502's memory, the picture chip by lines, the frame, the pads; `apu.c`: the five voices; the 6502 itself is
-  `FW/a5200/cpu52.h`), our own since v0.5.1 ([the design](superpowers/specs/2026-12-30-nes-core-design.md));
+  `FW/a5200/cpu52.h`), our own after v0.5 ([the design](superpowers/specs/2026-12-30-nes-core-design.md));
   `FW/nes_video.c`/`.h` (pure C: the views over flash, the boards, grey,
   the packer, the sound level, the iNES check),
   `FW/session.c`/`.h` (the session on core 0, all the consoles'), `FW/vpad.c`/`.h` (the
