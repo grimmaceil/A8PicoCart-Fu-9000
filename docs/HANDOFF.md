@@ -7,7 +7,7 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, is at the same commit). Pushed up to v0.6 (2026-12-30: `main`, tag and release `v0.6`) |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, stands at `2349d5e`, before the NES core). Pushed up to v0.6 (2026-12-30: `main`, tag and release `v0.6`) |
 | The release | **v0.6** (2026-12-30, the user's "yes"), firmware commit `078ef9d`, `firmware/a8_pico_cart-v0.6-5b4be371.uf2` (md5 `5b4be37186667f653e5e02d2a7090e57`; ELF and map in `.superpowers/v06/`): v0.5.2 but for the number: the NES core of our own, MIT. On no cart yet. What it has: [the manual's list](manual/Introduction.md#new-in-v06). Before it v0.5 of the same day (`51045da`, md5 `a48add87`) |
 | The test build | None since v0.6. **On the carts: v0.5.2** (`0b07f4c`, md5 `d214ba860bb18a0e403864a108b3e55b`, `.superpowers/v052/`), the same but for the number. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5, and brought to v0.6: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
