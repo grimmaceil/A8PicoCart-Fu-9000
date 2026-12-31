@@ -299,7 +299,7 @@ int NES_START(nes_start)(const uint8_t hdr[16], const uint16_t *list, uintptr_t 
 	nes_map(hdr, list, base);
 	nes_nt(hdr[6] & 8 ? NT_4 : hdr[6] & 1 ? NT_V : NT_H);
 	S.wr = nes_on();
-	S.kn = nes_f & NES_LAT ? 34 : 33; S.od = S.pd = 1; S.h = 8; S.ov = 999; S.ev = NEVER;		/* (the chip fetches a 34th tile and doesn't show it: MMC2 sees it) */
+	S.draw = 1; S.kn = nes_f & NES_LAT ? 34 : 33; S.od = S.pd = 1; S.h = 8; S.ov = 999; S.ev = NEVER;		/* (the chip fetches a 34th tile and doesn't show it: MMC2 sees it) */
 	memset(S.pal, 0x0F, sizeof S.pal);		/* (a real one's differ: black) */
 	apu_init();
 	S.s = 0xFD; S.p = P_I; S.nz = 1; S.x = 7; S.pc = VEC(0xFFFC);

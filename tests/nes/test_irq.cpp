@@ -14,13 +14,14 @@
 #include <vector>
 #include "nes/nes.h"
 
-static int white, bad, frames, irqs, first[2];		// the running picture's first white line; the last two pictures'
+static int white, bad, frames, irqs, first[2], odd;		// the running picture's first white line; the last two pictures'; frames drawn that shouldn't be
 void nes_line(int y, const uint16_t *px) { if ((px[128] & 15) == 15 && y < white) white = y; else if ((px[128] & 15) == 0 && y > white) bad++; }
 void nes_line2(int, const uint16_t *) {}
 void nes_sound(int) {}
 int nes_frame(uint8_t pad[2], int drawn)
 {
 	pad[0] = pad[1] = 0;
+	odd += drawn == (frames & 1);		// (the even ones, the first too: a picture's two fields go out A, then B: cvideo.c; tests/sim/video_sim.mjs compares by it)
 	if (drawn)
 		first[0] = first[1], first[1] = white, white = 999;
 	if (frames == 4)
@@ -128,6 +129,7 @@ int main()
 	const code count = {0x58, 0xE6, 0x12, 0x4C, 0x01, 0xE1};
 	run(20, count, {0x8A, 0x48, 0x98, 0x48, 0xA0, 0x06, 0xA2, 0x00, 0xCA, 0xD0, 0xFD, 0x88, 0xD0, 0xFA, 0xA5, 0x12, 0x85, 0x13, 0x68, 0xA8, 0x68, 0xAA,
 		0x68, 0x40}, note), want("RTI", 20, irqs == 7 && nes_ram[0x14] == 0);
+	if (odd) printf("FAIL test_irq: %d frames drawn that shouldn't be, or not\n", odd), fails++;
 	printf("test_irq: %s (latches 0-255 to their line, a line later, the level, I, CLI, PLP, RTI, $E000)\n", fails ? "FAIL" : "PASS");
 	return fails != 0;
 }
