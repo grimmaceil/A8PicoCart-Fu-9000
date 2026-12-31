@@ -19,9 +19,21 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.6.2: the spectrum in fine dots, mountains, an isometric heat map; the phosphor saver's minutes
+
+**On cart 2** since 2026-12-31 00:08 (the user: "then flash attached cart", "flash"), 360 files, the same after it; v0.5.2 before. Commit `62aff7c`, md5 `a49335ab65b13e65bb263fae9265beb4`. Not reported yet.
+- **The user on v0.6.1:** "the water fall is underwhelming and it has nothing to do with water, the 3d should be isometric and like heat map colors where loudness is hot. Both should scroll twice as fast. 2d version in hires where bright is
+  louder and cycle the rainbow or other palletes"; then "your 3d waterfall is cool but should use more of the screens and at the very least more contrast .. the old look that is", "hires could do mountains well". So three pictures:
+- **Spectrum** (`spec`): mode E's 160 dots, a line's own colour, bright on the odd lines and dim on the even, with black, white and a dither: 25 steps of light. 4 lines in 3 fields (v0.6.1: 2).
+- **Mountains** (`land`): the old view from the front in the same 160 dots and 192 lines, black, grey, the line's colour and white. The front ridge is as wide as the screen, the last one three quarters of it (v0.6.1: 30%).
+- **Heat map** (`iso`): isometric, 40 notes by 16 ridges, straight between them; the height has the colour. It stands still, so it rolls. Both landscapes use one store of 16 ridges of 40 heights, a ridge every 3 fields: front to back in 0.8 s (v0.6.1: 1.5).
+- **The phosphor saver:** off, 5, 10, 15, 20, 30, 45 or 60 minutes (the user's list), in the byte that was its switch: 0 is still ten minutes, 1 off.
+- **Time** on the simulated Pico at worst: 1.4, 3.9 and 2.9 ms a field. The mountains took 5.2 before their inner loop had a table.
+- **Suites:** the music's 37 sessions on this UF2, 0 unexpected, all three pictures among them; the players' 155 and `run_tests`, `run_gb`, `run_vcs`, `run_zex`, `run_sms` on `4605795`, the same but for the mountains' loop: 0 unexpected, rc 0; `test_vis` again on this one, all 19 parts. The cartridges' engine is v0.6.1's line for line; stack and RAM checks pass.
+
 ## v0.6.1: two waterfall pictures, the toasters without bars
 
-**On cart 3** since 2026-12-30 23:41 (the user: "is cart flashed? flash"), 443 files, the same after it. Commit `96579c7`, md5 `43b0dbbf5dd3dbc4fb38ec0b14c50d01`. Not seen on an Atari yet.
+**On cart 3** since 2026-12-30 23:41 (the user: "is cart flashed? flash"), 443 files, the same after it. Commit `96579c7`, md5 `43b0dbbf5dd3dbc4fb38ec0b14c50d01`. **The user:** the flat one "underwhelming", the 3D one "cool"; both made anew in v0.6.2.
 - **A waterfall, flat and in 3D,** the user's idea ("2d and 3d with heat colors for the loudness"): the spectrum in 80 columns, 60 Hz to 6.5 kHz, a step every three fields. The flat one keeps no past of its own: each of the
   player's three buffers has it. The 3D one holds 30 ridges of 40 heights, which fills the pictures' 2,064 bytes. Heat is the eighth set of colours.
 - **An afterglow** of 2 of 16 levels a step: without it a tune with fast cuts scrolled by as 6.5 flashes a second (`test_vis`, `flash_limit`: 3 at most); 1.0 with it.

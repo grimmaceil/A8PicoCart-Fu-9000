@@ -43,8 +43,11 @@ the beginning.** Everything below works on an XL/XE too.
 
 In the test builds only; the rest of these pages describes v0.6.
 
-- **Two more pictures for the music,** after the fine scopes: a **waterfall** and a **3D fall**. Both show the tune's spectrum, low notes on the left, high ones on the right, and loudness as heat: black, red,
-  orange, yellow. The waterfall is seen from above, the newest line on top; the other is a landscape, the newest ridge in front. **Heat** is an eighth set of colours: the two begin with it and keep it until you press `C`.
+- **Three more pictures for the music,** after the fine scopes. All show the tune's spectrum as it goes by, the low notes on the left:
+  - **Spectrum:** from above, in fine dots, the newest line on top; the louder, the brighter. Every line takes the next of the palette's colours, the rainbow at first.
+  - **Mountains:** from the front, in fine dots, the newest ridge nearest, lit from the left.
+  - **Heat map:** isometric, the height and the colour are the loudness: blue is quiet, then violet, red, orange and yellow. It keeps **Heat,** an eighth set of colours, until you press `C`.
+- **The phosphor saver** can be set: off, or after 5, 10, 15, 20, 30, 45 or 60 minutes of the screen saver (`5m` to `60m`). It was on or off, and ten minutes; what you had stays.
 - **The flying toasters** have the whole screen, without the spectrum below them, and don't roll with the phosphor saver any more.
 
 ## New in v0.6
