@@ -109,8 +109,8 @@ void NOINL apu_run(void)
 void NOINL apu_line(void)
 {
 	apu_run(); int k = 114 - A.at; if (k) waves(k), A.sd += A.dm.lvl * k;
-	u32 s = 153 * A.sp + 85 * A.st + 99 * A.sn + 67 * A.sd; A.sp = A.st = A.sn = A.sd = 0; A.at = 0;
-	nes_sound(s * 575 >> 16);
+	int s = 153 * A.sp + 85 * A.st + 99 * A.sn + 67 * A.sd; A.sp = A.st = A.sn = A.sd = 0; A.at = 0;
+	nes_sound((s * 575 >> 16) - (A.off >> 8)); A.off -= A.off >> 8;		/* (the zero leaks back, 16 ms: under hearing) */
 }
 int apu_due(void)
 {
@@ -144,7 +144,10 @@ void NOINL apu_wr(u32 r, u32 v)
 	case 14: A.no.re = v; break;
 	case 15: A.no.start = 1; if (A.no.on) A.no.len = lens[v >> 3]; hush(); break;
 	case 16: A.dm.r10 = v; A.dm.rate = rates[v & 15]; if (!(v & 0x80)) NS.irq &= ~2; break;
-	case 17: A.dm.lvl = v & 127; break;
+	/* The samples' level by hand. A stream of writes is a sample the program plays (Punch-Out, Battletoads: every 117, 185 cycles). One that stands alone sets where the next
+	   sample starts, and its step is no sound but a click: Klax's, 122 to 0 before every hit, is past the Atari's 60 levels and took the voices beside it along. It moves the
+	   zero instead, the line's part before it too, so that the line's mean makes no step either */
+	case 17: { u32 now = NS.t0 + NS.x; int d = (v &= 127) - A.dm.lvl; if (now - A.dm.wt > 2000) A.sd += d * A.at, A.off += d * (67 << 8); A.dm.wt = now; A.dm.lvl = v; break; }
 	case 18: A.dm.r12 = v; break;
 	case 19: A.dm.r13 = v; break;
 	case 21: {

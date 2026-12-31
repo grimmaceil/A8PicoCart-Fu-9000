@@ -8,6 +8,9 @@
 // that the chip's sequencer doesn't (one, at these periods), at a note's end or the next one's start (the phase kept), each
 // note as long as its counter says; and periods 0 and 1, the sequencer running at 55.9 and 28 kHz, are the wave's mean,
 // 7.5 (APU Triangle: "ultrasonic frequencies are averaged into constant output at roughly half amplitude").
+// $4011, the sample channel's level written by the program, at every place in the line: a write that stands alone moves the zero and makes no step of its own (Klax:
+// 122 to 0 before every hit, more than the Atari's 60 levels: the voices beside it were cut off with it), what follows it does; a stream of them, a sample
+// played by hand (Punch-Out, Battletoads), is heard in full.
 // Usage: test_apu (exit 0: PASS)
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +24,7 @@ static const int len[32] = {10, 254, 20, 2, 40, 4, 80, 6, 160, 8, 60, 10, 14, 12
 	12, 16, 24, 18, 48, 20, 96, 22, 192, 24, 72, 26, 16, 28, 32, 30};
 static std::vector<int> s;			// the samples since the last case
 static int fails, left, test = -1;	// the case running, frames left of it
+static void play(int n, int wait, int v, int x) { nes_ram[0x11] = wait, nes_ram[0x12] = v, nes_ram[0x13] = x, nes_ram[0x10] = n; }	// the program: n writes of $4011, 5 x wait + 30 cycles apart, v and v ^ x by turns
 
 void nes_line(int, const uint16_t *) {}
 void nes_line2(int, const uint16_t *) {}
@@ -32,6 +36,13 @@ static void judge()
 	if (test == 4 || test > 38)
 		s.erase(s.begin(), s.begin() + 262);				// its linear counter loads at the next quarter frame
 	int n = s.size(), hi = 0, last = 0, at[16] = {}, odd = 0, bad = 0;
+	if (test > 40) {										// the triangle rests at 15: 2,550
+		int step = 0, lo = *std::min_element(s.begin() + 1310, s.end()), top = *std::max_element(s.begin() + 1310, s.end());
+		for (int i = 1; i < n; i++) step = std::max(step, abs(s[i] - s[i - 1]));
+		if (test == 41 ? step > 40 : top - lo < 40 * 67 - 60 || top - lo > 40 * 67 + 60)		// (the offset leaks away by 1/256 a line: 33 at most)
+			printf("FAIL test_apu: $4011 written %s: %s %d\n", test == 41 ? "alone" : "as a stream of 0 and 40", test == 41 ? "a step of" : "not 2,680 from top to bottom but", test == 41 ? step : top - lo), fails++;
+		return;
+	}
 	if (test > 38) {										// period 0, 1: every line 7.5 steps of 170
 		for (int v : s) bad += v != 1275;
 		if (bad)
@@ -87,21 +98,27 @@ int nes_frame(uint8_t pad[2], int)
 		static const int t[8] = {507, 451, 402, 379, 338, 301, 268, 253};	// length 127); $7F and length code 0, 5 by the length counter
 		reg(8, test == 37 ? 0x18 : 0x7F), reg(10, t[8 - left / 12] & 255), reg(11, t[8 - left / 12] >> 8 | (test == 37 ? 0x08 : 0x00));
 	}
+	if (test == 41 && left && left % 4 == 0)				// 0 to 127 and back, at another place in the line each time
+		play(1, 1 + left / 4 * 3, left / 4 & 1 ? 0 : 127, 0);
+	if (test == 42 && left == 14)							// (the case before has leaked away by then)
+		play(200, 20, 0, 40);
 	if (left--)
 		return 0;
 	if (test >= 0)
 		judge();
-	if (++test == 41)
+	if (++test == 43)
 		return 1;
 	reg(0x15, 0), reg(0x15, 5);								// pulse 1 and the triangle on, their counters 0
-	if (test == 4 || test > 38)
+	if (test > 40)
+		reg(0, 0x30), reg(8, 0);
+	else if (test == 4 || test > 38)
 		reg(0, 0x30), reg(8, 0xFF), reg(10, test == 4 ? 0x00 : test - 39), reg(11, test == 4 ? 0x02 : 0x00);	// the pulse's volume 0; the triangle held, period 512; 0, 1
 	else if (test > 36)
 		reg(0, 0x30);
 	else
 		reg(8, 0), reg(0, test < 4 ? test << 6 | 0x3F : 0x9F),	// a duty held at volume 15; or 50 %, its length running
 		reg(1, 0x08), reg(2, 0x00), reg(3, test < 4 ? 0x01 : (test - 5) << 3 | 1);	// period 256: 437 Hz
-	left = test < 5 || test > 38 ? 20 : test > 36 ? 96 : len[test - 5] / 2 + 3;
+	left = test == 41 ? 100 : test < 5 || test > 38 ? 20 : test > 36 ? 96 : len[test - 5] / 2 + 3;
 	s.clear();
 	return 0;
 }
@@ -110,12 +127,13 @@ int main()
 {
 	static uint8_t img[16 + 16384 + 8192] = "NES\x1A\x01\x01";
 	static uint16_t list[NES_SECTORS];
-	memcpy(img + 16, "\x78\x4C\x01\xC0", 4);				// SEI, JMP to itself
+	// SEI; L: LDA $10, BEQ L; LDX $11; W: DEX, BNE W; LDA $12, STA $4011, EOR $13, STA $12; DEC $10; JMP L (play)
+	memcpy(img + 16, "\x78\xA5\x10\xF0\xFC\xA6\x11\xCA\xD0\xFD\xA5\x12\x8D\x11\x40\x45\x13\x85\x12\xC6\x10\x4C\x01\xC0", 24);
 	memcpy(img + 16 + 0x3FFA, "\x00\xC0\x00\xC0\x00\xC0", 6);
 	for (unsigned k = 0; k < (sizeof img + 511) / 512; k++) list[k] = k;
 	if (nes_check(img, sizeof img) || nes_start(img, list, (uintptr_t)img))
 		return puts("test_apu: the made-up file refused"), 1;
 	nes_main();
-	puts(fails ? "test_apu: FAIL" : "test_apu: PASS (4 duties, the triangle, 32 lengths, the halted triangle's step, periods 0 and 1)");
+	puts(fails ? "test_apu: FAIL" : "test_apu: PASS (4 duties, the triangle, 32 lengths, the halted triangle's step, periods 0 and 1, $4011 alone and as a stream)");
 	return fails != 0;
 }

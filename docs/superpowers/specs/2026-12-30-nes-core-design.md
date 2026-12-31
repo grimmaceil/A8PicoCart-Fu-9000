@@ -42,6 +42,8 @@ sprite 0's hit; **a write that changes the picture first draws the line up to th
 **The sound.** Each voice steps its own timer through the line and adds up what it puts out: the mean over the line, exactly, without the phase arithmetic of today's core. A write to a
 register first brings the voices up to that cycle. The voices get the Atari line's 114 cycles, so that the pitch stays right; the frame counter and the sample channel run on
 the 6502's cycles, since programs time by them. The weights of the voices stay ("NES sounds good").
+`$4011`, the sample channel's level by hand: a stream of writes (under 2,000 cycles apart) is a sample and is heard; one that stands alone moves the zero of the samples, and makes no step. The
+user on Klax, 2026-12-30: "bit banging all the audio". It writes 0 before every hit, from 122: 80 of the player's levels, which has 60, so the voices beside it were cut off with it.
 
 **Boards.** `nes_video.c` keeps them; the names it took from InfoNES go. The counters say when they will hit, so their interrupt comes in its cycle, not at the next line. MMC3's clock
 comes by the chip's rule: dot 260 with the sprites' tiles at `$1000`, dot 324 with the background's there, none with both in one table.

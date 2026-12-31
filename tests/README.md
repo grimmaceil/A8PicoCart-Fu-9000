@@ -789,6 +789,7 @@ Made-up files, no game's code:
   counters of RAMBO-1, H3001 and FME-7, RAMBO-1's by lines 4 cycles after MMC3's; mapper 71's sprite 0.
 - **`nes/test_apu.cpp`**: the sound by its registers against NESdev's: the four duties, the triangle's sixteen levels,
   the 32 note lengths, the halted triangle staying on its step.
+  `$4011` written alone makes no step, at any place in the line; a stream of writes is heard in full (Klax; Punch-Out).
 - **`nes/test_mean.cpp`**: a scan line's sound sample is its voice's mean over that line, not a point of it (a point
   makes false tones): the pulses, the triangle and the noise against the chip's voice stepped every CPU cycle; and each
   note's pitch within 1 cent of NESdev's.

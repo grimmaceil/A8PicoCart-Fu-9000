@@ -40,11 +40,12 @@ void apu_run(void); void apu_wr(u32 r, u32 v); u32 apu_rd(void); void apu_line(v
 typedef struct { u8 r0, r1, len, on, start, div, dec, pos, swd, swr, v; u16 t; int c; } pulse_t;	/* v: the volume it gives now; c: cycles left in its step */
 typedef struct {
 	int at, seq; u8 i, r17;			/* the line's cycle the voices are at; the frame counter: cycles to its next step, which, $4017 */
+	int off;						/* where the samples' zero is, x 67 x 256 (apu_wr, $4011) */
 	u32 sp, st, sn, sd;				/* the line's sums, level x cycles: both pulses, the triangle (halves), the noise, the samples */
 	pulse_t p[2];
 	struct { u8 r8, len, on, lin, rel, pos; u16 t; int c; } tr;
 	struct { u8 r0, re, len, on, start, div, dec, v; u16 sr; int c; } no;
-	struct { u8 r10, r12, r13, lvl, sh, bits, sil, buf, full; u16 ad, left, rate; int c; } dm;
+	struct { u8 r10, r12, r13, lvl, sh, bits, sil, buf, full; u16 ad, left, rate; int c; u32 wt; } dm;	/* wt: when $4011 was last written */
 } apu_t;
 extern apu_t AP;
 #ifdef __cplusplus
