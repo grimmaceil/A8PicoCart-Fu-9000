@@ -17,6 +17,7 @@ a 400/800, and that was just the beginning:**
 | 27 December, v0.4.2 (released) | [Atari 5200 games](#games-of-other-consoles) in full colour; an Atari with 16K starts by itself |
 | 30 December, v0.5 (released) | [Music with controls](#music), an equalizer, playlists and screen savers; [Atari 7800 games](#games-of-other-consoles) in full colour, a settings menu, saved games and paddles for the consoles; better sound |
 | 30 December, v0.6 (released) | The NES games run on a core of this fork's own, under the MIT licence. Three games mended |
+| 31 December, v0.7 (released) | Three more pictures for the music, drawn from its spectrum |
 
 > **For the Atari, 400 to XE:** [64 cartridge types](#cartridges), 2K to 4 MB, 30 more than the
 > original; [disks, tapes and programs](#disks-tapes-and-programs); a printer, a text reader and
@@ -30,14 +31,16 @@ a 400/800, and that was just the beginning:**
 > follows below. Same PCB and purple Pico clone as the original: only the
 > firmware changes.
 >
-> **The release is v0.6** (2026-12-30):
-> [`firmware/a8_pico_cart-v0.6-5b4be371.uf2`](firmware/a8_pico_cart-v0.6-5b4be371.uf2),
-> md5 `5b4be37186667f653e5e02d2a7090e57`, the only firmware file in
+> **The release is v0.7** (2026-12-31):
+> [`firmware/a8_pico_cart-v0.7-615220c2.uf2`](firmware/a8_pico_cart-v0.7-615220c2.uf2),
+> md5 `615220c20473480fea466378d9f86452`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
-> New since v0.5, of the same day: **the NES games run on a core of this fork's own**, MIT, in place of one whose two versions of the GPL can't be given away together.
-> The same games, keys and saves; Klax, Alien Syndrome and Kickle Cubicle are mended. For the Atari itself v0.6 is v0.5.
+> New since v0.6: three more pictures for the music, **Spectrum**, **Mountains** and **Heat map**, a phosphor saver of 5 to 60 minutes, and flying toasters on the whole screen. All else is v0.6.
 >
-> New since v0.4.2, all of it in v0.6:
+> New since v0.5: **the NES games run on a core of this fork's own**, MIT, in place of one whose two versions of the GPL can't be given away together.
+> The same games, keys and saves; Klax, Alien Syndrome and Kickle Cubicle are mended. 
+>
+> New since v0.4.2, all of it in v0.7:
 >
 > - **Music with controls:** an equalizer, high and low pass, back and on in a tune, a loop, playlists, the folder's list with the music going on, and fifteen pictures
 >   that are screen savers too, in the menu as well ([keys](#music)).
@@ -46,7 +49,7 @@ a 400/800, and that was just the beginning:**
 >   NES and the Master System; and `-` `=` for a Game Boy that is too bright on a TV.
 > - **Clearer sound** everywhere, and the Atari 5200's games mended.
 >
-> All of it: [New in v0.6](#new-in-v06) and [in v0.5](#new-in-v05). Version by version: the [Changelog](#changelog).
+> All of it: [New in v0.7](#new-in-v07), [in v0.6](#new-in-v06) and [in v0.5](#new-in-v05). Version by version: the [Changelog](#changelog).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in
@@ -59,7 +62,7 @@ a 400/800, and that was just the beginning:**
 > `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files,
 > your music, and the consoles' `.A78`, `.A52`, `.A26`, `.NES`, `.GB`, `.GBC` and `.SMS` there, in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
-> take the [upgrade steps](#upgrading-to-v06) instead:** the drive is made
+> take the [upgrade steps](#upgrading-to-v07) instead:** the drive is made
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
@@ -69,7 +72,12 @@ a 400/800, and that was just the beginning:**
 ![The menu after power-on, on an 800XL](images/manual/menu-root.png)
 
 None of this is in the original A8PicoCart (upstream's last firmware, 2023-10-29). It is all in the
-release, v0.6.
+release, v0.7.
+
+### New in v0.7
+
+- **Three more pictures for the music,** out of the tune's spectrum: Spectrum, Mountains, Heat map; the phosphor saver off, or after 5 to 60 minutes; the flying toasters have the whole screen.
+- Nothing else has changed: cartridges, disks, tapes, videos and the consoles' games are v0.6's.
 
 ### New in v0.6
 
@@ -271,7 +279,7 @@ All of it, which cartridges play, and **whose work the emulators are, with links
   full drive a write could land on another file's sector, without an
   error. The drive is now 30,600 sectors, and a write that finds no room
   fails with a write error on the PC. (This is why the drive must be made
-  again once when upgrading: [the steps](#upgrading-to-v06).)
+  again once when upgrading: [the steps](#upgrading-to-v07).)
 - It outlives a power cut while the cart writes.
 - A new drive gets the folders `/BASIC-ROM` and `/PRINTER`.
 
@@ -297,6 +305,8 @@ All of it, which cartridges play, and **whose work the emulators are, with links
 
 On the user's Ataris: an 800 (OS rev. B NTSC, with 48K, 32K and 16K) and an 800XL (64K, XL OS rev. 2). Each feature's last
 result, machine by machine: [docs/400-800-PORT.md](docs/400-800-PORT.md#status); build by build: [docs/TEST-LOG.md](docs/TEST-LOG.md).
+
+**v0.7** (2026-12-31): "looks good", of its last test build, v0.6.2, the same but for the number. The suites pass: 534 simulated sessions of cartridges and disks, 155 of videos, music and console games, and the Altirra suite, without a failure.
 
 **v0.6** (2026-12-30): "everything you had me test works", "zelda kept my name", "Punch out sounds better than before", of its last test builds, the same but for the number: NES games, among them Super Mario Bros / Duck Hunt,
 Arkanoid by paddle, Millipede and Marble Madness by trak-ball, Battletoads, Mega Man 2, Punch-Out and Klax. On a PC 826 NES games ran beside v0.5's core, 4,000 pictures each. The suites pass: 534 simulated sessions of cartridges and
@@ -422,11 +432,11 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.6. The full manual, with every
+How to use what the fork adds, as of v0.7. The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
-### Upgrading to v0.6
+### Upgrading to v0.7
 
 From v0.2.2, from upstream's own firmware, or from any build before
 v0.2.23 (their drive has 30,716 sectors; v0.3's and later ones 30,600), the drive
@@ -435,7 +445,7 @@ must be made again once:
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash** v0.6 ([firmware/README.md](firmware/README.md), "Flashing",
+2. **Flash** v0.7 ([firmware/README.md](firmware/README.md), "Flashing",
    steps 1-3; copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
@@ -613,7 +623,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * videos on the music's player, `P` pauses one; `/CART.LOG`, a short log for bug reports.
 * 30 Dec 2026 - (Fu 9000) Release v0.6 (two test builds before it, the same day: [build by build](docs/TEST-LOG.md)):
   * a NES core of this fork's own, MIT: the same games, keys and saves, quicker, 33K smaller. Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC). Played on an Atari, a save included.
-* Since v0.6, in the test builds only ([build by build](docs/TEST-LOG.md)):
+* 31 Dec 2026 - (Fu 9000) Release v0.7 (two test builds before it: [build by build](docs/TEST-LOG.md)):
   * three more pictures for the music out of the tune's spectrum, **Spectrum**, **Mountains** and an isometric **Heat map**; the phosphor saver off or after 5 to 60 minutes; the flying toasters have the whole screen and don't roll any more.
 
 ## Credits

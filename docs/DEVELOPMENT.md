@@ -60,7 +60,7 @@ different days differ by one byte.
 banner (top left: `banner.c`; seven characters fit its box, so of a test build's `v0.4.2.12` the end isn't seen), and
 `build.sh` also writes the UF2 as `build/a8_pico_cart-VERSION.uf2`; a release
 in `firmware/` takes that name. A test build is one up in the last number; a
-release is a plain version of the user's choosing (v0.2.2, v0.3, v0.4, v0.4.1, v0.4.2, v0.5, v0.6), pushed
+release is a plain version of the user's choosing (v0.2.2, v0.3, v0.4, v0.4.1, v0.4.2, v0.5, v0.6, v0.7), pushed
 only on the user's explicit OK after a test. Every build that was flashed is kept outside
 git with its ELF and map, named by version and md5.
 

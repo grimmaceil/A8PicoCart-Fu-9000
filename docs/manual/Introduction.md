@@ -13,9 +13,9 @@ the beginning.** Everything below works on an XL/XE too.
 
 ![The menu](../../images/manual/menu-root.png)
 
-**The current release is v0.6** (30 December 2026):
+**The current release is v0.7** (31 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.6-5b4be371.uf2`). These pages are its manual; the same pages make `A8PicoCart Manual.pdf` in the repository.
+(`a8_pico_cart-v0.7-615220c2.uf2`). These pages are its manual; the same pages make `A8PicoCart Manual.pdf` in the repository.
 
 ## What it does
 
@@ -39,9 +39,7 @@ the beginning.** Everything below works on an XL/XE too.
 
 "Tried" below means on a real Atari: an NTSC 800 and an NTSC 800XL. No PAL Atari has run it yet.
 
-## After v0.6: not released yet
-
-In the test builds only; the rest of these pages describes v0.6.
+## New in v0.7
 
 - **Three more pictures for the music,** after the fine scopes. All show the tune's spectrum as it goes by, the low notes on the left:
   - **Spectrum:** from above, in fine dots, the newest line on top; the louder, the brighter. Every line takes the next of the palette's colours, the rainbow at first.
@@ -49,6 +47,8 @@ In the test builds only; the rest of these pages describes v0.6.
   - **Heat map:** isometric, the height and the colour are the loudness: blue is quiet, then violet, red, orange and yellow. It keeps **Heat,** an eighth set of colours, until you press `C`.
 - **The phosphor saver** can be set: off, or after 5, 10, 15, 20, 30, 45 or 60 minutes of the screen saver (`5m` to `60m`). It was on or off, and ten minutes; what you had stays.
 - **The flying toasters** have the whole screen, without the spectrum below them, and don't roll with the phosphor saver any more.
+
+Everything else is v0.6's. [What is known of the NES games](Console-Games.md#nes-cartridges) is written down anew.
 
 ## New in v0.6
 
@@ -125,7 +125,7 @@ save. Which controllers are proven: [the list](Console-Games.md#controllers-that
 - 48K for a 32K 400/800 under cartridges too.
 - The USB drive no longer damages files on a much-used, nearly full drive.
   **Coming from v0.2.2, the original firmware or a build before v0.2.23,
-  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v06)**:
+  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v07)**:
   the drive is made again once.
 - Street Fighter II (sf2) runs right on the XL/XE.
 

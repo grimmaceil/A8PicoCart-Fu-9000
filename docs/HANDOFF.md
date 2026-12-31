@@ -7,10 +7,10 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, stands at `2349d5e`, before the NES core). Pushed up to v0.6.2's papers (2026-12-31, `main`; the tag and release are `v0.6`, 2026-12-30) |
-| The release | **v0.6** (2026-12-30, the user's "yes"), firmware commit `078ef9d`, `firmware/a8_pico_cart-v0.6-5b4be371.uf2` (md5 `5b4be37186667f653e5e02d2a7090e57`; ELF and map in `.superpowers/v06/`): v0.5.2 but for the number: the NES core of our own, MIT. What it has: [the manual's list](manual/Introduction.md#new-in-v06). Before it v0.5 of the same day (`51045da`, md5 `a48add87`) |
-| The test build | **v0.6.2** (`62aff7c`, md5 `a49335ab65b13e65bb263fae9265beb4`, `.superpowers/v062b/`): three pictures out of the spectrum (Spectrum, Mountains, Heat map), the phosphor saver off or 5 to 60 minutes. **On cart 2** since 2026-12-31 00:08, "looks good". **On cart 3: v0.6.1** (`96579c7`, md5 `43b0dbbf5dd3dbc4fb38ec0b14c50d01`), its two waterfalls replaced in v0.6.2. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
-| The documents | Gone through against the code on 2026-12-30, for v0.5, and brought to v0.6: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, stands at `2349d5e`, before the NES core). Pushed up to v0.7 (2026-12-31: `main`, tag and release `v0.7`) |
+| The release | **v0.7** (2026-12-31, the user's "Yes"), firmware commit `5e1bd87`, `firmware/a8_pico_cart-v0.7-615220c2.uf2` (md5 `615220c20473480fea466378d9f86452`; ELF and map in `.superpowers/v07/`): v0.6.2 but for the number. On cart 3. What it has: [the manual's list](manual/Introduction.md#new-in-v07). Before it v0.6 (`078ef9d`, md5 `5b4be371`) and v0.5 (`51045da`, md5 `a48add87`), both of 2026-12-30 |
+| The test build | None since v0.7. **On cart 2: v0.6.2** (`62aff7c`, md5 `a49335ab65b13e65bb263fae9265beb4`, `.superpowers/v062b/`), the same but for the number, "looks good". v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The documents | Gone through against the code on 2026-12-30, for v0.5, and brought to v0.7, the NES pages anew: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
 **Settled by the user on the test builds** (no retest): the new NES core with cart 3's four games (v0.5.1), the NES's sound, Klax's and Punch-Out's "better than before" (v0.5.2), the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
 Tower Toppler "better", saves both ways (Super Mario Land 2 on the 800XL), RESET from a game, the two MED 4 tunes play, a trak-ball in
@@ -23,7 +23,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 ## Next
 
 1. **The player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay: asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)). The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
-2. **v0.6.2, on cart 2:** "looks good" (the user, 2026-12-31): settled. The code: `vis.c`'s `spec`, `land`, `iso`; drawn on the PC by `.superpowers/waterfall/draw.sh` and `look.py`. Then onto cart 3, with its own yes. Released with the next version: then the manual's Music.md (eighteen pictures, eight sets of colours, the roll's lines, the saver's row, a new `music.png`) and the README's two counts.
+2. **The three pictures of v0.7** are settled ("looks good"). The code: `vis.c`'s `spec`, `land`, `iso`; drawn on the PC by `.superpowers/waterfall/draw.sh` and `look.py`. **The manual's Music.md stays as it is, the user's word (2026-12-31: "no doc updates for screen scavers")**: it knows fifteen pictures, seven sets of colours, the saver on or off; what is new stands in [New in v0.7](manual/Introduction.md#new-in-v07) alone.
 3. **The NES core** is out in v0.6. What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it). The code: `FW/nes/` (nes.c, apu.c, nes.h), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
    A game that plays worse than in v0.5 is a fault of it: compare on the PC first (`tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`); Super Mario Bros 3 and Fire Hawk sit a line lower (by NESdev's pages ours is right).
 
@@ -35,7 +35,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. Is [the NES core's design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it. Contra's drums on v0.5.2 (a little cleaner): still good? And v0.6.2 onto cart 3?
+2. Is [the NES core's design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it. Contra's drums on v0.5.2 (a little cleaner): still good? And v0.7 onto cart 2 (it has v0.6.2, the same but for the number)?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -135,8 +135,8 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.6** since 2026-12-30 23:21 (v0.5.2 before), 443 files, 0.4 MB free (its backup: the lines `2026-12-30-cart3-v0.5.2` of `cart-files\INDEX.tsv`, the files in the pool there). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
-| **2** (volume 56217749) | **v0.5.2** since 2026-12-30 22:37 (v0.5.1 before), 360 files, 0.3 MB free (its backup: `2026-12-30-cart2-v0.5.1` in `cart-files\INDEX.tsv`, without the six new NES games: they are on the NAS). `\NES` 16 games, six of them new; for them `\7800` was taken off (cart 3 has all 26 files). `\2600` with `0 PADDLE TEST`, `\SMS` six paddle games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: the other `\SMS` games, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
+| **3** (volume 562177BD) | **v0.7** since 2026-12-31 10:13 (v0.6.1 before), 443 files, 0.4 MB free (its backup: the lines `2026-12-31-cart3-v0.6.1` of `cart-files\INDEX.tsv`, the files in the pool there). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
+| **2** (volume 56217749) | **v0.6.2** since 2026-12-31 00:08 (v0.5.2 before), 360 files, 0.3 MB free (its backup: `2026-12-31-cart2-v0.5.2` in `cart-files\INDEX.tsv`, all of it). `\NES` 16 games, six of them new; for them `\7800` was taken off (cart 3 has all 26 files). `\2600` with `0 PADDLE TEST`, `\SMS` six paddle games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: the other `\SMS` games, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
 A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOLUME -Backup FOLDER` (it copies the files first), then eject. A cart still ejected from its last flash shows no drive, and the firmware takes no "load": `.superpowers/v061/flash.ps1` flashes it by its time of arrival and sums the files after.

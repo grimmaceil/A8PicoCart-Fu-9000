@@ -204,7 +204,17 @@ colours are the Atari's own. It can have 25 of them on a line where the Atari ha
 
 ### NES cartridges
 
-The iNES header's mapper number says which board the game was on.
+The Pico runs the game and its picture chip, on a core of this fork's own (from v0.6); **your Atari shows it in grey, and POKEY plays its five voices**, the samples too.
+
+- **Files:** `.NES` with the iNES header, up to 1 MB, without a trainer.
+- **Played on a real Atari:** Super Mario Bros / Duck Hunt, Super Mario Bros 3, The Legend of Zelda (its save too), Mega Man 2, Punch-Out, Battletoads, Contra, Klax, Alien Syndrome, Batman: Return of
+  the Joker, Tetris, Galaga, Pac-Man; Arkanoid by paddle, Millipede and Marble Madness by trak-ball.
+- **Of 857 files tried on a PC,** 4,000 pictures each, the cart has the board of 826, and all but three of those run: a damaged dump of Stadium Events (World Class Track Meet is the same
+  game), a changed one of Krazy Kreatures, and the Pro Action Replay, a cheat device.
+- **The picture:** every second one of the NES's is shown, about 30 a second; the game itself keeps its full speed. A split screen (a score that stands still over a moving field) is where the NES has it.
+- **Samples:** a game can play them by the chip or by hand, as Punch-Out, Battletoads and Klax do. Both are heard.
+
+The header's mapper number says which board the game was on.
 
 | Mapper | Board, games |
 |---|---|
@@ -223,7 +233,7 @@ The iNES header's mapper number says which board the game was on.
 
 Not there: MMC5 (Castlevania III, Koei's games), Sunsoft-4 (After Burner) and the rest; `.FDS`
 and `.UNF` files. (`.NSF` files are [music](Music.md).) On an Atari
-mappers 0-4, 7, 64 and 66 have played; the others in tests on a PC.
+mappers 0-4, 7, 9, 64, 66, 69 and 158 have played; the others in tests on a PC.
 
 ### Game Boy cartridges
 

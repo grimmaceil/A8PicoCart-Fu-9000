@@ -1,6 +1,6 @@
 # Firmware
 
-The releases only: v0.6 is the newest. Older ones are in the repository's tags (`v0.5`, `v0.4.2`, `v0.4.1`, `v0.4`, `v0.3`, `v0.2.2`).
+The releases only: v0.7 is the newest. Older ones are in the repository's tags (`v0.6`, `v0.5`, `v0.4.2`, `v0.4.1`, `v0.4`, `v0.3`, `v0.2.2`).
 
 **WARNING, Atari 800: never put this cart in the 800's RIGHT slot.** The right slot puts the 800's 5V clock (Ø2) on the pin where the cart's Pico drives RD4, a 3.3V pin wired straight to the cartridge edge: the Pico gets fried. (Nothing works there anyway: the right slot has no $A000-$BFFF select, so no menu.) Use the LEFT slot only, and keep the right slot empty: a cartridge there ties RD4 to +5V, which can damage the Pico too.
 
@@ -25,7 +25,7 @@ is made again, so it has to be erased once.
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash v0.6** ([Flashing](#flashing), steps 1-3, below; copy no files
+2. **Flash v0.7** ([Flashing](#flashing), steps 1-3, below; copy no files
    yet).
 3. **The flash reset:** put the cart in the Atari, hold the fire button on
    joystick 1 while switching the Atari on, then press `R` at
@@ -42,20 +42,25 @@ The firmware of A8PicoCart Fu 9000, a fork of Robin Edwards'
 Running on a 400/800 was just the beginning: [how it grew](../README.md).
 (The cart's USB drive keeps the original's name, `A8-PICOCART`.)
 
-## Release v0.6 (2026-12-30)
+## Release v0.7 (2026-12-31)
 
-Download [`a8_pico_cart-v0.6-5b4be371.uf2`](a8_pico_cart-v0.6-5b4be371.uf2)
-(md5 `5b4be37186667f653e5e02d2a7090e57`), the only firmware file here.
+Download [`a8_pico_cart-v0.7-615220c2.uf2`](a8_pico_cart-v0.7-615220c2.uf2)
+(md5 `615220c20473480fea466378d9f86452`), the only firmware file here.
 
-Tried on the user's Atari as its last test builds, the same but for the number
+Tried on the user's Atari as its last test build, the same but for the number
 ([../README.md](../README.md#what-was-tested)).
 
-What's new since v0.5:
+What's new since v0.6:
+
+- **three more pictures for the music**, out of the tune's spectrum: Spectrum, Mountains, Heat map; the phosphor saver off, or after 5 to 60 minutes; the
+  flying toasters have the whole screen.
+
+Everything else is v0.6's.
+
+New in v0.6, since v0.5:
 
 - **the NES games run on a core of this fork's own**, MIT: the same games, keys and saves; Klax, Alien Syndrome and
   Kickle Cubicle mended.
-
-Everything else is v0.5's.
 
 New in v0.5, since v0.4.2:
 
@@ -125,10 +130,10 @@ To make your own: [../tools/a8video/README.md](../tools/a8video/README.md).
    let go. A drive called `RPI-RP2` appears.
    - Already running this firmware? Then it goes without the button, and the
      case stays shut: [Flashing without BOOTSEL](#flashing-without-bootsel).
-3. **Copy the release's UF2, `a8_pico_cart-v0.6-5b4be371.uf2`, to
+3. **Copy the release's UF2, `a8_pico_cart-v0.7-615220c2.uf2`, to
    `RPI-RP2`.** The Pico restarts by itself and comes back as a drive
    called `A8-PICOCART`. Files already on the cart stay there: flashing
-   doesn't touch them. (Going from a build before v0.2.23 to v0.6, the
+   doesn't touch them. (Going from a build before v0.2.23 to v0.7, the
    drive must be made again once: the upgrade steps above, with the flash
    reset before any file goes back.)
 4. **Copy your files to `A8-PICOCART`**: `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`,
@@ -162,9 +167,9 @@ BOOTSEL as above: that always works.
 `B` to the cart's serial port (`/dev/ttyACM0` or `/dev/cu.usbmodem...`, any
 speed), copy the UF2 to `RPI-RP2`.
 
-To check the download: `certutil -hashfile a8_pico_cart-v0.6-5b4be371.uf2 MD5`
-(Windows) or `md5sum a8_pico_cart-v0.6-5b4be371.uf2` (Linux/macOS) should
-print `5b4be37186667f653e5e02d2a7090e57`.
+To check the download: `certutil -hashfile a8_pico_cart-v0.7-615220c2.uf2 MD5`
+(Windows) or `md5sum a8_pico_cart-v0.7-615220c2.uf2` (Linux/macOS) should
+print `615220c20473480fea466378d9f86452`.
 
 ## Using it
 

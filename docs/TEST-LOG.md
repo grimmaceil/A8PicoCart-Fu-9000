@@ -19,6 +19,12 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.7: the release, v0.6.2 but for the number
+
+The user, 2026-12-31, of v0.6.2: "looks good, push"; asked whether it should be published: "Yes no doc updates for screen scavers but update nes". So the manual's Music.md stays, and the NES pages have what was played and what the whole set showed.
+Firmware commit `5e1bd87`, md5 `615220c20473480fea466378d9f86452`, `firmware/a8_pico_cart-v0.7-615220c2.uf2`; 31 bytes other than v0.6.2's. **On cart 3** since 2026-12-31 10:13 (the user: "flash the cart now"), 443 files, the same after it; v0.6.1 before. Not reported yet.
+- **Suites, on this UF2:** the bus simulation 534 runs, 0 unexpected; the players' 155 runs, 0 unexpected; Altirra 0 failures in 6 parts; `run_tests`, `run_gb`, `run_vcs`, `run_zex`, `run_sms` rc 0; Klax in eight ways, Zelda, Battletoads, Contra and Punch-Out as whole sessions, picture and sound the PC core's byte for byte, 0 underruns (Contra and Punch-Out at their first picture that isn't blank, 120 and 208: v0.6 had only their sound compared). The ELF's gates pass: the timed loops, no flash from RAM code, the stack.
+
 ## v0.6.2: the spectrum in fine dots, mountains, an isometric heat map; the phosphor saver's minutes
 
 **On cart 2** since 2026-12-31 00:08 (the user: "then flash attached cart", "flash"), 360 files, the same after it; v0.5.2 before. Commit `62aff7c`, md5 `a49335ab65b13e65bb263fae9265beb4`. **The user, 2026-12-31: "looks good, push".**
