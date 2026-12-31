@@ -237,8 +237,8 @@ like the Atari's own, picture and sound, on every machine. The keys are the same
 The Atari 7800, 5200 and 2600 play in full colour, the others in grey. A NES, Game Boy or Master System game's
 battery saves are kept as `NAME.SAV` beside the game when you leave it with `ESC`.
 
-**Controllers proven on a real Atari,** nothing to switch on: a joystick everywhere; the Atari's paddles on the 2600, the 5200, in the NES's Arkanoid and in six Master System
-games; a CX22 Trak-Ball on the 2600, 5200 and 7800. The table, with what isn't tried yet: [Controllers](docs/manual/Console-Games.md#controllers-that-are-proven).
+**Controllers proven on a real Atari,** nothing to switch on: a joystick everywhere; the Atari's paddles on the 2600, 5200 and 7800, in the NES's Arkanoid and in six Master System
+games; a CX22 Trak-Ball on the 2600, 5200, 7800, NES and Master System. The table, with what isn't tried yet: [Controllers](docs/manual/Console-Games.md#controllers-that-are-proven).
 
 All of it, which cartridges play, and **whose work the emulators are, with links:
 [Games of Other Consoles](docs/manual/Console-Games.md)**.
@@ -287,7 +287,7 @@ All of it, which cartridges play, and **whose work the emulators are, with links
 On the user's Ataris: an 800 (OS rev. B NTSC, with 48K, 32K and 16K) and an 800XL (64K, XL OS rev. 2). Each feature's last
 result, machine by machine: [docs/400-800-PORT.md](docs/400-800-PORT.md#status); build by build: [docs/TEST-LOG.md](docs/TEST-LOG.md).
 
-**v0.5** (2026-12-30): "It all works!", of its last test build, v0.4.2.34, the same but for the number. The Atari's paddles work in Arkanoid and the Master System's games, the CX22 in the 2600's Centipede. Before it: "nes sounds better"; the Game Boy "looks great on the tv"; of the 7800's games
+**v0.5** (2026-12-30): "It all works!", of its last test build, v0.4.2.34, the same but for the number. The Atari's paddles work in Arkanoid, the Master System's games and on the 7800, the CX22 in the 2600's Centipede and in Marble Madness on the NES and Master System. Before it: "nes sounds better"; the Game Boy "looks great on the tv"; of the 7800's games
 "the color is good on most", Robotron works, One-on-One's and Tower Toppler's picture is better since v0.4.2.11; a Game Boy game's save was
 there after the next start; two old `.MED` tunes play. The suites pass: 534 simulated sessions of cartridges and disks, 155 of
 videos, music and console games, and 212 cases in Altirra.

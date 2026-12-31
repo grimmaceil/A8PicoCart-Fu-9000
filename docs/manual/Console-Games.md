@@ -106,8 +106,8 @@ Played on a real Atari, an NTSC 800 or 800XL. Nothing has to be switched on for 
 | Controller | Works | Not tried yet |
 |---|---|---|
 | **Joystick** | The menu, the music player, the Atari's own games, all six consoles | |
-| **Atari paddles** | The Atari's own games; the 2600; the 5200 (Kaboom!); the NES's Arkanoid; the Master System's Woody Pop, Galactic Protector, Megumi Rescue, BMX Trial, OutRun and Super Racing | The 7800 (in simulation only); OutRun 3-D; the two Japanese Arkanoids |
-| **CX22 Trak-Ball,** which plays as a joystick | The Atari's own games; the 2600 (Centipede), the 5200 and the 7800 | NES, Master System, Game Boy. In the cart's menus a joystick or the keys are better |
+| **Atari paddles** | The Atari's own games; the 2600; the 5200 (Kaboom!); the NES's Arkanoid; the Master System's Woody Pop, Galactic Protector, Megumi Rescue, BMX Trial, OutRun and Super Racing; the 7800 (our own paddle test) | OutRun 3-D; the two Japanese Arkanoids |
+| **CX22 Trak-Ball,** which plays as a joystick | The Atari's own games; the 2600 (Centipede), the 5200, the 7800, and the NES and Master System (Marble Madness) | Game Boy. In the cart's menus a joystick or the keys are better |
 | **Joystick in one port, paddles in the other,** `S` between them | Yes | |
 | **Driving controller** | Not proven: no success yet, with one that may be broken | |
 | **Joy2B+,** a joystick with more buttons on the paddle lines | | In simulation only |

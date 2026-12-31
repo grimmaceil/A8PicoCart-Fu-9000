@@ -14,7 +14,7 @@
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
 Tower Toppler "better", saves both ways (Super Mario Land 2 on the 800XL), RESET from a game, the two MED 4 tunes play, a trak-ball in
-7800, 2600, 5200 and the Atari's own games, the paddles, well calibrated and without jitter on the NES and 5200, and Arkanoid with them (2026-12-30: "like a joystick"; **no trak-ball code, in the menus neither**).
+7800, 2600, 5200, NES, Master System and the Atari's own games, the paddles, the 7800's too, well calibrated and without jitter on the NES and 5200, and Arkanoid with them (2026-12-30: "like a joystick"; **no trak-ball code, in the menus neither**).
 
 **Not reported yet:** Commando's title; Xevious and Impossible Mission, as smooth as before v0.4.2.11?; the 7800's sound since v0.4.2.10; Xenophobe;
 how long the screen is black at `ESC` after a save, and the wait at RETURN on a file; on the 5200 RESET a few seconds into Congo Bongo on the 800,
@@ -27,7 +27,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
    "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
    **v0.4.2.14** adds the folder's list with the music going on, the dance floor and the fine scopes ([TEST-LOG.md](TEST-LOG.md)): the list is the new menu's first piece.
    **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists; **v0.4.2.16** to **.19** mend the pictures the user named.
-   **v0.4.2.20 to .34:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles; the 2600's reading is right (its test "seems fine"); open: the 7800's paddle test, the trak-ball games on the NES, Master System and Game Boy; the Master System's paddles work, OutRun with the knob centered first (2026-12-30: "It all works!"); what to try: [TEST-LOG.md](TEST-LOG.md).
+   **v0.4.2.20 to .34:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles; the 2600's reading is right (its test "seems fine"); the 7800's paddle test and Marble Madness by trak-ball on the NES and Master System work (2026-12-30: "every thing works as it should"); the Master System's paddles work, OutRun with the knob centered first (2026-12-30: "It all works!"); what to try: [TEST-LOG.md](TEST-LOG.md).
    Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
    then whether consoles as `.a8p` files on the drive pay.
 2. **v0.5 on the carts:** pushed on the user's word ("After the document updates can we push?"); on cart 3, cart 2 on their yes.
@@ -143,7 +143,7 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.4.2.34** since 2026-12-30 14:45, 442 files, 0.5 MB free (before it: `2026-12-30-cart3-v04233` in `cart-files`). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
+| **3** (volume 562177BD) | **v0.5** since 2026-12-30 18:09, 442 files, 0.5 MB free (before it: `2026-12-30-cart3-v0.4.2.34` in `cart-files`). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
 | **2** (volume 56217749) | **v0.4.2.34** since 2026-12-30, 0.3 MB free. `\7800` 25 games and `\2600`, each with `0 PADDLE TEST`, `\SMS` six paddle games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: the other `\SMS` games, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 

@@ -63,8 +63,8 @@ the beginning.** Everything below works on an XL/XE too.
 - **Atari 5200 games:** right sound and colours in the 27 games where v0.4.2 slipped for a while, and RESET no
   longer locks up a 400/800 in ten of them.
 
-Tried, but for these, which run in simulation and have no report from a real Atari yet: playlists, `P` in a video, the memory card, a NES or Master System game's
-save, and paddles on the 7800. Which controllers are proven: [the list](Console-Games.md#controllers-that-are-proven).
+Tried, but for these, which run in simulation and have no report from a real Atari yet: playlists, `P` in a video, the memory card, and a NES or Master System game's
+save. Which controllers are proven: [the list](Console-Games.md#controllers-that-are-proven).
 
 ## New in v0.4.2
 
