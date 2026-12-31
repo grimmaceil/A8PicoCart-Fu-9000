@@ -22,7 +22,7 @@ const char *save_close(void);
 // if it differs. A 2600's switches and what is in a port aren't here: a game's own
 typedef struct {				// the music player's, for every tune
 	int8_t eq[7];		// the equalizer's: 62 Hz to 4 kHz, an octave each, -6 to 6, 2 dB a step
-	uint8_t on, high, low, loop, still;	// the equalizer; the two filters' corners, 0 off (music.c's lists); a tune again and again; 1: the phosphor saver off, no roll
+	uint8_t on, high, low, loop, saver;	// the equalizer; the two filters' corners, 0 off (music.c's lists); a tune again and again; the phosphor saver: music.c's saver_min[]
 } mus_set_t;
 typedef struct {
 	mus_set_t mus;

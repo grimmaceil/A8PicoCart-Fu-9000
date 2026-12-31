@@ -37,7 +37,7 @@ gcc -std=gnu11 -O1 -Wall -Wextra -Werror -fno-pie -no-pie -I"$FW" -I"$FW/fatfs" 
 "$OUT/test_music"
 # its pictures (vis.c): every row written, no flashing, both standards, all palettes
 gcc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize=shift -fno-sanitize-recover=all -D_DEFAULT_SOURCE -I"$FW" "$HERE/test_vis.c" -lm -o "$OUT/test_vis"
-seq 0 17 | xargs -P "${JOBS:-$(nproc)}" -n 1 "$OUT/test_vis" "$HERE/../tools/a8video"		# (a picture each; 17: those of silence)
+seq 0 18 | xargs -P "${JOBS:-$(nproc)}" -n 1 "$OUT/test_vis" "$HERE/../tools/a8video"		# (a picture each; 18: those of silence)
 # the trackers against libxmp and Hively Tracker, about a minute; SKIP without them (MUS_DIR)
 par bash "$HERE/music/run_trk.sh"
 # SID, SAP and NSF, made-up and spoiled files (with MUS_DIR the real ones); the Atari trackers against ASAP (SKIP without)

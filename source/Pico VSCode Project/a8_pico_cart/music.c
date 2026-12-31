@@ -316,7 +316,9 @@ char *mus_time(char *p, unsigned s)		// 1:05, its last digit at p; the place bef
 
 // The panel: seven rows of 9 lines under the picture, the control in hand inverse. The file's name, its title, its author; the kind and the time; the
 // rest. The equalizer has its own last three rows, and its bands' names under the sliders
-enum { K_TRACK, K_TIME, K_LOOP, K_TUNE, K_STILL, K_EQ, K_HIGH, K_LOW, K_PIC, K_COL, K_N };	// up and down's order: the screen's
+// minutes of the screen saver till the roll; 0: none. (0 and 1 are the setting as it was up to v0.6, on and off; left and right go by the minutes)
+static const uint8_t saver_min[8] = {10, 0, 5, 15, 20, 30, 45, 60};
+enum { K_TRACK, K_TIME, K_LOOP, K_TUNE, K_SAVER, K_EQ, K_HIGH, K_LOW, K_PIC, K_COL, K_N };	// up and down's order: the screen's
 static void mus_panel(void)
 {
 	static const struct { uint8_t row, col, w; char s[16]; } it[K_N] = {{0, 0, 36, ""}, {3, 16, 11, ""}, {3, 28, 8, "Loop "}, {4, 0, 12, "Tune "}, {4, 18, 18, "Phosphor saver "}, {5, 0, 6, "EQ "},
@@ -344,8 +346,10 @@ static void mus_panel(void)
 			if (i == K_TUNE) {
 				mus_num(p + (mu.song > 98 ? 2 : mu.song > 8), mu.song + 1), p += strlen(p), *p = '/';
 				mus_num(p + (mu.songs > 99 ? 3 : mu.songs > 9 ? 2 : 1), mu.songs);
-			} else
-				strcpy(p, i == K_HIGH ? cv_word(tone_high, mus_set.high) : i == K_LOW ? cv_word(tone_low, mus_set.low) : i >= K_PIC ? vis_name(i == K_COL) : (i == K_EQ ? mus_set.on : i == K_LOOP ? mus_set.loop : !mus_set.still) ? "On" : "Off");
+			} else if (i == K_SAVER && saver_min[mus_set.saver])
+				strcpy(p, saver_min[mus_set.saver] > 9 ? "00m" : "0m"), mus_num(p + strlen(p) - 2, saver_min[mus_set.saver]);
+			else
+				strcpy(p, i == K_HIGH ? cv_word(tone_high, mus_set.high) : i == K_LOW ? cv_word(tone_low, mus_set.low) : i >= K_PIC ? vis_name(i == K_COL) : (i == K_EQ ? mus_set.on : i == K_LOOP && mus_set.loop) ? "On" : "Off");
 		}
 		mu_put(y + 9 * it[i].row, it[i].col, it[i].w, s, i == mu.sel && !mu.page);
 	}
@@ -448,8 +452,8 @@ void mus_main(void)
 					out = 1;
 				else if (mu.page > 1)
 					lst_open();
-			} else if (++mu.idle == (wait + 600) * mu.fps)		// ten minutes on: a line up every half second, the phosphor saver
-				mu.idle -= mu.fps / 2, mu.roll = mus_set.still ? 0 : (mu.roll + 1) % MU_ROWS;
+			} else if (!(mu.tick % (mu.fps / 2)) && ++mu.idle > wait * mu.fps + 120 * saver_min[mus_set.saver])	// (asleep it counts half seconds.) So many minutes on: a line up each, the phosphor saver
+				mu.idle--, mu.roll = saver_min[mus_set.saver] ? (mu.roll + 1) % MU_ROWS : 0;
 			down = 0, k = 0xFF;
 		} else
 			mu.idle = now || k != 0xFF ? 0 : mu.idle + 1;
@@ -491,7 +495,11 @@ void mus_main(void)
 					break;
 				}
 				case K_LOOP: mus_set.loop ^= 1; break;
-				case K_STILL: mus_set.still ^= 1; break;
+				case K_SAVER: {
+					uint8_t *s = &mus_set.saver, at = *s < 3 ? (*s + 2) % 3 : *s;		// (0 1 2 are 10, off, 5 minutes)
+					mus_turn(&at, lr, 8), *s = at < 3 ? (at + 1) % 3 : at;
+					break;
+				}
 				case K_EQ: mus_set.on ^= 1, mus_filters(); break;
 				case K_HIGH: mus_turn(&mus_set.high, lr, 9); break;
 				case K_LOW: mus_turn(&mus_set.low, lr, 8); break;
