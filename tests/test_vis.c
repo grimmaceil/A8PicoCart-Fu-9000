@@ -3,7 +3,7 @@
 // worst case for the flashes; from 500 on C every 25 fields.
 // Each at both heights, over the panel and as a screen saver.
 //   rows_all_written   a field drawn twice from the same state, over two patterns: the same bytes, mu.rows lines and their words, and nothing
-//                      beside them. The waterfall has its past there: it gets what the buffer
+//                      beside them. The spectrum has its past there: it gets what the buffer
 //                      had three fields ago, both times
 //   flash_limit        a quarter of the picture brighter by 0.1 of white within 6 fields, then darker, or the other way: 3 a second at most
 //                      (after WCAG 2.3.1, movement counted; blocks of 4 pixels x 4 lines, which take in both lines of a pair)
@@ -129,11 +129,11 @@ static void run(int pic, int col, int pal, int known, int rows, float *worst)
 		memset(cv.col, 0x33, sizeof cv.col);
 		cv0 = cv, mu0 = mu;
 		memset(win, 0x55, sizeof win);
-		if (pic == VIS_FALL && t > 2) memcpy(win + 16, past[t % 3] + 16, 40 * rows);
+		if (pic == VIS_SPEC && t > 2) memcpy(win + 16, past[t % 3] + 16, 40 * rows);
 		vis_frame(), memcpy(one, win, sizeof win), memcpy(lines, mu_line, sizeof lines);
 		cv = cv0, mu = mu0;
 		memset(win, 0xAA, sizeof win);
-		if (pic == VIS_FALL && t > 2) memcpy(win + 16, past[t % 3] + 16, 40 * rows);
+		if (pic == VIS_SPEC && t > 2) memcpy(win + 16, past[t % 3] + 16, 40 * rows);
 		vis_frame(), memcpy(past[t % 3], win, sizeof win);
 		CHECK(!memcmp(one + 16, win + 16, 40 * rows) && !memcmp(lines, mu_line, sizeof lines), "rows_all_written: picture %d palette %d field %d", pic, col, t);
 		for (int i = 0; i < 8192; i++)
@@ -237,7 +237,7 @@ static void turned(void)
 			mu_t m = mu;
 			vis_frame(), memcpy(one, win, sizeof win), memcpy(lines, mu_line, sizeof lines), mu = m;
 			mu.roll = n, vis_frame();
-			for (int y = 0, s = pic == VIS_SPACE || pic == VIS_TOAST || pic == VIS_FALL ? 0 : n; y < 192; y++)		// (these move by themselves: what leaves at the top came in again below)
+			for (int y = 0, s = pic == VIS_SPACE || pic == VIS_TOAST || pic == VIS_SPEC ? 0 : n; y < 192; y++)		// (these move by themselves: what leaves at the top came in again below)
 				CHECK(!memcmp(win + 16 + 40 * y, one + 16 + 40 * ((y + s) % 192), 40) && mu_line[y] == lines[(y + s) % 192], "turned: picture %d by %d: line %d", pic, n, y);
 		}
 }

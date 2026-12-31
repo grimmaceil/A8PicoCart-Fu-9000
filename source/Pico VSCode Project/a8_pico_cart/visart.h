@@ -74,7 +74,7 @@ static const vis_pal_t vis_pal[PAL_N] = {
 	{{ 8,  8,  0,  8,  8, 10, 10,  0, 12, 13, 15,  2,  3,  5,  0,  0,  8}, 8, 0},	// C64
 	{{ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0}, 10, 1},	// Glow
 	{{ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0}, 10, 1},	// Grey
-	{{ 0,  3,  3,  3,  3,  3,  3,  2,  2,  2,  2,  1,  1,  1,  1,  1,  2}, 6, 0},	// Heat
+	{{ 8,  8,  7,  6,  5,  4,  3,  3,  2,  2,  1,  1,  1,  1,  1,  1,  1}, 6, 0},	// Heat
 };
 static const uint8_t vis_hue_pal[16] = {0, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 10, 11, 12, 13};
 // a sprite: words a line, lines, the point of it that is put at the place given; its pixels, 4 bits each from bit 0 up: 0 nothing, else

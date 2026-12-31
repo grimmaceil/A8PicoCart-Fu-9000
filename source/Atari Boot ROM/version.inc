@@ -3,4 +3,4 @@
 ; Seven characters fit its box (23 pixels: banner.h); of an eighth, a test build's fourth number, the banner draws one column.
 ; A test build is one up in the last number; a release's is the user's choosing, pushed
 ; only on their word after a test (docs/DEVELOPMENT.md).
-	.byte "v0.6.1"
+	.byte "v0.6.2"
