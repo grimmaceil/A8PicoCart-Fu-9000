@@ -38,7 +38,7 @@ a 400/800, and that was just the beginning:**
 > New since v0.6: three more pictures for the music, **Spectrum**, **Mountains** and **Heat map**, a phosphor saver of 5 to 60 minutes, and flying toasters on the whole screen. All else is v0.6.
 >
 > New since v0.5: **the NES games run on a core of this fork's own**, MIT, in place of one whose two versions of the GPL can't be given away together.
-> The same games, keys and saves; Klax, Alien Syndrome and Kickle Cubicle are mended. 
+> The same games, keys and saves; Klax, Alien Syndrome and Kickle Cubicle are mended.
 >
 > New since v0.4.2, all of it in v0.7:
 >
@@ -590,7 +590,6 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 <img src="./images/3d_print_case_v2.jpg" alt="Cased A8PicoCart" width="480">
 <img src="./images/3d_print_case_v2_end.jpg" alt="Cased A8PicoCart" width="480">
 
-
 ## Changelog
 
 * 7 Oct 2023 - Add new PCB & case design files to make it impossible to insert USB when plugged into Atari. Add support for Microcart (CAR type 52) cartridges. Updated manual.
@@ -644,7 +643,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 
 **Attribution list** (this fork; every project with its terms: [NOTICE](NOTICE)):
 
-* **Licences:** this fork's own files are under the MIT licence ([LICENSE](LICENSE) has the text and the list). Robin Edwards's A8PicoCart states none: it is credited and linked. Its XEX loader (Jonathan Halliday, Robin Edwards) was published before in the [Ultimate Cart](https://github.com/robinhedwards/UltimateCart) under GPL version 2 or later, and part of `atari_cart.c` in the [UnoCart](https://github.com/robinhedwards/UnoCart) under GPL version 3 or later; the NES core is MIT, the 2600's and the 7800's GPL version 3, the Game Boy's MIT, the Master System's GPL version 3 with an MIT Z80, the music player's cores each their own. [NOTICE](NOTICE) names every project, its terms and its repository
+* **Licences:** all the source is public, here, each release's under its tag, and each part of it stands under its own terms. This fork's own files are under the MIT licence ([LICENSE](LICENSE) has the text and the list). Robin Edwards's A8PicoCart states none: it is credited and linked. Its XEX loader (Jonathan Halliday, Robin Edwards) was published before in the [Ultimate Cart](https://github.com/robinhedwards/UltimateCart) under GPL version 2 or later, and part of `atari_cart.c` in the [UnoCart](https://github.com/robinhedwards/UnoCart) under GPL version 3 or later; the NES core is MIT, the 2600's and the 7800's GPL version 3, the Game Boy's MIT, the Master System's GPL version 3 with an MIT Z80, the music player's cores each their own. [NOTICE](NOTICE) names every project, its terms and its repository
 * Firmware libraries: [Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk) 1.5.1 (BSD-3-Clause), [TinyUSB](https://github.com/hathach/tinyusb) (MIT), [FatFs](http://elm-chan.org/fsw/ff/) R0.15 by ChaN (FatFs licence, BSD-style); the Arm GNU Toolchain's libgcc (GPL with the GCC Runtime Library Exception) and newlib (each part's own notice, in the toolchain's `license.txt`); the inflate decoder follows the structure of Mark Adler's puff.c ([zlib](https://github.com/madler/zlib))
 * The music player, by format ([NOTICE](NOTICE), section 11, has each one's terms): [libxmp](https://github.com/libxmp/libxmp) (MOD, MED, S3M, XM, IT), [Hively Tracker](https://github.com/pete-gordon/hivelytracker) (AHX, HVL), [ASAP](https://github.com/pfusik/asap) (SAP, NSF and the Atari trackers), cRSID by way of [Rockbox](https://github.com/Rockbox/rockbox) (SID), [AtariAudio](https://github.com/arnaud-carre/AtariAudio) (the ST's and Spectrum's sound chip), [pt3player](https://github.com/Volutar/pt3player) (PT3), [snes_spc](https://github.com/blarggs-audio-libraries/snes_spc) (SPC), MAME's `fm.cpp` by way of [libvgm](https://github.com/ValleyBell/libvgm) (the Mega Drive), the Game Boy's credits above (GBS), [minimp3](https://github.com/lieff/minimp3) (MP3), [font8x8](https://github.com/dhepper/font8x8) (the text)
 * The dance floor's dances are real dancers': "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." ([Carnegie Mellon University](http://mocap.cs.cmu.edu), read as Bruce Hahne's [BVH files](https://github.com/una-dinosauria/cmu-mocap))

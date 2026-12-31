@@ -54,7 +54,7 @@ Everything else is v0.6's. [What is known of the NES games](Console-Games.md#nes
 
 - **The NES games run on a new core,** this fork's own. The same games, keys and save files; on a real Atari Zelda keeps its save. Klax shows no wrong line any more, Alien Syndrome has its walls and scores, and
   Kickle Cubicle starts (this one tried on a PC only).
-- **Its licence** is MIT, and its source is public with the rest: [Credits](Credits.md).
+- **Its licence** is MIT, and its source is public with the rest: [Credits](Credits.md). The old core's didn't go together with the rest of the firmware's.
 
 Everything else is v0.5's.
 
