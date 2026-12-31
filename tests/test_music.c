@@ -370,9 +370,9 @@ static void panel(void)
 	CHECK(!strcmp(seen[10], "Colors Rainbow") && !strcmp(seen[11], "Picture Equalizer"), "up: \"%s\", \"%s\"", seen[10], seen[11]);
 	CHECK(opens == 1 && !nexts && !colours, "a control picked is not a change");
 	run("/E/a.mod", 72, 0, "4:p=40 5:p=0 8:p=20 9:p=0 12:p=40 13:p=0 16:p=10 17:p=0 20:p=40 21:p=0 24:p=10 25:p=0 28:p=10 29:p=0 32:p=40 33:p=0 36:p=20 37:p=0 40:p=40 41:p=0 44:p=10 45:p=0 48:p=40 49:p=0 52:p=10 53:p=0 56:p=40 57:p=0 60:p=40 61:p=0 64:p=10 65:p=0");
-	CHECK(colours == -1 && nexts == 1 && mus_set.low == 2 && !mus_set.high && mus_set.on && mus_set.saver && mus_set.loop, "from below: %d %d %d %d %d %d %d", colours, nexts, mus_set.low, mus_set.high, mus_set.on, mus_set.saver, mus_set.loop);
+	CHECK(colours == -1 && nexts == 1 && mus_set.low == 2 && !mus_set.high && mus_set.on && mus_set.saver == 3 && mus_set.loop, "from below: %d %d %d %d %d %d %d", colours, nexts, mus_set.low, mus_set.high, mus_set.on, mus_set.saver, mus_set.loop);
 	CHECK(strstr(whole[3], "       0:01 Loop On"), "the time's row: \"%s\"", whole[3]);
-	CHECK(!strcmp(whole[4], "Tune 1/2          Phosphor saver Off") && !strcmp(whole[5], "EQ On  High pass Off   Low pass 5kHz") && !strcmp(whole[6], "Picture Equalizer     Colors Rainbow"), "\"%s\" \"%s\" \"%s\"", whole[4], whole[5], whole[6]);
+	CHECK(!strcmp(whole[4], "Tune 1/2          Phosphor saver 15m") && !strcmp(whole[5], "EQ On  High pass Off   Low pass 5kHz") && !strcmp(whole[6], "Picture Equalizer     Colors Rainbow"), "\"%s\" \"%s\" \"%s\"", whole[4], whole[5], whole[6]);
 	memset(&mus_set, 0, sizeof mus_set);
 	f_mkdir("/L"), file("/L/A name of a good many more characters than a line has.mod", "A");
 	strcpy(mu.path, "/L/x"), mu.path[3] = 0;
@@ -404,9 +404,15 @@ static void saver(void)
 	slept = woke = 0, run("/A/a.mod", 700, 1, "600:k=1C");
 	CHECK(slept == 500 && woke == 600 && fr == 700, "PAL: asleep %d, ESC wakes %d, ends %d", slept, woke, fr);
 	slept = woke = 0, run("/A/a.mod", 610 * 60 + 91, 0, "");
-	CHECK(mu.roll == 4, "ten minutes on: %d lines up", mu.roll);
+	CHECK(mu.roll == 3, "ten minutes on: %d lines up", mu.roll);
 	run("/A/a.mod", 610 * 60 + 91, 0, "36650:k=12");
 	CHECK(!mu.roll && !colours && mu.rows < MU_ROWS, "awake again: %d lines up, %d colours", mu.roll, colours);
+	mus_set.saver = 2, run("/A/a.mod", 310 * 60 + 91, 0, "");
+	CHECK(mu.roll == 3, "5 minutes: %d lines up", mu.roll);
+	mus_set.saver = 7, run("/A/a.mod", 3610 * 60 - 60, 0, "");
+	CHECK(!mu.roll && mu.rows == MU_ROWS, "60 minutes, not yet: %d lines up", mu.roll);
+	run("/A/a.mod", 3610 * 60 + 91, 0, "");
+	CHECK(mu.roll == 3 || mu.roll == 4, "60 minutes: %d lines up", mu.roll);	// (mu.tick, 16 bits, comes round in it: a step half a second early)
 	mus_set.saver = 1;			// the phosphor saver off: 20 minutes on nothing has moved and all sleeps on
 	run("/A/a.mod", 1200 * 60, 0, "");
 	CHECK(!mu.roll && mu.rows == MU_ROWS, "switched off: %d lines up, %d rows", mu.roll, mu.rows);
@@ -548,7 +554,7 @@ static void menus_saver(void)
 		CHECK(cv.own == 2 && mus_end(dir, alt, show) == 3 && !strcmp(dir, "/A") && !strcmp(alt, "B") && !strcmp(show, "c") && !mus_end(dir, alt, show), "to the menu as it was: %s %s %s", dir, alt, show);
 	}
 	start("", 600 * 60 + 91, 0, ""), mu.page = 3, mus_main();
-	CHECK(mu.roll == 4 && anys == 1 && fr == last, "ten minutes on: %d lines up, %d pictures", mu.roll, anys);
+	CHECK(mu.roll == 3 && anys == 1 && fr == last, "ten minutes on: %d lines up, %d pictures", mu.roll, anys);
 }
 static int add(const char *path) { char s[300]; return lst_add(strcpy(s, path)); }
 static const char *bytes(const char *path)

@@ -18,9 +18,9 @@ typedef struct { struct { uint8_t x, y, age, hue; uint16_t seed; } s[5]; uint16_
 typedef struct { uint16_t sum[80], r[5], t; uint8_t inv[256], map[256]; } lava_t;
 #define LOUD	170			// (a bin is quieter than its band, the measure)
 #define FADE	10			// a line, of 255
-#define RIDGES	24
+#define RIDGES	16
 typedef struct { uint8_t row[4][160]; uint16_t top, n; uint8_t rows, from, left; } spec_t;	// (row: the last four lines, line top at top & 3; n: ear's field, the last drawn)
-typedef struct { uint8_t h[RIDGES][26], at; } land_t;	// (h: two notes a byte, the left one high; the newest at at)
+typedef struct { uint8_t h[RIDGES][40], at; } land_t;		// (h: the ridges; the newest at at)
 typedef struct {
 	ear_t e;
 	uint32_t px[20];				// the line being made
@@ -775,86 +775,95 @@ static void spec(void)
 	for (int y = 0; y < mu.rows; y++)
 		mu_line[y] = MU_FINE(pal(y)->row[(uint16_t)(w->top - y) >> 4 & 15] << 4 | (y & 1 ? 10 : 4), 0);
 }
-// The two landscapes: the height is the loudness and has the colour, cold below, the peaks hot. A ridge, NOTES heights, every two fields, the loudest
-// of the two. They are drawn from the front to the back, and a column shows only what stands over all before it (hor): no pixel is drawn twice
-#define NOTES	52
-static const uint8_t *ridge(int back) { return v->u.land.h[(v->u.land.at + 2 * RIDGES - back) % RIDGES]; }
-static void ridges(void)
+// The two landscapes: the height is the loudness. A ridge, NOTES heights of four columns each, every three fields, the loudest of the three. They
+// are drawn from the front to the back, and a column shows only what stands over all before it (hor): no pixel is drawn twice
+#define NOTES	40
+static const uint8_t *ridge(int back) { return v->u.land.h[(v->u.land.at - back) & (RIDGES - 1)]; }
+static int ridges(void)						// how far the newest is on its way to the next, 0-2 thirds
 {
 	land_t *w = &v->u.land;
-	const vis_pal_t *p = v->pal;
-	int f = v->e.n & 1;
-	uint8_t col[160], was[160], *h = w->h[w->at];
-	for (int i = 0; i < 160; i++)					// (three columns a note)
-		was[i] = i < 3 * NOTES ? h[i / 6] << (i / 3 & 1 ? 4 : 0) & 0xF0 : 0;
-	columns(col, was, f ? 0 : 2 * FADE);
+	int f = v->e.n % 3;
+	uint8_t col[160], was[160], *h = (uint8_t *)ridge(0);
+	for (int i = 0; i < 160; i++)
+		was[i] = h[i >> 2];
+	columns(col, was, f ? 0 : 3 * FADE);
 	if (!f)
-		h = w->h[w->at = (w->at + 1) % RIDGES];
-	for (int i = 0; i < NOTES * 3; i += 6) {
-		int a = col[i], b = col[i + 3];
-		for (int k = 1; k < 3; k++)
-			a = col[i + k] > a ? col[i + k] : a, b = col[i + 3 + k] > b ? col[i + 3 + k] : b;
-		*h++ = (a & 0xF0) | b >> 4;
+		w->at++, h = (uint8_t *)ridge(0);
+	for (const uint8_t *c = col; c < col + 160; c += 4) {
+		int a = c[0] > c[1] ? c[0] : c[1], b = c[2] > c[3] ? c[2] : c[3];
+		*h++ = a > b ? a : b;
 	}
-	memset(mu_row(0), 0, mu.rows * 40);
-	for (int y = 0; y < mu.rows; y += 2)
-		mu_line[y + f] = MU_LUM(p->row[16]), mu_line[y + (f ^ 1)] = p->mono ? MU_LUM(p->row[16]) : MU_HUE(p->bright);
+	return f;
 }
-// column x of a ridge: loudness l (0-240) over line base, tall lines for the loudest; lit: the light, from the left; edge: the ridge's own line lit, its ground dark
-static void rise(uint8_t *hor, int x, int base, int tall, int l, int lit, int edge)
-{
-	const vis_pal_t *p = v->pal;
-	int f = v->e.n & 1, y = base - (l * tall >> 8), q = x & 1 ? 0 : 4;
-	if (y < 0)
-		y = 0;
-	for (int o = hor[x]; o > y; ) {
-		int c = (base - --o) * 15 / tall, t;
-		c = c < 0 ? 0 : c > l >> 4 ? l >> 4 : c;
-		t = c + lit + (o == y ? 3 * edge : 0), t = t < 1 ? 1 : t > 15 ? 15 : t;
-		uint8_t *r = (uint8_t *)mu_row(2 * o) + (x >> 1);
-		r[40 * f] |= t << q, r[40 * (f ^ 1)] |= (p->mono ? t : edge && !c ? 0 : p->row[c]) << q;
-	}
-	if (y < hor[x])
-		hor[x] = y;
-}
-// 16: seen from the front, the newest ridge at the lower edge and as wide as the screen; back there three quarters of it. A dark ground, and every ridge has a lit edge
+// 16: mountains in 160 dots, seen from the front: the newest ridge at the lower edge and as wide as the screen, back there three quarters of it. Lit from the
+// left, the higher the brighter, in black, grey, the line's colour and white, a dither between; the ridge's own line is sharp. The colours wander down
 static void land(void)
 {
-	int rows = mu.rows >> 1;
-	uint8_t hor[80];
-	ridges(), memset(hor, rows, 80);
+	static const uint8_t tone[4] = {0, 2, 3, 1};		// (as changes of black, 3)
+	int f = ridges(), rows = mu.rows;
+	uint8_t hor[160];
+	memset(mu_row(0), 0xFF, rows * 40), memset(hor, rows, 160);
+	for (int y = 0; y < rows; y++)
+		mu_line[y] = MU_FINE(pal(y)->row[((y >> 3) - (v->e.n >> 3)) & 15] << 4 | 8, 4);
 	for (int k = 0; k < RIDGES; k++) {
 		const uint8_t *h = ridge(k);
-		int z = 524288 / (2048 + 17 * (2 * k + (v->e.n & 1))), d = 42496 / z;		// the ridge's size, 256 the nearest's; a pixel's step along it, 256 a note
-		int base = rows - (256 - z) * rows * 19 / 2048, at = 128 * (NOTES - 1) - 79 * d / 2, last = 0;
-		for (int x = 0; x < 80; x++, at += d) {
+		int z = 524288 / (2048 + 17 * (3 * k + f)), d = 16384 / z;		// the ridge's size, 256 the nearest's; a dot's step along it, 256 a note
+		int base = rows - ((256 - z) * rows * 19 >> 11), tall = z * rows * 7 >> 12, up = 65536 / tall, at = 128 * (NOTES - 1) - 159 * d / 2;
+		for (int x = 0; x < 160; x++, at += d) {
 			if ((unsigned)at >= (NOTES - 1) * 256)
 				continue;
-			int i = at >> 8, a = h[i >> 1] >> (i & 1 ? 0 : 4) & 15, b = h[(i + 1) >> 1] >> (i & 1 ? 4 : 0) & 15, l = a * 16 + ((b - a) * (at & 255) >> 4);
-			rise(hor, x, base, z * rows * 7 >> 12, l, l > last + 8 ? 2 : l < last - 8 ? -2 : 0, 1);
-			last = l;
+			const uint8_t *n = h + (at >> 8);
+			int go = n[1] - n[0], l = n[0] + (go * (at & 255) >> 8), y = base - (l * tall >> 8), o = hor[x], bit = 6 - 2 * (x & 3), line = y + 1 + ((go < 0 ? -go : go) * d * tall >> 16);	// (line: as high as it climbs in a dot, so it has no gaps)
+			if (y < 0)
+				y = 0;
+			if (y >= o)
+				continue;
+			hor[x] = y, go = go > 40 ? 80 : go < -40 ? -80 : 2 * go;
+			int t = (base - o) * up + go * 256;			// the height at line o as l's, 1/256; and the light
+			uint8_t *r = (uint8_t *)mu_row(o) + (x >> 2);
+			for (; r -= 40, --o >= line; ) {
+				t += up;
+				int s = t < 0 ? 0 : (t * 3 + ((x ^ o) & 1 ? o & 1 ? 0x7000 : 0x9000 : o & 1 ? 0xB000 : 0x5000)) >> 16;
+				*r ^= tone[s > 3 ? 3 : s] << bit;
+			}
+			for (; o >= y; o--, r -= 40)
+				*r ^= tone[1 + (l > 40) + (l > 130)] << bit;
 		}
 	}
 }
 // 17: isometric, a block that stands still, low notes at its left corner, the high ones at the lowest; the newest sound is its left front edge, and
-// runs back from there to the right. A pixel right along either edge is SLOPE / 16 pairs of lines
-#define DEEP	28			// pixels to the right: NOTES + DEEP = 80
+// runs back from there to the right, straight between the ridges. The height has the colour too: the floor cold, the peaks hot. A pixel right along
+// either edge is SLOPE / 16 pairs of lines
 #define SLOPE	13
 static void iso(void)
 {
-	int rows = mu.rows >> 1, low = rows * (96 - 3 - NOTES * SLOPE / 16) / 96;		// (low: the left corner's line)
-	uint8_t hor[80];
-	ridges();
-	for (int x = 0; x < 80; x++)					// the front edges' lower ends
+	const vis_pal_t *p = v->pal;
+	int f = v->e.n & 1, way = ridges() * 16 / 3, rows = mu.rows >> 1, low = rows * (96 - 3 - NOTES * SLOPE / 16) / 96, tall = rows * 27 / 96, up = 65536 / tall;	// (low: the left corner's line)
+	uint8_t hor[2 * NOTES];
+	memset(mu_row(0), 0, mu.rows * 40);
+	for (int y = 0; y < mu.rows; y += 2)
+		mu_line[y + f] = MU_LUM(p->row[16]), mu_line[y + (f ^ 1)] = p->mono ? MU_LUM(p->row[16]) : MU_HUE(p->bright);
+	for (int x = 0; x < 2 * NOTES; x++)				// the front edges' lower ends
 		hor[x] = low + 2 + ((x < NOTES ? x : 2 * NOTES - 2 - x) * SLOPE * rows / (16 * 96));
-	for (int d = 0; d < DEEP; d++) {
-		int k = d * (RIDGES - 1) * 16 / DEEP - 8 * (v->e.n & 1), m, last = 0;		// 1/16 ridges back; the newest is wide enough for the way to the next
+	for (int d = 0; d < NOTES; d++) {
+		int k = d * 6 - way, m, last = 0;				// 1/16 ridges back; the newest is wide enough for the way to the next
 		k = k < 0 ? 0 : k, m = k & 15, k >>= 4;
 		const uint8_t *a = ridge(k), *b = ridge(k + 1);
 		for (int i = 0; i < NOTES; i++) {
-			int q = i & 1 ? 0 : 4, l = (a[i >> 1] >> q & 15) * (16 - m) + (b[i >> 1] >> q & 15) * m;
-			rise(hor, i + d, low + (i - d) * SLOPE * rows / (16 * 96), rows * 27 / 96, l, l > last + 12 ? 2 : l < last - 12 ? -2 : 0, 0);
+			int x = i + d, l = (a[i] * (16 - m) + b[i] * m) >> 4, base = low + (i - d) * SLOPE * rows / (16 * 96), y = base - (l * tall >> 8), o = hor[x], q = x & 1 ? 0 : 4;
+			int lit = l > last + 12 ? 2 : l < last - 12 ? -2 : 0, t = (base - o) * up;		// (light from the left)
 			last = l;
+			if (y < 0)
+				y = 0;
+			if (y >= o)
+				continue;
+			hor[x] = y;
+			for (uint8_t *r = (uint8_t *)mu_row(2 * o) + (x >> 1); r -= 80, --o >= y; ) {
+				t += up;
+				int c = t < 0 ? 0 : t >> 8 > l ? l >> 4 : t >> 12, e = c + lit;
+				e = e < 1 ? 1 : e > 15 ? 15 : e;
+				r[40 * f] |= e << q, r[40 * (f ^ 1)] |= (p->mono ? e : p->row[c]) << q;
+			}
 		}
 	}
 }
@@ -875,7 +884,7 @@ void vis_colour(int dir)
 }
 const char *vis_name(int colour)
 {
-	static const char s[VIS_N + PAL_N][12] = {"Equalizer", "Flow", "Toasters", "Scopes", "Diamonds", "Surprise", "Warp", "Fireworks", "Lava lamp", "Deep space", "Cracktro", "Snow", "Dance floor", "Fine scopes", "Spectrum", "Landscape", "Heat map", "Nothing", "Atari", "Rainbow", "Fire", "Ice", "C64", "Glow", "Grey", "Heat"};
+	static const char s[VIS_N + PAL_N][12] = {"Equalizer", "Flow", "Toasters", "Scopes", "Diamonds", "Surprise", "Warp", "Fireworks", "Lava lamp", "Deep space", "Cracktro", "Snow", "Dance floor", "Fine scopes", "Spectrum", "Mountains", "Heat map", "Nothing", "Atari", "Rainbow", "Fire", "Ice", "C64", "Glow", "Grey", "Heat"};
 	return s[colour ? VIS_N + v->col : v->pic];
 }
 unsigned vis_look(void) { return v->col << 8 | v->pic; }
@@ -897,7 +906,7 @@ void vis_next(int dir)
 	v->pic = (v->pic + VIS_N + dir) % VIS_N;
 	memset(&v->u, 0, sizeof v->u);
 	if (v->pic >= VIS_SPEC && v->pic <= VIS_ISO)
-		v->col = v->pic == VIS_SPEC ? PAL_RAINBOW : PAL_HEAT, newpal();
+		v->col = v->pic == VIS_ISO ? PAL_HEAT : PAL_RAINBOW, newpal();
 }
 static void hear(void)			// a field's start: the bands, the beat, the palette's own changes
 {
@@ -905,7 +914,7 @@ static void hear(void)			// a field's start: the bands, the beat, the palette's 
 	ear(e, (fft_t *)mu.mix);
 	if (v->wipe < WIPED)
 		v->wipe += 2;
-	if (v->pic == VIS_LAND || v->pic == VIS_ISO)	// (heat stays, till C)
+	if (v->pic == VIS_ISO)				// (heat stays, till C)
 		v->mark = e->beats >> 3;
 	else if ((uint8_t)((e->beats >> 3) - v->mark) == 8)			// 64 beats: the next palette
 		vis_colour(1);

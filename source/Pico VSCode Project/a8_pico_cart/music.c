@@ -416,7 +416,7 @@ void mus_main(void)
 	for (core_song(); ; ) {
 		int wait = mu.page > 2 ? 0 : mu.page > 1 ? 60 : 10;		// (seconds to the screen saver: a list is read)
 		bool asleep = mu.idle >= wait * mu.fps, live = mu.core && !mu.hold, out = 0;		// (no core: the menu's screen saver, or a picked file was refused)
-		if (asleep && mu.page > 1 && mu.idle == wait * mu.fps)		// over a list, a picture by chance
+		if (asleep && mu.page > 1 && mu.rows < MU_ROWS)		// over a list, a picture by chance
 			(live ? vis_open : vis_any)(mu.tick * 40503u >> 3);
 		mu.rows = asleep ? MU_ROWS : MU_ROWS - MU_PANEL;
 		if (mu.seek && !(mu.held & 0x30)) {		// left and right let go: back is the tune from its start, on two of its seconds a field, unheard; the
