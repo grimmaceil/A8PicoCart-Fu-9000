@@ -46,7 +46,7 @@ the beginning.** Everything below works on an XL/XE too.
   - **Mountains:** from the front, in fine dots, the newest ridge nearest, lit from the left.
   - **Heat map:** isometric, the height and the colour are the loudness: blue is quiet, then violet, red, orange and yellow. It keeps **Heat,** an eighth set of colours, until you press `C`.
 - **The phosphor saver** can be set: off, or after 5, 10, 15, 20, 30, 45 or 60 minutes of the screen saver (`5m` to `60m`). It was on or off, and ten minutes; what you had stays.
-- **The flying toasters** have the whole screen, without the spectrum below them, and don't roll with the phosphor saver any more.
+- **The flying toasters** have the whole screen, without the spectrum below them, and don't roll with the phosphor saver any more. All of it: [The pictures](Music.md#the-pictures).
 - **Improved NES games,** from v0.6 on: Klax and Punch-Out sound better, Klax has no wrong line any more, Alien Syndrome shows its walls and scores, Kickle Cubicle starts (this one tried on a PC only).
   What has been played, and which boards the cart has: [NES cartridges](Console-Games.md#nes-cartridges).
 

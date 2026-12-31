@@ -42,7 +42,7 @@ a 400/800, and that was just the beginning:**
 >
 > New since v0.4.2, all of it in v0.7:
 >
-> - **Music with controls:** an equalizer, high and low pass, back and on in a tune, a loop, playlists, the folder's list with the music going on, and fifteen pictures
+> - **Music with controls:** an equalizer, high and low pass, back and on in a tune, a loop, playlists, the folder's list with the music going on, and eighteen pictures
 >   that are screen savers too, in the menu as well ([keys](#music)).
 > - **Atari 7800 games** (`.A78`) in full colour ([keys](#games-of-other-consoles)).
 > - **For all the consoles:** `M`, a menu of picture, sound and ports, kept with the power off; saved games; a memory card for the 2600 and 7800; the Atari's paddles on the
@@ -212,12 +212,12 @@ through POKEY's four volume registers, as the videos' sound.
 - **Other computers':** C64 (`.SID`), Amiga (`.MOD`, `.MED`, `.AHX`, `.HVL`), Atari ST (`.VGZ`, `.YM`; `.SNDH` through
   [`tools/sndh2vgz`](tools/sndh2vgz/README.md) on a PC), Spectrum and Amstrad (`.PT3`, `.AY`, `.VTX`), PC (`.S3M`, `.XM`, `.IT`).
 - **Consoles':** `.NSF`, `.GBS`, `.SPC`, and the Mega Drive's and Master System's `.VGM` and `.VGZ`. And `.MP3`, up to 8 MB.
-- **Fifteen pictures and seven sets of colours**.
+- **Eighteen pictures and eight sets of colours**, screen savers too.
 
 ![The player's controls](images/manual/music-controls.png)
 
 Under the picture are the controls. **Up and down pick one, left and right change it:** the file, the time (10 seconds back and on), the loop, the tune in the
-file, the phosphor saver, the equalizer, the high and low pass, the picture, the colours.
+file, the phosphor saver (off, or 5 to 60 minutes), the equalizer, the high and low pass, the picture, the colours.
 
 | Key | What it does |
 |---|---|

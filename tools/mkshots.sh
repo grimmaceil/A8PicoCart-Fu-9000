@@ -32,5 +32,5 @@ rec() {
 rec controls 470 fire fire fire down down down down right			# (the first also builds the player)
 rec eq 470 down down down down fire up up up right up up right right right down right down right up up up &
 rec list 470 esc down down &
-AT=(900 900 880 900 900 700 720 720 720 2700 860 900 840 900 800)		# (frames with something in them: deep space takes its time)
-f=(); for k in {0..14}; do rec saver$k ${AT[$k]} "${f[@]}" & f+=(fire); done; wait $menus; wait
+AT=(900 900 880 900 900 700 720 720 720 2700 860 900 840 900 1000 1000 1000 800)		# (frames with something in them: deep space takes its time)
+f=(); for k in {0..17}; do rec saver$k ${AT[$k]} "${f[@]}" & f+=(fire); done; wait $menus; wait

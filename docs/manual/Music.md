@@ -22,7 +22,7 @@ it:** the stick, or the cursor keys with or without CONTROL. The one in hand is 
 | The time | 10 seconds back and on; held, on and on. Back plays the tune from its start, unheard, so late in a long tune it takes a while |
 | Loop | On: this tune again and again |
 | Tune | The file's previous and next tune. Only there when it has more than one |
-| Phosphor saver | On: the [screen saver](#the-screen-saver)'s picture rolls after ten minutes. Off: it stands still |
+| Phosphor saver | How long the [screen saver](#the-screen-saver)'s picture stands still before it rolls: 5, 10, 15, 20, 30, 45 or 60 minutes (`5m` to `60m`; `10m` at the start). Off: it never rolls |
 | EQ | [The equalizer](#the-equalizer-and-the-filters) off, on. **Fire opens its sliders** |
 | High pass | Takes away the low tones: off, or from 40 to 500 Hz |
 | Low pass | Takes away the high tones: off, or from 6 kHz down to 1 |
@@ -50,8 +50,8 @@ goes back.
 It comes 10 seconds after the last key: the picture alone, on the whole screen, the border always black.
 
 - **Fire** goes on to the next picture. **Any other key or stick,** `Esc` too, brings the controls back and does nothing else.
-- **After ten more minutes** the picture rolls slowly upwards, so that nothing burns in. **Phosphor saver** switches that off and on. Deep space moves by
-  itself and doesn't roll.
+- **After ten more minutes** the picture rolls slowly upwards, so that nothing burns in. **Phosphor saver** sets the time, 5 to 60 minutes, or switches it off. Deep space, the flying
+  toasters and the spectrum move by themselves and don't roll.
 
 **Kept with the power off:** the phosphor saver, the equalizer, the filters and the loop, in `SETTINGS.SAV` in the drive's first folder. It is written when you leave
 for the menu; switched off at the Atari or with the cart's button before that, a change is lost.
@@ -87,10 +87,10 @@ rename the file on a PC; the next `>` begins a new one.
 
 ## The pictures
 
-Fifteen, in order: an **equalizer**, **flowing colour**, **flying toasters**, a **scope** for each voice, **diamonds** after
+Eighteen, in order: an **equalizer**, **flowing colour**, **flying toasters**, a **scope** for each voice, **diamonds** after
 the Atari Video Music of 1977, one to find out for yourself, **warp**, **fireworks**, a **lava lamp**, **deep space** (slow,
 and mostly empty: wait for it), a **cracktro** with the tune's own words, the **snow** of a dead TV channel, a
-**dance floor**, **fine scopes** and **nothing** at all, the screen saver that saves the most.
+**dance floor**, **fine scopes**, a **spectrum**, **mountains**, a **heat map** and **nothing** at all, the screen saver that saves the most.
 
 **The dance floor:** the Claude Code mascot, an orange asterisk and a cartoon of Dario Amodei dance to the tune's beat: twelve real
 people's dances, from the twist and the Charleston to ballet, a polka and the moonwalk, each on a stage of its own. The next comes after
@@ -98,9 +98,15 @@ people's dances, from the twist and the Charleston to ballet, a polka and the mo
 
 **Fine scopes:** the voices again, in 160 dots a line where the others have 80, in one colour that slowly goes round.
 
-![The fifteen pictures, the sixth left to you](../../images/manual/music.png)
+**The spectrum, the mountains and the heat map** show the tune's tones as they go by, the low ones on the left:
 
-Seven sets of colours: Atari, rainbow, fire, ice, C64, glow and grey. They
+- **Spectrum:** from above, in 160 dots, the newest line on top. The louder, the brighter; every line takes the next of the colours, the rainbow's at first.
+- **Mountains:** from the front, in 160 dots, the newest ridge nearest, lit from the left. The louder, the higher.
+- **Heat map:** from a corner. The louder, the higher and the hotter: blue, violet, red, orange, yellow. It keeps the heat colours until you press `C`.
+
+![The eighteen pictures, the sixth left to you](../../images/manual/music.png)
+
+Eight sets of colours: Atari, rainbow, fire, ice, C64, glow, grey and heat. They
 change by themselves after 64 beats; `C` changes them at once.
 
 ## The files

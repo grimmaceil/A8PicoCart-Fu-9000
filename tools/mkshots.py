@@ -21,7 +21,7 @@ def field(rec):
         prior, bk = w >> 8 & 0xC0, w >> 16 & 0xFF
         for x in range(320):
             n = b[x >> 3] >> (4 if not x & 4 else 0) & 15
-            if w >> 12 & 1: c = (0, 0, 0, bk)[b[x >> 3] >> (6 - (x & 6)) & 3]
+            if w >> 12 & 1: c = (bk, rec[7683], 14, 0)[b[x >> 3] >> (6 - (x & 6)) & 3]		# (MU_FINE's codes, music.h; 1: line 0's bits 24-31)
             else: c = bk & 0xF0 | n if prior == 0x40 else (n << 4 | bk & 15 if n else 0) if prior == 0xC0 else 14 if b[x >> 3] >> (7 - (x & 7)) & 1 else 0
             px[x, y] = rgb(c)
     return im
@@ -43,7 +43,7 @@ def letter(im, t, x, y, n):		# n: a dot's size
     for i in range(64):
         if font[8 * (ord(t) - 32) + i // 8] >> (7 - i % 8) & 1: im.paste((255, 255, 255), (x + i % 8 * n, y + i // 8 * n, x + i % 8 * n + n, y + i // 8 * n + n))
 q = Image.new('RGB', (320, 192)); letter(q, '?', 128, 64, 8)		# (the sixth is for the reader to find)
-save(sheet([q if k == 5 else player('saver%d' % k) for k in range(15)], 5), 'music')
+save(sheet([q if k == 5 else player('saver%d' % k) for k in range(18)], 6), 'music')
 
 black = lambda: Image.new('RGB', (160, 240))
 def a26():

@@ -23,7 +23,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 ## Next
 
 1. **The player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay: asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)). The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
-2. **The three pictures of v0.7** are settled ("looks good"). The code: `vis.c`'s `spec`, `land`, `iso`; drawn on the PC by `.superpowers/waterfall/draw.sh` and `look.py`. **The manual's Music.md stays as it is, the user's word (2026-12-31: "no doc updates for screen scavers")**: it knows fifteen pictures, seven sets of colours, the saver on or off; what is new stands in [New in v0.7](manual/Introduction.md#new-in-v07) alone.
+2. **The three pictures of v0.7** are settled ("looks good"). The code: `vis.c`'s `spec`, `land`, `iso`; drawn on the PC by `.superpowers/waterfall/draw.sh` and `look.py`. The manual's pages have them (`tools/mkshots.sh` and `.py` make its pictures).
 3. **The NES core** is out in v0.6. What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it). The code: `FW/nes/` (nes.c, apu.c, nes.h), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
    A game that plays worse than in v0.5 is a fault of it: compare on the PC first (`tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`); Super Mario Bros 3 and Fire Hawk sit a line lower (by NESdev's pages ours is right).
 
