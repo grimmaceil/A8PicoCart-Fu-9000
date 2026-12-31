@@ -63,13 +63,13 @@ const str = (a) => { let s = '', b; while ((b = a >= RAM ? mcu.sram[a - RAM] : m
 for (const f of ['__aeabi_mem_init', '__aeabi_bits_init', '__aeabi_float_init', '__aeabi_double_init']) if (S[f]) call(f, 5, S[f]);
 
 const mu = S.mu - RAM, V = mcu.sramView;
-if (/^vis/.test(name)) {			// TUNE vis-ROWS-PICTURE (run_trk.sh vis): that picture over FIELDS fields of loud noise, ROWS lines; 15: the sliders, 16: the panel, 17: all nine filters
+if (/^vis/.test(name)) {			// TUNE vis-ROWS-PICTURE (run_trk.sh vis): that picture over FIELDS fields of loud noise, ROWS lines; 17: the sliders, 18: the panel, 19: all nine filters
 	const [, rows, k] = name.split('-').map(Number), cv = S.cv - RAM, B = mcu.sram, T = [], snd = cv + 984;		// (cv_t's and mu_t's places; 4708: mu.f)
 	V.setUint32(cv + 956, 0x2003C000, true), B[cv + 966] = 0x84, V.setUint32(cv + 980, LINES, true), V.setUint16(mu + 8, RATE, true), V.setUint16(mu + 10, LINES, true), B[mu + 110] = 4, B[mu + 2633] = rows;
 	B.set(Buffer.from('A long enough name for a tune.mod'), mu + 5277), B.set(Buffer.from('A title of the tune in it'), mu + 12);
 	call('vis_open', 50, S.vis_open, 0);
-	if (k === 17) B.set([6, 250, 6, 250, 6, 250, 6, 1, 3, 3], S.set - RAM), call('tone_set', 50, S.tone_set, S.mu + 4708);
-	for (let i = 0; i < k && k < 15; i++) call('vis_next', 5, S.vis_next, 1);
+	if (k === 19) B.set([6, 250, 6, 250, 6, 250, 6, 1, 3, 3], S.set - RAM), call('tone_set', 50, S.tone_set, S.mu + 4708);
+	for (let i = 0; i < k && k < 17; i++) call('vis_next', 5, S.vis_next, 1);
 	if (process.env.WAY) V.setUint32(mu + 2636 + 1376, +process.env.WAY, true);		// (vis_t's u.way: how far it has come)
 	let r = 1;
 	for (let i = 0; i < +fields; i++) {
@@ -77,7 +77,7 @@ if (/^vis/.test(name)) {			// TUNE vis-ROWS-PICTURE (run_trk.sh vis): that pictu
 		for (let j = 125; j < 1373; j++) r = Math.imul(r, 1103515245) + 12345 | 0, B[mu + j] = r >>> 16;
 		B.fill(60, mu + 2624, mu + 2632), B[mu + 116] = i % 24 ? 0x80 : 0x81;
 		if (k === 12 && i % 25 === 24) call('vis_colour', 5, S.vis_colour, 1);		// (the dance floor: the next dance)
-		T.push(call(`field ${i}`, 60, k < 15 ? S.vis_frame : k === 15 ? S.vis_eq : k === 16 ? S.mus_panel : S.mus_level));
+		T.push(call(`field ${i}`, 60, k < 17 ? S.vis_frame : k === 17 ? S.vis_eq : k === 18 ? S.mus_panel : S.mus_level));
 	}
 	const ms = T.map((t) => t.ms), w = ms.indexOf(Math.max(...ms));
 	console.log(`${name}: ${(ms.reduce((a, b) => a + b, 0) / ms.length).toFixed(2)} ms a field, longest ${ms[w].toFixed(2)} (field ${w}: ${T[w].code} misses), stack ${Math.max(...T.map((t) => t.stack))}`);
