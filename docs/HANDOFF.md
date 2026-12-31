@@ -9,7 +9,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, is at the same commit). Pushed up to v0.5 (2026-12-30: `main`, tag and release `v0.5`); what comes after it isn't |
 | The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On no cart now. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
-| The test build | **v0.5.1**, commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5` (`.superpowers/v051/u2/`): a NES core of our own. **On cart 3 since 2026-12-30 21:12: "everything you had me test works". Not pushed. On cart 2 since 21:37, with six more NES games** ("to be sure"): no word yet. Before it v0.4.2.34 (`cac4f11`): "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.5.2**, commit `0b07f4c`, md5 `d214ba860bb18a0e403864a108b3e55b` (`.superpowers/v052/`): Klax's samples no longer cut its voices off. On cart 3 since 2026-12-30 22:27, no word yet. **Not pushed.** Before it v0.5.1 (`de08c17`, `.superpowers/v051/u2/`): a NES core of our own. **On cart 3 since 2026-12-30 21:12: "everything you had me test works". Not pushed. On cart 2 since 21:37, with six more NES games**: "klax is bit banging all the audio … all the rest sound fine". Before it v0.4.2.34 (`cac4f11`): "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
 **Settled by the user on the test builds** (no retest): the new NES core with cart 3's four games (v0.5.1), the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -26,7 +26,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
    What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it). The code: `FW/nes/` (nes.c, apu.c, nes.h: 524 lines), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
    - **Not on an Atari yet:** what cart 2 has for it in `\NES`: Legend of Zelda (a battery: no NES save was ever tried there), Battletoads, Mega Man 2, Klax, Alien Syndrome, Batman - Return of the Joker (mapper 69), Super Mario Bros 3 and Fire Hawk (a line lower than in v0.5; by NESdev's pages ours is right), Punch-Out, Contra, Tetris, Galaga, Pac-Man.
    - A game that plays worse than in v0.5 is a fault of the new core. Compare on the PC first: `tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`.
-2. **Cart 2's NES games: the user's word** ([question 2](#questions-for-the-user)).
+2. **Klax on v0.5.2, cart 3: the user's ears** ([question 2](#questions-for-the-user)).
 3. Then, all asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)): **the player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay. The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
 
 **A release's papers:** the version, the UF2 into `firmware/` (the old one stays in its tag), the README's table, block and changelog, the manual's list "New in", `NOTICE` section 8, `LICENSE`'s list of our files, `tools/mkmenupics.py`, `tools/manual-cover.html`, `CITATION.cff`, the PDF.
@@ -37,7 +37,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. v0.5.1, the new NES core, works on cart 3. Cart 2's NES games too, and does Zelda keep its save? Then: push it, make it a release (v0.6 was proposed)? And is [its design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it.
+2. v0.5.1, the new NES core, works on cart 3. Klax on v0.5.2 (cart 3), and Contra's drums: clean now? Does Zelda (cart 2) keep its save? Then: push it, make it a release (v0.6 was proposed)? And is [its design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it.
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -137,7 +137,7 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.5.1** since 2026-12-30 21:12 (v0.5 before), 442 files, 0.5 MB free (its backup: the lines `2026-12-30-cart3-v0.4.2.34` of `cart-files\INDEX.tsv`, the files in the pool there). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
+| **3** (volume 562177BD) | **v0.5.2** since 2026-12-30 22:27 (v0.5.1 before), 443 files (Klax added), 0.4 MB free (its backup: the lines `2026-12-30-cart3-v0.5.1` of `cart-files\INDEX.tsv`, the files in the pool there). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
 | **2** (volume 56217749) | **v0.5.1** since 2026-12-30 21:37 (v0.4.2.34 before), 359 files, 0.3 MB free (its backup: `2026-12-30-cart2-v0.4.2.34-b` in `cart-files\INDEX.tsv`). `\NES` 16 games, six of them new; for them `\7800` was taken off (cart 3 has all 26 files). `\2600` with `0 PADDLE TEST`, `\SMS` six paddle games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: the other `\SMS` games, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 

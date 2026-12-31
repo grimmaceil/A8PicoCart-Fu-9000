@@ -19,6 +19,14 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
   ("runs, 0 unexpected": the bus simulation, `sim`, and the simulated sessions, `video`; "cases, 0 failures": Altirra);
   [../tests/README.md](../tests/README.md) says what each checks.
 
+## v0.5.2: Klax's samples and voices together
+
+**On cart 3** since 2026-12-30 22:27 with Klax (442 files, the same after it), not pushed; no word yet. Commit `0b07f4c`, md5 `d214ba860bb18a0e403864a108b3e55b`. The user on v0.5.1: "klax is bit banging all the audio, can you clean that up can you manage both synth and bitbang if done together on nes? all the rest sound fine".
+- **The cause:** before every hit Klax writes 0 to `$4011`, the sample channel's level, from 122: 80 of the player's levels at once, which has 60. The sound stood at the stop and the voices beside it were gone.
+- **The mend:** a `$4011` write that stands alone (none in the 2,000 cycles before it) moves the samples' zero and makes no step; a stream of them is a sample played by hand (Punch-Out, Battletoads) and is heard as before. Klax in play: what is cut off 1.8 levels rms to 0.5, of a signal of 6.
+- **Beside v0.5.1's core:** 826 games of the NAS, 1,200 frames: every picture the same, 675 the same sound to the byte, none quieter by 5%; cut off less in 30 (Jackal, Teenage Mutant Ninja Turtles, Gun Nac, Batman). Contra's drums changed a little and are worth an ear. The time a frame as before.
+- **Suites:** the ELF's gates, the unit tests; Klax in eight ways and Zelda, Battletoads as whole sessions on this UF2, picture and sound the PC core's byte for byte, 0 underruns (Contra and Punch-Out the sound only: blank at the frame looked at). The bus and Altirra not again: the engine is v0.5.1's. On the bench: the players' 155 runs, 0 unexpected; `run_tests`, `run_gb`, `run_vcs`, `run_zex`, `run_sms` rc 0.
+
 ## v0.5.1: a NES core of our own
 
 **On cart 3** since 2026-12-30 21:12 (442 files, the same after it), not pushed. **The user, 2026-12-30: "everything you had me test works"**: Super Mario Bros / Duck Hunt, Arkanoid by paddle, Millipede and Marble Madness by trak-ball. Settled. **On cart 2** since 21:37 (379 files, the same after it) with six more NES games, "to be sure": Legend of Zelda (its save), Battletoads, Mega Man 2, Klax, Alien Syndrome, Batman - Return of the Joker. On the simulated Pico 6.3 to 7.0 ms a frame in the mean, the slowest 11.1; no word yet. Commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5`. The user, 2026-12-30: "start the new nes build". InfoNES is out; the NES runs on this fork's own core, MIT, written from NESdev's pages
