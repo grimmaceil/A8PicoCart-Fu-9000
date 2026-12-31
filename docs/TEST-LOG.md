@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.6.2: the spectrum in fine dots, mountains, an isometric heat map; the phosphor saver's minutes
 
-**On cart 2** since 2026-12-31 00:08 (the user: "then flash attached cart", "flash"), 360 files, the same after it; v0.5.2 before. Commit `62aff7c`, md5 `a49335ab65b13e65bb263fae9265beb4`. Not reported yet.
+**On cart 2** since 2026-12-31 00:08 (the user: "then flash attached cart", "flash"), 360 files, the same after it; v0.5.2 before. Commit `62aff7c`, md5 `a49335ab65b13e65bb263fae9265beb4`. **The user, 2026-12-31: "looks good, push".**
 - **The user on v0.6.1:** "the water fall is underwhelming and it has nothing to do with water, the 3d should be isometric and like heat map colors where loudness is hot. Both should scroll twice as fast. 2d version in hires where bright is
   louder and cycle the rainbow or other palletes"; then "your 3d waterfall is cool but should use more of the screens and at the very least more contrast .. the old look that is", "hires could do mountains well". So three pictures:
 - **Spectrum** (`spec`): mode E's 160 dots, a line's own colour, bright on the odd lines and dim on the even, with black, white and a dither: 25 steps of light. 4 lines in 3 fields (v0.6.1: 2).

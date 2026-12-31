@@ -7,9 +7,9 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, stands at `2349d5e`, before the NES core). Pushed up to v0.6 (2026-12-30: `main`, tag and release `v0.6`) |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, stands at `2349d5e`, before the NES core). Pushed up to v0.6.2's papers (2026-12-31, `main`; the tag and release are `v0.6`, 2026-12-30) |
 | The release | **v0.6** (2026-12-30, the user's "yes"), firmware commit `078ef9d`, `firmware/a8_pico_cart-v0.6-5b4be371.uf2` (md5 `5b4be37186667f653e5e02d2a7090e57`; ELF and map in `.superpowers/v06/`): v0.5.2 but for the number: the NES core of our own, MIT. What it has: [the manual's list](manual/Introduction.md#new-in-v06). Before it v0.5 of the same day (`51045da`, md5 `a48add87`) |
-| The test build | **v0.6.2** (`62aff7c`, md5 `a49335ab65b13e65bb263fae9265beb4`, `.superpowers/v062b/`): three pictures out of the spectrum (Spectrum, Mountains, Heat map), the phosphor saver off or 5 to 60 minutes. **On cart 2** since 2026-12-31 00:08, not reported yet. **On cart 3: v0.6.1** (`96579c7`, md5 `43b0dbbf5dd3dbc4fb38ec0b14c50d01`), its two waterfalls replaced in v0.6.2. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.6.2** (`62aff7c`, md5 `a49335ab65b13e65bb263fae9265beb4`, `.superpowers/v062b/`): three pictures out of the spectrum (Spectrum, Mountains, Heat map), the phosphor saver off or 5 to 60 minutes. **On cart 2** since 2026-12-31 00:08, "looks good". **On cart 3: v0.6.1** (`96579c7`, md5 `43b0dbbf5dd3dbc4fb38ec0b14c50d01`), its two waterfalls replaced in v0.6.2. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5, and brought to v0.6: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
 **Settled by the user on the test builds** (no retest): the new NES core with cart 3's four games (v0.5.1), the NES's sound, Klax's and Punch-Out's "better than before" (v0.5.2), the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -23,7 +23,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 ## Next
 
 1. **The player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay: asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)). The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
-2. **v0.6.2, on cart 2:** the user's eyes on the three pictures (code: `vis.c`'s `spec`, `land`, `iso`; drawn on the PC by `.superpowers/waterfall/draw.sh` and `look.py`). Then onto cart 3, with its own yes. Released with the next version: then the manual's Music.md (eighteen pictures, eight sets of colours, the roll's lines, the saver's row, a new `music.png`) and the README's two counts.
+2. **v0.6.2, on cart 2:** "looks good" (the user, 2026-12-31): settled. The code: `vis.c`'s `spec`, `land`, `iso`; drawn on the PC by `.superpowers/waterfall/draw.sh` and `look.py`. Then onto cart 3, with its own yes. Released with the next version: then the manual's Music.md (eighteen pictures, eight sets of colours, the roll's lines, the saver's row, a new `music.png`) and the README's two counts.
 3. **The NES core** is out in v0.6. What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it). The code: `FW/nes/` (nes.c, apu.c, nes.h), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
    A game that plays worse than in v0.5 is a fault of it: compare on the PC first (`tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`); Super Mario Bros 3 and Fire Hawk sit a line lower (by NESdev's pages ours is right).
 
