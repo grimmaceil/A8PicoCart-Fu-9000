@@ -53,14 +53,15 @@ Tried on the user's Atari as its last test build, the same but for the number
 What's new since v0.6:
 
 - **three more pictures for the music**, out of the tune's spectrum: Spectrum, Mountains, Heat map; the phosphor saver off, or after 5 to 60 minutes; the
-  flying toasters have the whole screen.
+  flying toasters have the whole screen;
+- **improved NES games**, from v0.6 on: Klax and Punch-Out sound better, Klax has no wrong line any more, Alien Syndrome shows its walls and scores, Kickle Cubicle starts (this one tried on a PC only)
+  ([NES cartridges](../docs/manual/Console-Games.md#nes-cartridges)).
 
 Everything else is v0.6's.
 
 New in v0.6, since v0.5:
 
-- **the NES games run on a core of this fork's own**, MIT: the same games, keys and saves; Klax, Alien Syndrome and
-  Kickle Cubicle mended.
+- **the NES games run on a core of this fork's own**, MIT: the same games, keys and saves, quicker and improved.
 
 New in v0.5, since v0.4.2:
 

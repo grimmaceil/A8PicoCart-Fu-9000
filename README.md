@@ -16,8 +16,8 @@ a 400/800, and that was just the beginning:**
 | 26 December, v0.4.1 (released) | [Music](#music): the Atari's own, C64, Amiga, Atari ST, Spectrum, PC and console tunes, and MP3, with pictures that move to them |
 | 27 December, v0.4.2 (released) | [Atari 5200 games](#games-of-other-consoles) in full colour; an Atari with 16K starts by itself |
 | 30 December, v0.5 (released) | [Music with controls](#music), an equalizer, playlists and screen savers; [Atari 7800 games](#games-of-other-consoles) in full colour, a settings menu, saved games and paddles for the consoles; better sound |
-| 30 December, v0.6 (released) | The NES games run on a core of this fork's own, under the MIT licence. Three games mended |
-| 31 December, v0.7 (released) | Three more pictures for the music, drawn from its spectrum |
+| 30 December, v0.6 (released) | The NES games run on a core of this fork's own, under the MIT licence, and are improved |
+| 31 December, v0.7 (released) | Three more pictures for the music, drawn from its spectrum; with them v0.6's improved NES games |
 
 > **For the Atari, 400 to XE:** [64 cartridge types](#cartridges), 2K to 4 MB, 30 more than the
 > original; [disks, tapes and programs](#disks-tapes-and-programs); a printer, a text reader and
@@ -35,10 +35,10 @@ a 400/800, and that was just the beginning:**
 > [`firmware/a8_pico_cart-v0.7-615220c2.uf2`](firmware/a8_pico_cart-v0.7-615220c2.uf2),
 > md5 `615220c20473480fea466378d9f86452`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
-> New since v0.6: three more pictures for the music, **Spectrum**, **Mountains** and **Heat map**, a phosphor saver of 5 to 60 minutes, and flying toasters on the whole screen. All else is v0.6.
+> New since v0.6: three more pictures for the music, **Spectrum**, **Mountains** and **Heat map**, a phosphor saver of 5 to 60 minutes, and flying toasters on the whole screen.
 >
-> New since v0.5: **the NES games run on a core of this fork's own**, MIT, in place of one whose two versions of the GPL can't be given away together.
-> The same games, keys and saves; Klax, Alien Syndrome and Kickle Cubicle are mended.
+> New since v0.5: **the NES games are improved.** They run on a new core, this fork's own under the MIT licence: quicker, Klax and Punch-Out sound better, Klax has no wrong line any more, Alien Syndrome shows its walls and scores, Kickle Cubicle starts (this one tried on a PC only).
+> The same games, keys and saves. [What plays](docs/manual/Console-Games.md#nes-cartridges).
 >
 > New since v0.4.2, all of it in v0.7:
 >
@@ -77,13 +77,13 @@ release, v0.7.
 ### New in v0.7
 
 - **Three more pictures for the music,** out of the tune's spectrum: Spectrum, Mountains, Heat map; the phosphor saver off, or after 5 to 60 minutes; the flying toasters have the whole screen.
-- Nothing else has changed: cartridges, disks, tapes, videos and the consoles' games are v0.6's.
+- **Improved NES games,** from v0.6 on: Klax and Punch-Out sound better, Klax has no wrong line any more, Alien Syndrome shows its walls and scores, Kickle Cubicle starts (this one tried on a PC only). What has been played and which boards the cart has: [NES cartridges](docs/manual/Console-Games.md#nes-cartridges).
+- Nothing else has changed: cartridges, disks, tapes, videos and the other consoles' games are v0.6's.
 
 ### New in v0.6
 
-- **The NES games run on a core of this fork's own,** written from the [NESdev wiki](https://www.nesdev.org/wiki/)'s pages, under the MIT licence. The one before it stood under two
-  versions of the GPL that can't be given away together. Keys, settings and the save files (`NAME.SAV`) are the same.
-- **Mended:** Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC so far).
+- **The NES games run on a core of this fork's own,** written from the [NESdev wiki](https://www.nesdev.org/wiki/)'s pages, under the MIT licence, and quicker than the one before it. Keys, settings and the save files (`NAME.SAV`) are the same.
+- **Improved:** Klax's and Punch-Out's sound, Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC so far).
 - Nothing else has changed: the Atari's own cartridges, disks, tapes, music and videos, and the other consoles, are v0.5's.
 
 ### New in v0.5
@@ -623,7 +623,8 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * 30 Dec 2026 - (Fu 9000) Release v0.6 (two test builds before it, the same day: [build by build](docs/TEST-LOG.md)):
   * a NES core of this fork's own, MIT: the same games, keys and saves, quicker, 33K smaller. Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC). Played on an Atari, a save included.
 * 31 Dec 2026 - (Fu 9000) Release v0.7 (two test builds before it: [build by build](docs/TEST-LOG.md)):
-  * three more pictures for the music out of the tune's spectrum, **Spectrum**, **Mountains** and an isometric **Heat map**; the phosphor saver off or after 5 to 60 minutes; the flying toasters have the whole screen and don't roll any more.
+  * three more pictures for the music out of the tune's spectrum, **Spectrum**, **Mountains** and an isometric **Heat map**; the phosphor saver off or after 5 to 60 minutes; the flying toasters have the whole screen and don't roll any more;
+  * v0.6's improved NES games, and the manual's NES pages with what has been played, what 857 files on a PC showed and which boards the cart has.
 
 ## Credits
 

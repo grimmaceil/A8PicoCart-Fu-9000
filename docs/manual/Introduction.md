@@ -47,14 +47,16 @@ the beginning.** Everything below works on an XL/XE too.
   - **Heat map:** isometric, the height and the colour are the loudness: blue is quiet, then violet, red, orange and yellow. It keeps **Heat,** an eighth set of colours, until you press `C`.
 - **The phosphor saver** can be set: off, or after 5, 10, 15, 20, 30, 45 or 60 minutes of the screen saver (`5m` to `60m`). It was on or off, and ten minutes; what you had stays.
 - **The flying toasters** have the whole screen, without the spectrum below them, and don't roll with the phosphor saver any more.
+- **Improved NES games,** from v0.6 on: Klax and Punch-Out sound better, Klax has no wrong line any more, Alien Syndrome shows its walls and scores, Kickle Cubicle starts (this one tried on a PC only).
+  What has been played, and which boards the cart has: [NES cartridges](Console-Games.md#nes-cartridges).
 
-Everything else is v0.6's. [What is known of the NES games](Console-Games.md#nes-cartridges) is written down anew.
+Everything else is v0.6's.
 
 ## New in v0.6
 
-- **The NES games run on a new core,** this fork's own. The same games, keys and save files; on a real Atari Zelda keeps its save. Klax shows no wrong line any more, Alien Syndrome has its walls and scores, and
+- **The NES games run on a new core,** this fork's own. The same games, keys and save files; on a real Atari Zelda keeps its save. Klax and Punch-Out sound better, Klax shows no wrong line any more, Alien Syndrome has its walls and scores, and
   Kickle Cubicle starts (this one tried on a PC only).
-- **Its licence** is MIT, and its source is public with the rest: [Credits](Credits.md). The old core's didn't go together with the rest of the firmware's.
+- **Its licence** is MIT, and its source is public with the rest: [Credits](Credits.md).
 
 Everything else is v0.5's.
 
