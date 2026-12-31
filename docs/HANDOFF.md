@@ -75,6 +75,7 @@ Saved up while they are away; ask them together when they are at the PC.
 
 **Later, in the user's order when it comes up**
 
+- **For the next version** ("Save that for the next version", 2026-12-30): the NES core below.
 - **A NES core of our own, MIT** (the user, 2026-12-30: "Is there another more open nes emulator for a future version?"). No permissive one is made for a chip this small (looked at: fixNES, ObaraEmmanuel/NES, agnes, MIT; LaiNES, BSD).
   We have the 6502 (`FW/a5200/cpu52.h`, which plays the 7800 too), the boards (`FW/nes_video.c`), the way to the Atari, the sound's tables; to write: the picture chip and the five voices, from NESdev's pages, compared with those four and with today's core.
   The small step, if only the licence clash (NOTICE, section 8) is to go: InfoNES's lines from its author's Apache 2.0 repository; the Pico ports' half stays GPL 3.
