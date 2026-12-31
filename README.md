@@ -597,7 +597,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
     800's right slot); five of the menu's messages show their last letter;
   * videos on the music's player, `P` pauses one; `/CART.LOG`, a short log for bug reports.
 * Since v0.5, in the test builds only ([build by build](docs/TEST-LOG.md)):
-  * a NES core of this fork's own, MIT, in place of InfoNES: the same games, keys and saves, quicker, 33K smaller. Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (these three on a PC). Tried on an Atari with four games.
+  * a NES core of this fork's own, MIT, in place of InfoNES: the same games, keys and saves, quicker, 33K smaller. Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC). Samples and voices together without clicks (Klax). Played on an Atari, a save included.
 
 ## Credits
 

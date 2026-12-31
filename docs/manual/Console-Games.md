@@ -149,7 +149,7 @@ One pair is two players: the first paddle player 1, the second player 2, each wi
 ## Saved games
 
 A NES, Game Boy or Master System cartridge with a battery (Zelda, Final Fantasy, Kirby, Pokemon) keeps its saves on the cart's drive. (On a
-real Atari so far a Game Boy game's.)
+real Atari so far a Game Boy game's and Zelda's on the NES.)
 
 - **Save in the game as it wants it, then leave with `ESC`:** that is when the cart writes the save, and the next start of the game has it.
   **Switch the Atari off or press the cart's button in the game, and what it saved since its start is lost.**
@@ -223,7 +223,7 @@ The iNES header's mapper number says which board the game was on.
 
 Not there: MMC5 (Castlevania III, Koei's games), Sunsoft-4 (After Burner) and the rest; `.FDS`
 and `.UNF` files. (`.NSF` files are [music](Music.md).) On an Atari
-mappers 0, 1, 2, 4 and 66 have played; the others in tests on a PC.
+mappers 0-4, 7, 64 and 66 have played; the others in tests on a PC.
 
 ### Game Boy cartridges
 
