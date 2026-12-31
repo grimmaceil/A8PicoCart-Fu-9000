@@ -283,9 +283,6 @@ The core, the 6502 player and the session are this fork's own code, by grimmacei
 
 - **The emulator** (from v0.6) is this fork's own, MIT, by grimmaceil, developed with Claude (Anthropic): the picture chip and the sound from the
   NESdev wiki's pages, https://www.nesdev.org/wiki/; the 6502 is the 5200's.
-- Up to v0.5 it was **InfoNES** by Jay Kumogata (https://github.com/jay-kumogata/InfoNES), through **pico-infones** by Shuichi Takano
-  (https://github.com/shuichitakano/pico-infones) and **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel
-  (https://github.com/PicoPlus-devel/pico-infonesPlus), under the GPL. The cart's first NES games ran on their work.
 - **Joy2B+** by ascrnet, the joystick with more buttons: read from its published wiring and test
   program: https://github.com/ascrnet/Joy2Bplus
 - The NES session, the 6502 player, the views over flash and the virtual

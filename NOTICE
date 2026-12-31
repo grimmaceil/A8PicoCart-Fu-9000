@@ -48,12 +48,9 @@ taken it out (it is still in the history). The files:
 nes.c, nes.h, apu.c: from v0.6 on, written from the NESdev wiki's pages,
     https://www.nesdev.org/wiki/, each named where it is used. The 6502 is the
     5200 core's (FW/a5200/cpu52.h), the cartridges' boards FW/nes_video.c, this
-    fork's own too. No emulator's code is in it. It was compared, picture by
-    picture, with the core before it.
-Up to v0.5 the NES core was InfoNES v0.93J by Jay Kumogata (GPL version 2),
-    through pico-infones by Shuichi Takano and pico-infonesPlus by Frank
-    Hoedemakers and PicoPlus-devel (GPL version 3). It is in this repository's
-    history and in those releases, with its licences and its own NOTICE.
+    fork's own too. No emulator's code is in it.
+The releases up to v0.5 had another NES core, under the GPL: whose it was, and
+    its licences, are in those releases' own NOTICE, under their tags.
 
 
 3. The Game Boy core: MIT, FW/gb/ (every notice: FW/gb/LICENSE)

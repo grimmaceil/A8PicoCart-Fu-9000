@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.6: the release, v0.5.2 under its name
 
-On no cart yet. The user, 2026-12-30, asked whether to build v0.6, test it whole and publish it: "yes". Commit `078ef9d`, md5 `5b4be37186667f653e5e02d2a7090e57`: 31 bytes other than v0.5.2, the version and the build's id.
+**On cart 3** since 2026-12-30 23:21 (the user: "flash"), 443 files, the same after it. The user, 2026-12-30, asked whether to build v0.6, test it whole and publish it: "yes". Commit `078ef9d`, md5 `5b4be37186667f653e5e02d2a7090e57`: 31 bytes other than v0.5.2, the version and the build's id.
 - **Suites, on this UF2:** the bus simulation 534 runs, 0 unexpected; the players' 155 runs, 0 unexpected; Altirra 0 failures in 6 parts; `run_tests`, `run_gb`, `run_vcs`, `run_zex`, `run_sms` rc 0; Klax in eight ways, Zelda and Battletoads as whole sessions, picture and sound the PC core's (Contra and Punch-Out the sound only: blank at the frame looked at), 0 underruns. The ELF's gates: every timed loop as in v0.5.2, `ram_only` PASS, the stacks have room.
 
 ## v0.5.2: Klax's samples and voices together

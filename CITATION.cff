@@ -31,8 +31,7 @@ notes: >-
   games of six consoles. Atari 7800 (from v0.5): this fork's code in the shape
   of Ivan Vettori's Pi7800, under its GPL version 3. Atari 5200 (from v0.4.2): this fork's code, with
   Altirra's 5200 BIOS replacement by Avery Lee. NES (from v0.6): this fork's code, from the NESdev
-  wiki's pages; up to v0.5 InfoNES by Jay Kumogata, through pico-infones and
-  pico-infonesPlus. Game Boy
+  wiki's pages. Game Boy
   (from v0.3.23): Peanut-GB and the projects below it, MIT. Atari 2600 (from
   v0.3.23): this fork's code in the shape of Pi2600, under its GPL version 3.
   Sega Master System (from v0.3.29): this fork's code, its Z80 in
@@ -96,6 +95,21 @@ references:
     commit: ca3a78e
     license: MIT
     notes: "Ideas for the Game Boy core's speed (gb/UPSTREAM.md)."
+  - type: webpage
+    title: "NESdev Wiki"
+    authors:
+      - name: "The NESdev Wiki's authors"
+    url: "https://www.nesdev.org/wiki/"
+    notes: "The NES core was written from its pages."
+  - type: software
+    title: Pi7800
+    authors:
+      - given-names: Ivan
+        family-names: Vettori
+    repository-code: "https://github.com/ivanvddr/Pi7800"
+    commit: 97ee64f
+    license: GPL-3.0
+    notes: "The Atari 7800 core is in its shape (a7800/UPSTREAM.md)."
   - type: software
     title: Pi2600
     authors:

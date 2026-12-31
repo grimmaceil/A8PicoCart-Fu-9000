@@ -52,7 +52,7 @@ Tried on the user's Atari as its last test builds, the same but for the number
 
 What's new since v0.5:
 
-- **the NES games run on a core of this fork's own**, MIT, in place of InfoNES: the same games, keys and saves; Klax, Alien Syndrome and
+- **the NES games run on a core of this fork's own**, MIT: the same games, keys and saves; Klax, Alien Syndrome and
   Kickle Cubicle mended.
 
 Everything else is v0.5's.
