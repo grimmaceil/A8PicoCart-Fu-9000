@@ -43,7 +43,7 @@ the beginning.** Everything below works on an XL/XE too.
 
 In the test builds only; the release, v0.5, doesn't have it:
 
-- **A new NES core**, this fork's own (not tried yet): the same games, keys and saves. Klax shows no wrong line any more, Alien Syndrome has its walls and scores, Kickle Cubicle starts.
+- **A new NES core**, this fork's own (tried with four games): the same games, keys and saves. Klax shows no wrong line any more, Alien Syndrome has its walls and scores, Kickle Cubicle starts.
   The old one's licence didn't go together with the rest of the firmware's; this one is free for all: [Credits](Credits.md).
 
 ## New in v0.5

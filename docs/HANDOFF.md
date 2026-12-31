@@ -9,10 +9,10 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, is at the same commit). Pushed up to v0.5 (2026-12-30: `main`, tag and release `v0.5`); what comes after it isn't |
 | The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On cart 3 since 2026-12-30; cart 2 has v0.4.2.34. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
-| The test build | **v0.5.1**, commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5` (`.superpowers/v051/u2/`): a NES core of our own. **On cart 3 since 2026-12-30 21:12, not pushed;** no word on it yet. Before it v0.4.2.34 (`cac4f11`), on cart 2 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.5.1**, commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5` (`.superpowers/v051/u2/`): a NES core of our own. **On cart 3 since 2026-12-30 21:12: "everything you had me test works". Not pushed.** Before it v0.4.2.34 (`cac4f11`), on cart 2 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
-**Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
+**Settled by the user on the test builds** (no retest): the new NES core with cart 3's four games (v0.5.1), the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
 Tower Toppler "better", saves both ways (Super Mario Land 2 on the 800XL), RESET from a game, the two MED 4 tunes play, a trak-ball in
 7800, 2600, 5200, NES, Master System and the Atari's own games, the paddles, the 7800's too, well calibrated and without jitter on the NES and 5200, and Arkanoid with them (2026-12-30: "like a joystick"; **no trak-ball code, in the menus neither**).
 
@@ -22,11 +22,11 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 ## Next
 
-1. **v0.5.1 on cart 3: the user's eyes and ears** ([question 2](#questions-for-the-user)): the NES core of our own, MIT, in place of InfoNES. The user, 2026-12-30: "start the new nes build". Built, measured and flashed ("flash it"); no report from an Atari yet.
-   What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it: their word on it is still open). The code: `FW/nes/` (nes.c, apu.c, nes.h: 524 lines), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
-   - **To see and hear on the Atari:** cart 3's four NES games (Super Mario Bros / Duck Hunt, Arkanoid by paddle, Millipede and Marble Madness by trak-ball) as in v0.5, their sound above all. Not on it: Super Mario Bros 3 and Fire Hawk (they sit a line lower; by NESdev's pages ours is right) and a game with a battery (no NES save was ever tried on an Atari): 0.5 MB is free, the files are in `cart-files\NES`.
-   - A game that plays worse than in v0.5 is a fault of the new core: v0.5 is the way back until it is mended. Compare on the PC first: `tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`.
-2. **The next release** with it, on the user's word: its papers below.
+1. **The next release, with the NES core of our own (v0.5.1), on the user's word**: its papers below. The core works on cart 3 (the user, 2026-12-30). MIT, in place of InfoNES.
+   What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it). The code: `FW/nes/` (nes.c, apu.c, nes.h: 524 lines), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
+   - **Not on an Atari yet:** Super Mario Bros 3 and Fire Hawk (they sit a line lower than in v0.5; by NESdev's pages ours is right), a game with a battery (no NES save was ever tried there): the files are in `cart-files\NES`, 0.5 MB is free on cart 3.
+   - A game that plays worse than in v0.5 is a fault of the new core. Compare on the PC first: `tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`.
+2. **Cart 2:** v0.5.1 on the user's yes (it has v0.4.2.34).
 3. Then, all asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)): **the player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay. The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
 
 **A release's papers:** the version, the UF2 into `firmware/` (the old one stays in its tag), the README's table, block and changelog, the manual's list "New in", `NOTICE` section 8, `LICENSE`'s list of our files, `tools/mkmenupics.py`, `tools/manual-cover.html`, `CITATION.cff`, the PDF.
@@ -37,7 +37,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. v0.5.1, the new NES core, on cart 3: do the NES games look and sound as in v0.5? Cart 2 too (it has v0.4.2.34)? And is [its design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it.
+2. v0.5.1, the new NES core, works on cart 3: push it, make it a release (which number)? On cart 2 too (it has v0.4.2.34)? And is [its design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it.
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
