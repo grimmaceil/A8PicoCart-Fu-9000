@@ -8,8 +8,8 @@
 | | |
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Pushed up to v0.5 (2026-12-30: `main`, tag and release `v0.5`); what comes after it isn't |
-| The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On no cart yet. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
-| The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`, on carts 2 and 3 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On cart 3 since 2026-12-30; cart 2 has v0.4.2.34. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
+| The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`, on cart 2 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -30,7 +30,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
    **v0.4.2.20 to .34:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles; the 2600's reading is right (its test "seems fine"); open: the 7800's paddle test, the trak-ball games on the NES, Master System and Game Boy; the Master System's paddles work, OutRun with the knob centered first (2026-12-30: "It all works!"); what to try: [TEST-LOG.md](TEST-LOG.md).
    Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
    then whether consoles as `.a8p` files on the drive pay.
-2. **v0.5 on the carts:** pushed on the user's word ("After the document updates can we push?"), on no cart yet: a flash each, on their yes.
+2. **v0.5 on the carts:** pushed on the user's word ("After the document updates can we push?"); on cart 3, cart 2 on their yes.
    **A release's papers:** the version, the UF2 into `firmware/` (the old one stays in its tag), the README's table, block and changelog, the manual's list "New in", `NOTICE` section 8, `tools/mkmenupics.py`, `tools/manual-cover.html`, `CITATION.cff`, the PDF. **The push:** `main`, an annotated tag on the papers' commit, the release page with the UF2, `LICENSE` and `NOTICE`; `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
 3. Then the [open list](#open).
 
@@ -75,6 +75,9 @@ Saved up while they are away; ask them together when they are at the PC.
 
 **Later, in the user's order when it comes up**
 
+- **A NES core of our own, MIT** (the user, 2026-12-30: "Is there another more open nes emulator for a future version?"). No permissive one is made for a chip this small (looked at: fixNES, ObaraEmmanuel/NES, agnes, MIT; LaiNES, BSD).
+  We have the 6502 (`FW/a5200/cpu52.h`, which plays the 7800 too), the boards (`FW/nes_video.c`), the way to the Atari, the sound's tables; to write: the picture chip and the five voices, from NESdev's pages, compared with those four and with today's core.
+  The small step, if only the licence clash (NOTICE, section 8) is to go: InfoNES's lines from its author's Apache 2.0 repository; the Pico ports' half stays GPL 3.
 - **ColecoVision and real 5200 controllers.** A Coleco controller with a spinner shorts the Atari's +5 V: **never plug one in**. First the user's clone is measured (pin 7 open to every other pin with every key pressed).
   What is known, pin by pin: [the hand-off before](history/HANDOFF-to-2026-12-29.md#2-atari-5200-games-what-is-left), point 3.
 - Videos: one file kind for NTSC and PAL; the picture rate on a PAL machine.

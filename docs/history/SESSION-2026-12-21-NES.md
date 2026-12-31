@@ -273,7 +273,7 @@ anchors below; GitHub's "Licensing a repository", docs.github.com; read
 **What the texts require:**
 - Building it, running it on your cart, keeping it private: nothing (v2
   §0; v3 §2: only giving copies to others has conditions).
-- Giving the firmware to anyone (a UF2 posted, a cart given or sold): the
+- Giving the firmware to anyone (a UF2 posted): the
   linked firmware is one program, under the GPL as a whole (v2 §2(b), v3
   §5(c); FAQ `#GPLStaticVsDynamic`). Then: the complete source with it or
   a written offer (v2 §3, v3 §6), the licence text and notices with every

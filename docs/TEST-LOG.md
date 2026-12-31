@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.5: the release, v0.4.2.34 under its name
 
-**Released 2026-12-30; on no cart yet.** Commit `51045da`, md5 `a48add877553a87a9bcb74dfb9ffa427`; the user, 2026-12-30: "Make it v0.5". The one line that differs from v0.4.2.34 is the version's; it is in the menu's banner whole again (a test build's last digits didn't fit).
+**Released 2026-12-30; on cart 3 since that evening** (442 files the same after it). Commit `51045da`, md5 `a48add877553a87a9bcb74dfb9ffa427`; the user, 2026-12-30: "Make it v0.5". The one line that differs from v0.4.2.34 is the version's; it is in the menu's banner whole again (a test build's last digits didn't fit).
 Its suites, all of them on this UF2: `run_tests` rc 0; the bus simulation 534 runs, 0 unexpected; videos, music and console games 155 runs, 0 unexpected; Altirra, 0 failures in its 6 parts.
 
 ## v0.4.2.34: paddles on the Master System and the 7800; deep space whole, in pixel art
