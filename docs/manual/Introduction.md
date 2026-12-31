@@ -13,9 +13,9 @@ the beginning.** Everything below works on an XL/XE too.
 
 ![The menu](../../images/manual/menu-root.png)
 
-**The current release is v0.5** (30 December 2026):
+**The current release is v0.6** (30 December 2026):
 [download the firmware](https://github.com/grimmaceil/A8PicoCart-Fu-9000/tree/main/firmware)
-(`a8_pico_cart-v0.5-a48add87.uf2`). These pages are its manual; the same pages make `A8PicoCart Manual.pdf` in the repository.
+(`a8_pico_cart-v0.6-5b4be371.uf2`). These pages are its manual; the same pages make `A8PicoCart Manual.pdf` in the repository.
 
 ## What it does
 
@@ -39,12 +39,13 @@ the beginning.** Everything below works on an XL/XE too.
 
 "Tried" below means on a real Atari: an NTSC 800 and an NTSC 800XL. No PAL Atari has run it yet.
 
-## After v0.5: not released yet
+## New in v0.6
 
-In the test builds only; the release, v0.5, doesn't have it:
+- **The NES games run on a new core,** this fork's own. The same games, keys and save files; on a real Atari Zelda keeps its save. Klax shows no wrong line any more, Alien Syndrome has its walls and scores, and
+  Kickle Cubicle starts (this one tried on a PC only).
+- **Its licence** is MIT, and its source is public with the rest: [Credits](Credits.md).
 
-- **A new NES core**, this fork's own: the same games, keys and saves, on an Atari too (Zelda keeps its save). Klax shows no wrong line any more, Alien Syndrome has its walls and scores, Kickle Cubicle starts.
-  The old one's licence didn't go together with the rest of the firmware's; this one is free for all: [Credits](Credits.md).
+Everything else is v0.5's.
 
 ## New in v0.5
 
@@ -70,7 +71,7 @@ In the test builds only; the release, v0.5, doesn't have it:
 - **Atari 5200 games:** right sound and colours in the 27 games where v0.4.2 slipped for a while, and RESET no
   longer locks up a 400/800 in ten of them.
 
-Tried, but for these, which run in simulation and have no report from a real Atari yet: playlists, `P` in a video, the memory card, and a NES or Master System game's
+Tried, but for these, which run in simulation and have no report from a real Atari yet: playlists, `P` in a video, the memory card, and a Master System game's
 save. Which controllers are proven: [the list](Console-Games.md#controllers-that-are-proven).
 
 ## New in v0.4.2
@@ -113,7 +114,7 @@ save. Which controllers are proven: [the list](Console-Games.md#controllers-that
 - 48K for a 32K 400/800 under cartridges too.
 - The USB drive no longer damages files on a much-used, nearly full drive.
   **Coming from v0.2.2, the original firmware or a build before v0.2.23,
-  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v05)**:
+  follow the [upgrade steps](USB-Drive-and-Firmware.md#upgrading-to-v06)**:
   the drive is made again once.
 - Street Fighter II (sf2) runs right on the XL/XE.
 

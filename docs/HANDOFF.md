@@ -7,12 +7,12 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, is at the same commit). Pushed up to v0.5 (2026-12-30: `main`, tag and release `v0.5`); what comes after it isn't |
-| The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On no cart now. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
-| The test build | **v0.5.2**, commit `0b07f4c`, md5 `d214ba860bb18a0e403864a108b3e55b` (`.superpowers/v052/`): Klax's samples no longer cut its voices off. On cart 3 since 2026-12-30 22:27: "klax sounds better"; on cart 2 since 22:37. **Not pushed.** Before it v0.5.1 (`de08c17`, `.superpowers/v051/u2/`): a NES core of our own. **On cart 3 since 2026-12-30 21:12: "everything you had me test works". Not pushed. On cart 2 from 21:37, with six more NES games**: "klax is bit banging all the audio … all the rest sound fine". Before it v0.4.2.34 (`cac4f11`): "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
-| The documents | Gone through against the code on 2026-12-30, for v0.5: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, is at the same commit). Pushed up to v0.6 (2026-12-30: `main`, tag and release `v0.6`) |
+| The release | **v0.6** (2026-12-30, the user's "yes"), firmware commit `078ef9d`, `firmware/a8_pico_cart-v0.6-5b4be371.uf2` (md5 `5b4be37186667f653e5e02d2a7090e57`; ELF and map in `.superpowers/v06/`): v0.5.2 but for the number: the NES core of our own, MIT. On no cart yet. What it has: [the manual's list](manual/Introduction.md#new-in-v06). Before it v0.5 of the same day (`51045da`, md5 `a48add87`) |
+| The test build | None since v0.6. **On the carts: v0.5.2** (`0b07f4c`, md5 `d214ba860bb18a0e403864a108b3e55b`, `.superpowers/v052/`), the same but for the number. v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The documents | Gone through against the code on 2026-12-30, for v0.5, and brought to v0.6: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
-**Settled by the user on the test builds** (no retest): the new NES core with cart 3's four games (v0.5.1), the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
+**Settled by the user on the test builds** (no retest): the new NES core with cart 3's four games (v0.5.1), the NES's sound, Klax's and Punch-Out's "better than before" (v0.5.2), the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
 Tower Toppler "better", saves both ways (Super Mario Land 2 on the 800XL), RESET from a game, the two MED 4 tunes play, a trak-ball in
 7800, 2600, 5200, NES, Master System and the Atari's own games, the paddles, the 7800's too, well calibrated and without jitter on the NES and 5200, and Arkanoid with them (2026-12-30: "like a joystick"; **no trak-ball code, in the menus neither**).
 
@@ -22,10 +22,10 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 ## Next
 
-1. **The next release, with the NES core of our own (v0.5.2; v0.6 was proposed), on the user's word**: its papers below. Played on both carts: "everything you had me test works", "all the rest sound fine", "zelda kept my name and klax sounds better" (2026-12-30). MIT, in place of InfoNES.
-   What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it). The code: `FW/nes/` (nes.c, apu.c, nes.h), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
-   - A game that plays worse than in v0.5 is a fault of the new core. Compare on the PC first: `tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`; Super Mario Bros 3 and Fire Hawk sit a line lower (by NESdev's pages ours is right).
-2. Then, all asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)): **the player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay. The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
+1. **The player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay: asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)). The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
+2. **Two waterfall pictures for the music player,** flat and 3D, in heat colours for the loudness: the user's idea of 2026-12-30. A mock-up in the Atari's dots and colours is drawn and shown (`.superpowers/waterfall/`: luminance lines of hue 2, hue lines 3, 2, 1 at luminance 6); building them waits for the user's yes. To check first: the time in a field, the room for the 3D one's past lines (`mu.vis` has 2 KB, nearly all of it in use).
+3. **The NES core** is out in v0.6. What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it). The code: `FW/nes/` (nes.c, apu.c, nes.h), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
+   A game that plays worse than in v0.5 is a fault of it: compare on the PC first (`tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`); Super Mario Bros 3 and Fire Hawk sit a line lower (by NESdev's pages ours is right).
 
 **A release's papers:** the version, the UF2 into `firmware/` (the old one stays in its tag), the README's table, block and changelog, the manual's list "New in", `NOTICE` section 8, `LICENSE`'s list of our files, `tools/mkmenupics.py`, `tools/manual-cover.html`, `CITATION.cff`, the PDF.
 **The push,** on the user's word each time: `main`, an annotated tag on the papers' commit, the release page with the UF2, `LICENSE` and `NOTICE`; `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
@@ -35,7 +35,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. The new NES core works on both carts: push it, make it a release (v0.6 was proposed)? And is [its design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it. Contra's drums on v0.5.2 (a little cleaner): still good?
+2. Is [the NES core's design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it. Contra's drums on v0.5.2 (a little cleaner): still good? And v0.6 onto the carts (the same as v0.5.2 but for the number)?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -124,7 +124,7 @@ One cartridge (a purple Pico clone, RP2040, 16 MB flash) for every Atari 8-bit c
 - **Rules:** one path, the simplest; tight code, dense comments (say so in every brief for an agent that writes code); the real machines decide; retest only what failed.
 - **Before a build goes on the cart:** the gates in [DEVELOPMENT.md](DEVELOPMENT.md#the-gates-before-a-build-goes-on-the-cart), then the user's yes.
 - **Emulation and suites run on the network's machines, not on this PC** (hal9000 is the fastest), through the one line `~/.atari-bench/dispatch.py`: [DEVELOPMENT.md](DEVELOPMENT.md#the-bench). Agents too.
-- **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's changelog, the manual's page and its list of what the release hasn't got ("After v0.5"; none yet). At a release, read the known issues through ([Troubleshooting](manual/Troubleshooting.md), README): only what is still true.
+- **After a build:** its entry on top of [TEST-LOG.md](TEST-LOG.md), this page, the README's changelog, the manual's page and its list of what the release hasn't got ("After v0.6: not released yet"; none now). At a release, read the known issues through ([Troubleshooting](manual/Troubleshooting.md), README): only what is still true.
 - **After a change to a document:** `python .superpowers/tools-2026-12-24/docs26/lnk.py .` (0 bad), `python tests/check_private.py .` (PASS); after one to the manual `python tools/mkmanual.py`.
 - Commits on the work branch only, small, the reason in the message.
 - **Sessions start in `source\A8PicoCart-NES`** (the user's remote can't change folders): its `CLAUDE.md` points here, every command begins with a `cd` to this folder.
@@ -148,8 +148,8 @@ A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOL
 | What | Where |
 |---|---|
 | Every build that was flashed, by version and md5 (UF2; ELF and map of most) | `Documents\A8PicoCart-builds` |
-| **The reference for `engine_identity`:** the last build's ELF | `.superpowers/mend044/v05/a8_pico_cart-v0.5.elf` |
-| Build and gates | `.superpowers/mend044/`: `build.sh`, `v05/go.sh` (all the gates, about half an hour), their results beside it |
+| **The reference for `engine_identity`:** the last build's ELF | `.superpowers/v06/a8_pico_cart-v0.6.elf` |
+| Build and gates | `.superpowers/mend044/`: `build.sh`; the newest: `.superpowers/v06/`: `clean.sh COMMIT` (a clean build), `go.sh` (all the gates, about half an hour), their results beside them |
 | The 7800's work | `.superpowers/a7800/`: `t/` every game's pictures against the 7800's (`play.sh`), the time on a simulated M0+ (`arm3.sh`), a field in Altirra (`alt.sh`), against Pi7800 (`cmp.sh 3000`); `ls/` the whole cart with a game (`prep.sh`, `go.sh`, on debianai) |
 | The 5200's work, the music's | `.superpowers/sdd/2026-12-25-a5200`, `.superpowers/sdd/2026-12-25-music`; MED 4 `.superpowers/med4`, loudness `.superpowers/loud` |
 | The review of v0.4.2 and the mends | `.superpowers/review042/`, `.superpowers/mend042/` (`v0421/lockstep-bisect/`) |

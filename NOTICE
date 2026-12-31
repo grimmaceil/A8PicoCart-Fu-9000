@@ -45,7 +45,7 @@ taken it out (it is still in the history). The files:
 
 2. The NES core: this fork's own, MIT, FW/nes/
 
-nes.c, nes.h, apu.c: written after v0.5 from the NESdev wiki's pages,
+nes.c, nes.h, apu.c: from v0.6 on, written from the NESdev wiki's pages,
     https://www.nesdev.org/wiki/, each named where it is used. The 6502 is the
     5200 core's (FW/a5200/cpu52.h), the cartridges' boards FW/nes_video.c, this
     fork's own too. No emulator's code is in it. It was compared, picture by
@@ -195,7 +195,7 @@ list.
 8. The firmware as a whole
 
 The firmware is all of the above, the music player (section 11) and the Atari 7800 core (section 13) in one program. The release,
-firmware/a8_pico_cart-v0.5-a48add87.uf2, has them all; those before it had less: v0.4.2 no section 13, v0.4.1 no 5200, v0.4 no section 11,
+firmware/a8_pico_cart-v0.6-5b4be371.uf2, has them all; those before it had another NES core (section 2) or less: v0.4.2 no section 13, v0.4.1 no 5200, v0.4 no section 11,
 v0.3 and before only sections 1, 6 and 7. Building it and running it on your own cart asks for nothing.
 Where no licence is known, the author is credited and linked (section 1).
 One thing is open in the firmware file:

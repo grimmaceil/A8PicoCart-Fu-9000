@@ -16,6 +16,7 @@ a 400/800, and that was just the beginning:**
 | 26 December, v0.4.1 (released) | [Music](#music): the Atari's own, C64, Amiga, Atari ST, Spectrum, PC and console tunes, and MP3, with pictures that move to them |
 | 27 December, v0.4.2 (released) | [Atari 5200 games](#games-of-other-consoles) in full colour; an Atari with 16K starts by itself |
 | 30 December, v0.5 (released) | [Music with controls](#music), an equalizer, playlists and screen savers; [Atari 7800 games](#games-of-other-consoles) in full colour, a settings menu, saved games and paddles for the consoles; better sound |
+| 30 December, v0.6 (released) | The NES games run on a core of this fork's own, under the MIT licence. Three games mended |
 
 > **For the Atari, 400 to XE:** [64 cartridge types](#cartridges), 2K to 4 MB, 30 more than the
 > original; [disks, tapes and programs](#disks-tapes-and-programs); a printer, a text reader and
@@ -29,11 +30,14 @@ a 400/800, and that was just the beginning:**
 > follows below. Same PCB and purple Pico clone as the original: only the
 > firmware changes.
 >
-> **The release is v0.5** (2026-12-30):
-> [`firmware/a8_pico_cart-v0.5-a48add87.uf2`](firmware/a8_pico_cart-v0.5-a48add87.uf2),
-> md5 `a48add877553a87a9bcb74dfb9ffa427`, the only firmware file in
+> **The release is v0.6** (2026-12-30):
+> [`firmware/a8_pico_cart-v0.6-5b4be371.uf2`](firmware/a8_pico_cart-v0.6-5b4be371.uf2),
+> md5 `5b4be37186667f653e5e02d2a7090e57`, the only firmware file in
 > [firmware/](firmware/README.md) (older releases: the repository's tags).
-> New since v0.4.2:
+> New since v0.5, of the same day: **the NES games run on a core of this fork's own**, MIT, in place of InfoNES, whose two versions of the GPL can't be given away together.
+> The same games, keys and saves; Klax, Alien Syndrome and Kickle Cubicle are mended. For the Atari itself v0.6 is v0.5.
+>
+> New since v0.4.2, all of it in v0.6:
 >
 > - **Music with controls:** an equalizer, high and low pass, back and on in a tune, a loop, playlists, the folder's list with the music going on, and fifteen pictures
 >   that are screen savers too, in the menu as well ([keys](#music)).
@@ -42,7 +46,7 @@ a 400/800, and that was just the beginning:**
 >   NES and the Master System; and `-` `=` for a Game Boy that is too bright on a TV.
 > - **Clearer sound** everywhere, and the Atari 5200's games mended.
 >
-> All of it: [New in v0.5](#new-in-v05). Version by version: the [Changelog](#changelog).
+> All of it: [New in v0.6](#new-in-v06) and [in v0.5](#new-in-v05). Version by version: the [Changelog](#changelog).
 >
 > **The manual:** [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf) (every
 > key and feature, with screenshots), also chapter by chapter in
@@ -55,7 +59,7 @@ a 400/800, and that was just the beginning:**
 > `.CAR`, `.ROM`, `.BIN`, `.XEX`, `.ATR`, `.XFD`, `.ATX`, `.CAS`, `.TXT` and `.A8V` files,
 > your music, and the consoles' `.A78`, `.A52`, `.A26`, `.NES`, `.GB`, `.GBC` and `.SMS` there, in folders if you like, and eject it before unplugging. **Coming
 > from v0.2.2, from upstream's firmware or from any build before v0.2.23,
-> take the [upgrade steps](#upgrading-to-v05) instead:** the drive is made
+> take the [upgrade steps](#upgrading-to-v06) instead:** the drive is made
 > again once before the files go back. Full steps and the md5 check:
 > [firmware/README.md](firmware/README.md); how to use it: [Using the Fu
 > 9000 firmware](#using-the-fu-9000-firmware).
@@ -65,7 +69,14 @@ a 400/800, and that was just the beginning:**
 ![The menu after power-on, on an 800XL](images/manual/menu-root.png)
 
 None of this is in the original A8PicoCart (upstream's last firmware, 2023-10-29). It is all in the
-release, v0.5.
+release, v0.6.
+
+### New in v0.6
+
+- **The NES games run on a core of this fork's own,** written from the [NESdev wiki](https://www.nesdev.org/wiki/)'s pages, under the MIT licence. InfoNES, the one before it, stood under two
+  versions of the GPL that can't be given away together. Keys, settings and the save files (`NAME.SAV`) are the same.
+- **Mended:** Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC so far).
+- Nothing else has changed: the Atari's own cartridges, disks, tapes, music and videos, and the other consoles, are v0.5's.
 
 ### New in v0.5
 
@@ -260,7 +271,7 @@ All of it, which cartridges play, and **whose work the emulators are, with links
   full drive a write could land on another file's sector, without an
   error. The drive is now 30,600 sectors, and a write that finds no room
   fails with a write error on the PC. (This is why the drive must be made
-  again once when upgrading: [the steps](#upgrading-to-v05).)
+  again once when upgrading: [the steps](#upgrading-to-v06).)
 - It outlives a power cut while the cart writes.
 - A new drive gets the folders `/BASIC-ROM` and `/PRINTER`.
 
@@ -286,6 +297,10 @@ All of it, which cartridges play, and **whose work the emulators are, with links
 
 On the user's Ataris: an 800 (OS rev. B NTSC, with 48K, 32K and 16K) and an 800XL (64K, XL OS rev. 2). Each feature's last
 result, machine by machine: [docs/400-800-PORT.md](docs/400-800-PORT.md#status); build by build: [docs/TEST-LOG.md](docs/TEST-LOG.md).
+
+**v0.6** (2026-12-30): "everything you had me test works", "zelda kept my name", "Punch out sounds better than before", of its last test builds, the same but for the number: NES games, among them Super Mario Bros / Duck Hunt,
+Arkanoid by paddle, Millipede and Marble Madness by trak-ball, Battletoads, Mega Man 2, Punch-Out and Klax. On a PC 826 NES games ran beside v0.5's core, 4,000 pictures each. The suites pass: 534 simulated sessions of cartridges and
+disks, 155 of videos, music and console games, and the Altirra suite, without a failure.
 
 **v0.5** (2026-12-30): "It all works!", of its last test build, v0.4.2.34, the same but for the number. The Atari's paddles work in Arkanoid, the Master System's games and on the 7800, the CX22 in the 2600's Centipede and in Marble Madness on the NES and Master System. Before it: "nes sounds better"; the Game Boy "looks great on the tv"; of the 7800's games
 "the color is good on most", Robotron works, One-on-One's and Tower Toppler's picture is better since v0.4.2.11; a Game Boy game's save was
@@ -407,11 +422,11 @@ attribution list is under [Credits](#credits) below.
 
 ## Using the Fu 9000 firmware
 
-How to use what the fork adds, as of v0.5. The full manual, with every
+How to use what the fork adds, as of v0.6. The full manual, with every
 key, the screens and every message: [docs/manual/](docs/manual/README.md)
 (also as [`A8PicoCart Manual.pdf`](A8PicoCart%20Manual.pdf)).
 
-### Upgrading to v0.5
+### Upgrading to v0.6
 
 From v0.2.2, from upstream's own firmware, or from any build before
 v0.2.23 (their drive has 30,716 sectors; v0.3's and later ones 30,600), the drive
@@ -420,7 +435,7 @@ must be made again once:
 1. **Copy everything off the cart's drive** to the PC. (A file the old
    drive already damaged stays damaged in the copy: take a file you doubt
    from its original.)
-2. **Flash** v0.5 ([firmware/README.md](firmware/README.md), "Flashing",
+2. **Flash** v0.6 ([firmware/README.md](firmware/README.md), "Flashing",
    steps 1-3; copy no files yet).
 3. **The flash reset:** with the cart in the Atari, hold fire on joystick 1
    while switching the Atari on, then press `R` at `Reset flash memory?`.
@@ -596,8 +611,8 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
   * nine faults of v0.4.2 mended, eight of them in the 5200 games (a sound or a colour wrong for a while in 27 of 71; RESET on a 400/800 that locked up ten; a 5200 game is refused while a cartridge is in the
     800's right slot); five of the menu's messages show their last letter;
   * videos on the music's player, `P` pauses one; `/CART.LOG`, a short log for bug reports.
-* Since v0.5, in the test builds only ([build by build](docs/TEST-LOG.md)):
-  * a NES core of this fork's own, MIT, in place of InfoNES: the same games, keys and saves, quicker, 33K smaller. Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC). Samples and voices together without clicks (Klax). Played on an Atari, a save included.
+* 30 Dec 2026 - (Fu 9000) Release v0.6 (two test builds before it, the same day: [build by build](docs/TEST-LOG.md)):
+  * a NES core of this fork's own, MIT, in place of InfoNES: the same games, keys and saves, quicker, 33K smaller. Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts (this one on a PC). Played on an Atari, a save included.
 
 ## Credits
 
@@ -610,7 +625,7 @@ changing the filament at the correct z-position when printing a8pico_logo.stl. Y
 * Cartridges from flash: the method follows ziggystar12's flash-served carts in ascrnet's fork (https://github.com/ascrnet/A8PicoCart, PR #1), reimplemented from its description (that code is GPL-3.0; none of it is copied). How the cart types bank: the Atari800 emulator's `DOC/cart.txt` and Altirra's Hardware Reference Manual (behaviour only)
 * Atari 5200 games (in the firmware): this fork's code, checked field by field against the [atari800](https://github.com/atari800/atari800) emulator (none of its code); the 5200's BIOS is [Altirra](https://www.virtualdub.org/altirra.html)'s replacement by Avery Lee, unchanged, under its notice
 * Atari 7800 emulator (in the firmware): this fork's code in the shape of [Pi7800](https://github.com/ivanvddr/Pi7800) by Ivan Vettori, commit 97ee64f, and under its licence, GPL version 3; compared with it picture by picture. What came from where: `source/Pico VSCode Project/a8_pico_cart/a7800/UPSTREAM.md`
-* NES emulator (in the firmware, after v0.5): this fork's own code by grimmaceil, developed with Claude (Anthropic), MIT, written from the [NESdev wiki](https://www.nesdev.org/wiki/)'s pages: the picture, the sound, the mappers and [Arkanoid's knob](https://www.nesdev.org/wiki/Arkanoid_controller), whose Japanese files' CRCs are from [FCEUX](https://github.com/TASEmulators/fceux)'s table. Up to v0.5 it was InfoNES v0.93J by Jay Kumogata ([InfoNES](https://github.com/jay-kumogata/InfoNES)), through Shuichi Takano's [pico-infones](https://github.com/shuichitakano/pico-infones) and Frank Hoedemakers' and PicoPlus-devel's [pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus): the cart's first NES games ran on their work. The Joy2B+ joystick from [its author ascrnet's](https://github.com/ascrnet/Joy2Bplus) wiring and test program (behaviour only)
+* NES emulator (in the firmware, from v0.6): this fork's own code by grimmaceil, developed with Claude (Anthropic), MIT, written from the [NESdev wiki](https://www.nesdev.org/wiki/)'s pages: the picture, the sound, the mappers and [Arkanoid's knob](https://www.nesdev.org/wiki/Arkanoid_controller), whose Japanese files' CRCs are from [FCEUX](https://github.com/TASEmulators/fceux)'s table. Up to v0.5 it was InfoNES v0.93J by Jay Kumogata ([InfoNES](https://github.com/jay-kumogata/InfoNES)), through Shuichi Takano's [pico-infones](https://github.com/shuichitakano/pico-infones) and Frank Hoedemakers' and PicoPlus-devel's [pico-infonesPlus](https://github.com/PicoPlus-devel/pico-infonesPlus): the cart's first NES games ran on their work. The Joy2B+ joystick from [its author ascrnet's](https://github.com/ascrnet/Joy2Bplus) wiring and test program (behaviour only)
 * Game Boy emulator (in the firmware), all MIT: [Peanut-GB](https://github.com/deltabeard/Peanut-GB) by Mahyar Koshkouei, commit d0bcca7, with parts of [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon in it; the sound is minigb_apu, by Alex Baines ([MiniGBS](https://github.com/baines/MiniGBS)) and Mahyar Koshkouei, from [pico-gameboy](https://github.com/xrip/pico-gameboy) by Ilya Maslennikov, commit ef43fce, which also showed the sprites, the window's latch and the VBlank interrupt's delay; the line by table lookup, the covered pixels skipped and the batches after [CrankBoy](https://github.com/CrankBoyHQ/crankboy-app) by its contributors, Risolvi Productions and Paul Sorensen, commit ca3a78e. How the cartridges bank and are told apart (behaviour only, no code): [Pan Docs](https://gbdev.io/pandocs/), SameBoy, [mGBA](https://github.com/mgba-emu/mgba), [hhugboy](https://github.com/tzlion/hhugboy) and the [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite). What came from where: `source/Pico VSCode Project/a8_pico_cart/gb/UPSTREAM.md`
 * Atari 2600 emulator (in the firmware): this fork's code in the shape of [Pi2600](https://github.com/ivanvddr/Pi2600) by Ivan Vettori, commit 74ed86f, and under its licence, GPL version 3. What a 2600 does cycle by cycle, the byte patterns that tell the cartridge boards apart (most of them MESS's) and the pictures to compare with: [Stella](https://github.com/stella-emu/stella) by Bradford W. Mott, Stephen Anthony and the Stella Team (GPL version 2 or later; none of its code is copied). What came from where: `source/Pico VSCode Project/a8_pico_cart/vcs/UPSTREAM.md`
 * Master System emulator (in the firmware): this fork's code. The Z80 is in the shape of [A8Pico-CPM](https://github.com/JuergenLeber/A8Pico-CPM)'s by Juergen Leber, commit 5b93664, and under its MIT licence. The rest was written after reading [PiSMS](https://github.com/ivanvddr/PiSMS) by Ivan Vettori, commit e4e6f8a (GPL version 3; a tile drawn by a table), and [Gearsystem](https://github.com/drhelius/Gearsystem) by Ignacio Sanchez, commit 113f02e (GPL version 3 or later; the order of a line, RESET, PAUSE), and is under GPL version 3. Read, no code copied: [MAME](https://github.com/mamedev/mame) by its developers (BSD-3-Clause; the picture chip, the cartridge types); to compare with: [TotalSMS](https://github.com/ITotalJustice/TotalSMS) by ITotalJustice, commit 05bbb8b (MIT). Facts: Charles MacDonald's [VDP document](https://www.smspower.org/uploads/Development/msvdp-20021112.txt) and [display timing](https://www.smspower.org/forums/8161-SMSDisplayTiming), [SMS Power!](https://www.smspower.org/Development/) and its authors, Maxim's [smsbioses](https://github.com/maxim-zhao/smsbioses), commit c273af6. For the Z80's tests only: [z80](https://github.com/superzazu/z80) by Nicolas Allemand (superzazu), commit d64fe10 (MIT), and the zexdoc and zexall that come with it, by Frank D. Cringle and J.G. Harston (GPL version 2 or later); [z80emu](https://github.com/anotherlin/z80emu) by Lin Ke-Fong, commit 1c418fa. What came from where: `source/Pico VSCode Project/a8_pico_cart/sms/UPSTREAM.md`

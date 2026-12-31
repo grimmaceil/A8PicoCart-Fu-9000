@@ -281,7 +281,7 @@ The core, the 6502 player and the session are this fork's own code, by grimmacei
 
 ### NES
 
-- **The emulator** (after v0.5) is this fork's own, MIT, by grimmaceil, developed with Claude (Anthropic): the picture chip and the sound from the
+- **The emulator** (from v0.6) is this fork's own, MIT, by grimmaceil, developed with Claude (Anthropic): the picture chip and the sound from the
   NESdev wiki's pages, https://www.nesdev.org/wiki/; the 6502 is the 5200's.
 - Up to v0.5 it was **InfoNES** by Jay Kumogata (https://github.com/jay-kumogata/InfoNES), through **pico-infones** by Shuichi Takano
   (https://github.com/shuichitakano/pico-infones) and **pico-infonesPlus** by Frank Hoedemakers and PicoPlus-devel
