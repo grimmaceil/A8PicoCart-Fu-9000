@@ -28,9 +28,11 @@ table('uint8_t vis_lum[256]', [int(x << 4 | (15 if x > 2 else 0)) for x in np.cl
 
 # The palettes: the hues of a picture's 16 steps from low to high, as NTSC's GTIA numbers them, and [16], a pair's luminance line's; the
 # luminance of its hue line; mono: one hue, both lines are luminance lines. Atari: the OS's playfields, blue $94, green $CA, orange $28,
-# red $46; C64: its blues, greys and the rest; Glow's hue is vis.c's
+# red $46; C64: its blues, greys and the rest; Glow's hue is vis.c's; Heat: black, dark red,
+# red, orange, yellow, the waterfalls'
 P = {'Atari': ('99999CCCCDF12344', 9, 10, 0), 'Rainbow': ('123456789ABCDEF1', 0, 12, 0), 'Fire': ('3333322222211111', 3, 10, 0),
-     'Ice': ('998888999AAAA000', 9, 10, 0), 'C64': ('88088AA0CDF23500', 8, 8, 0), 'Glow': ('0' * 16, 0, 10, 1), 'Grey': ('0' * 16, 0, 10, 1)}
+     'Ice': ('998888999AAAA000', 9, 10, 0), 'C64': ('88088AA0CDF23500', 8, 8, 0), 'Glow': ('0' * 16, 0, 10, 1), 'Grey': ('0' * 16, 0, 10, 1),
+     'Heat': ('0333333222211111', 2, 6, 0)}
 o.append('typedef struct { uint8_t row[17], bright, mono; } vis_pal_t;\nenum { ' + ', '.join('PAL_' + n.upper() for n in P)
          + ', PAL_N };\t\t// the palettes, C\'s order\nstatic const vis_pal_t vis_pal[PAL_N] = {\n'
          + ''.join('\t{{%s, %2d}, %d, %d},\t// %s\n' % (', '.join('%2d' % int(c, 16) for c in p[0]), *p[1:], n) for n, p in P.items()) + '};\n')

@@ -1,7 +1,7 @@
 /**
  * vis.c's ear: 15 bands of half an octave from 45 Hz to 7 kHz, and the beat, out of the levels the Atari plays (cv.snd[0], 0-60 a scan
  * line, 15.7 kHz), once a field. A real FFT of the last 512 levels (33 ms: this field and most of the one before), as 256 complex points,
- * radix 2; its work (1 KB) lies in the picture about to be drawn. The beat is the core's where it knows it (MU_BEATS), else found here.
+ * radix 2; its work (1 KB) lies in mu.mix, whose outputs are levels by then. The beat is the core's where it knows it (MU_BEATS), else found here.
  */
 #ifndef __EAR_H__
 #define __EAR_H__
@@ -52,6 +52,14 @@ static int lg16(uint32_t p)			// 16 log2 p
 	return n * 16 + ((n > 4 ? p >> (n - 4) : p << (4 - n)) & 15);
 }
 
+static uint32_t ear_pow(const fft_t *z, int k)		// bin k's power: the two halves' spectra apart, put together: the real signal's
+{
+	const fft_t *a = z + 2 * k, *m = z + 512 - 2 * k;
+	int er = a[0] + m[0], ei = a[1] - m[1], or = a[1] + m[1], oi = m[0] - a[0], c = SIN(k + 128), n = SIN(k);
+	int x = (er + ((or * c + oi * n) >> 15)) >> 1, y = (ei + ((oi * c - or * n) >> 15)) >> 1;
+	return x * x + y * y;
+}
+
 static void ear(ear_t *e, fft_t *z)
 {
 	static const uint8_t edge[16] = {1, 2, 3, 4, 6, 8, 11, 16, 22, 31, 43, 60, 84, 118, 164, 229};		// bins of 30.7 Hz
@@ -70,12 +78,8 @@ static void ear(ear_t *e, fft_t *z)
 	int most = 0, on = 0, sum = 0;
 	for (int b = 0, k = 1; b < 15; b++) {
 		uint32_t p = 0;
-		for (; k < edge[b + 1]; k++) {				// the two halves' spectra apart, put together: the real signal's
-			fft_t *a = z + 2 * k, *m = z + 512 - 2 * k;
-			int er = a[0] + m[0], ei = a[1] - m[1], or = a[1] + m[1], oi = m[0] - a[0], c = SIN(k + 128), n = SIN(k);
-			int x = (er + ((or * c + oi * n) >> 15)) >> 1, y = (ei + ((oi * c - or * n) >> 15)) >> 1;
-			p += x * x + y * y;
-		}
+		for (; k < edge[b + 1]; k++)
+			p += ear_pow(z, k);
 		int l = lg16(p) + 4 * b, up = l - e->lg[b];		// (4: music falls off by some 3 dB an octave more than the bands widen)
 		e->lg[b] = l;
 		if (l > most)

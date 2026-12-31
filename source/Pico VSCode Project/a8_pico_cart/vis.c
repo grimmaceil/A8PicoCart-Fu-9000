@@ -10,12 +10,15 @@
 #include "visart.h"
 #include "ear.h"
 
-enum { VIS_EQ, VIS_FLOW, VIS_TOAST, VIS_SCOPE, VIS_AVM, VIS_SIX, VIS_WARP, VIS_WORKS, VIS_LAVA, VIS_SPACE, VIS_DEMO, VIS_SNOW, VIS_DANCE, VIS_FINE, VIS_NONE, VIS_N };	// fire's order
+enum { VIS_EQ, VIS_FLOW, VIS_TOAST, VIS_SCOPE, VIS_AVM, VIS_SIX, VIS_WARP, VIS_WORKS, VIS_LAVA, VIS_SPACE, VIS_DEMO, VIS_SNOW, VIS_DANCE, VIS_FINE, VIS_FALL, VIS_RIDGE, VIS_NONE, VIS_N };	// fire's order
 typedef struct { uint32_t col[80]; uint8_t wheel[256]; uint16_t t1, t2, t3, w, a, b; } flow_t;
 typedef struct { uint8_t tx[80]; int16_t e[2], size[2]; uint16_t beat, most; uint8_t hue[2], wait[2], shape, nh, nv; } avm_t;
 typedef struct { uint16_t row[8], beat, score; uint8_t x0, y0, x1, y1, c, r, bx, by, age, pad, fill; } six_t;	// (row: a bit a brick, 15)
 typedef struct { struct { uint8_t x, y, age, hue; uint16_t seed; } s[5]; uint16_t beat; uint8_t at; } works_t;
 typedef struct { uint16_t sum[80], r[5], t; uint8_t inv[256], map[256]; } lava_t;
+#define GLOW	2			// steps of 16 a line
+#define RIDGES	30			// (all that fits)
+typedef struct { uint8_t top[80]; uint16_t n; union { struct { uint32_t now[10]; uint8_t rows, from, left; } f; struct { uint8_t h[RIDGES][20], at; } r; }; } fall_t;	// (top: the loudest since the last step; n: ear's field, the last drawn)
 typedef struct {
 	ear_t e;
 	uint32_t px[20];				// the line being made
@@ -32,6 +35,7 @@ typedef struct {
 		six_t six;
 		works_t works;
 		lava_t lava;
+		fall_t fall;
 	} u;
 } vis_t;
 _Static_assert(sizeof(vis_t) <= sizeof mu.vis, "its place in the arena");
@@ -143,15 +147,15 @@ static void flow(void)
 
 // 3: silver toasters that fly on the music, a wingbeat a beat, and toast. Metal is grey only where every line is GTIA 9 with hue 0; bread is
 // a pair's (its greys, then brown), a star a hue: black behind all three (luminance 0 of a hue isn't). So metal and bread may never meet in
-// a line, and don't, by the flight's plan: all climb at one speed through a round of 230 lines, metal in two parts of it, bread in the two
-// between, and a slice jumps out of its slot only while no wing stands over the toasters. They rise from behind 24 lines of bars, the palette's
-#define SKY		(mu.rows - 24)
-#define ROUND	262		// (over the screen saver's sky, 168, a toaster's 48 below it and 41 above)
-// a sprite over lines 0 to SKY - 1, which hold pixel x of a word in its bits 4x (the left one lowest: a shift moves all) till toast's end
+// a line, and don't, by the flight's plan: all climb at one speed through a round of 286 lines, metal in two parts of it, bread in the two
+// between, and a slice jumps out of its slot only while no wing stands over the toasters. They rise from under the picture's
+// edge; nothing in it stands still, so it needs no roll.
+#define ROUND	286		// (over the screen saver's 192 lines, a toaster's 48 below them and 41 above)
+// a sprite over the picture's lines, which hold pixel x of a word in its bits 4x (the left one lowest: a shift moves all) till toast's end
 static void spr(const vis_spr_t *s, int x, int y, uint32_t brown)		// brown: bread's hue in every pixel; 0: metal
 {
 	const uint32_t *p = s->px;
-	int w = s->w, n = s->h, k = ((x -= s->x) & 7) * 4, at = x >> 3, sky = SKY;
+	int w = s->w, n = s->h, k = ((x -= s->x) & 7) * 4, at = x >> 3, sky = mu.rows;
 	if ((y -= s->y) < 0)
 		n += y, p -= y * w, y = 0;
 	for (; n > 0 && y < sky; n--, y++) {
@@ -175,10 +179,10 @@ static void toast(void)
 	// it reaches; then the far toasters, behind the near ones. A toaster's lines: 44 over its place (the wings up), 41 under it (the next one's)
 	enum { BREAD = 4, FAR = 8, ALL = 12 };
 	static const struct { uint8_t x, y, go; } fly[ALL] = {
-		{70, 109, 8}, {22, 112, 4}, {8, 240, 8}, {50, 237, 4},
-		{36, 25, 3}, {90, 47, 3}, {12, 156, 3}, {64, 178, 3},
-		{14, 42, 9}, {66, 32, 9}, {40, 173, 11}, {92, 163, 11}};
-	int sky = SKY;
+		{70, 109, 8}, {22, 112, 4}, {8, 252, 8}, {50, 249, 4},
+		{36, 25, 3}, {90, 47, 3}, {12, 168, 3}, {64, 190, 3},
+		{14, 42, 9}, {66, 32, 9}, {40, 185, 11}, {92, 175, 11}};
+	int sky = mu.rows;
 	ear_t *e = &v->e;
 	uint32_t way = v->u.way += 10 + (e->loud >> 5);
 	int ph = e->ph >> 8, up = SIN(2 * ph) >> 13, wing = "\3\4\4\3\2\1\0\1"[ph >> 5];		// (down on the beat, which lifts them; slowly up again)
@@ -209,16 +213,6 @@ static void toast(void)
 	}
 	for (uint32_t *d = mu_row(0); d < mu_row(sky); d++)		// GTIA's order: a byte's left pixel in its bits 7-4
 		*d = (*d & 0x0F0F0F0F) << 4 | (*d >> 4 & 0x0F0F0F0F);
-	for (int y = sky; y < mu.rows; y++) {
-		int h = (mu.rows - 1 - y) * 11;
-		if (!(y & 1)) {
-			memset(PX, y == sky ? 6 : 2, 80);
-			for (int b = 0; b < 15; b++)
-				if (e->band[b] > h)
-					PX[3 + 5 * b] = PX[6 + 5 * b] = 9, PX[4 + 5 * b] = PX[5 + 5 * b] = 12;
-		}
-		put1(y, MU_LUM(pal(y)->row[(mu.rows - 1 - y) * 5 >> 3]));
-	}
 }
 
 // an NTSC colour for this machine's GTIA
@@ -723,6 +717,91 @@ static void snow(void)
 	}
 }
 
+// 15, 16: waterfalls: the FFT as 80 columns, low notes left, its loudness as heat. A step every three fields, the loudest of the three
+static const uint8_t col_bin[81] = {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+	51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 62, 66, 70, 74, 78, 83, 88, 93, 99, 105, 111, 118, 125, 133, 141, 149, 158, 168, 178, 189, 200, 212};	// (bins of 30.7 Hz: 60 Hz to 6.5 kHz, one each to 1.8, then even in pitch)
+static int step(fall_t *w)					// this field's columns into top; 0: a step is due. The FFT's room is free then
+{
+	const ear_t *e = &v->e;
+	for (int i = 0, k = 2; i < 80; i++) {
+		uint32_t p = 0;
+		while (k < col_bin[i + 1])
+			p += ear_pow((fft_t *)mu.mix, k++);
+		int l = (lg16(p) + (i >> 1) + 20 - e->ref + 176) * 15 / 176;		// 33 dB from black to yellow
+		int o = w->top[i] - (e->n % 3 == 1 ? GLOW : 0);			// (a step's first field: the one before fades, or fast cuts in a tune would scroll by as flashes)
+		w->top[i] = l > 15 ? 15 : l > o ? l < 0 ? 0 : l : o < 0 ? 0 : o;
+	}
+	return e->n % 3;
+}
+// From above, the newest pair of lines on top. The past needs no room: each of the three buffers has it, as of three fields ago, so a step
+// goes into all of them in turn. Only luminance is kept: a pair's hue line is made of it, and the two change places every time
+static void fall(void)
+{
+	fall_t *w = &v->u.fall;
+	const vis_pal_t *p = v->pal;
+	int s = step(w), f = v->e.n & 1;
+	uint8_t *h = (uint8_t *)mu.mix;			// two pixels' luminance to their hues
+	for (int i = 0; i < 256; i++)
+		h[i] = p->mono ? i : p->row[i >> 4] << 4 | p->row[i & 15];
+	if (!w->f.rows || (uint16_t)(w->n + 1) != v->e.n)	// new, or the equalizer's sliders were here: no past
+		w->f.from = 0, w->f.left = 3;
+	else if (w->f.rows != mu.rows)			// the panel has gone: none where it was
+		w->f.from = MU_ROWS - MU_PANEL, w->f.left = 3;
+	w->n = v->e.n, w->f.rows = mu.rows;
+	for (int i = 0; i < 40 && !s; i++)
+		((uint8_t *)w->f.now)[i] = w->top[2 * i] << 4 | w->top[2 * i + 1];
+	for (int y = mu.rows - 2; y >= 0; y -= 2) {
+		uint32_t *a = mu_row(y + f), *b = mu_row(y + (f ^ 1));
+		const uint32_t *o = y ? mu_row(y - 2 + (f ^ 1)) : w->f.now;
+		mu_line[y + f] = MU_LUM(p->row[16]), mu_line[y + (f ^ 1)] = p->mono ? MU_LUM(p->row[16]) : MU_HUE(p->bright);
+		for (int i = 0; i < 10; i++) {
+			uint32_t l = w->f.left && y > w->f.from ? 0 : *o++;
+			*a++ = l, *b++ = h[l & 255] | h[l >> 8 & 255] << 8 | h[l >> 16 & 255] << 16 | (uint32_t)h[l >> 24] << 24;
+		}
+	}
+	if (w->f.left)
+		w->f.left--;
+}
+// From the front, as a landscape: the newest ridge nearest, the older ones higher up, narrower and lower. Front to back: a column shows only what
+// stands over all before it, so no pixel is drawn twice. 40 heights a ridge, straight between them
+static void ridge(void)
+{
+	fall_t *w = &v->u.fall;
+	const vis_pal_t *p = v->pal;
+	int s = step(w), f = v->e.n & 1, rows = mu.rows >> 1;
+	uint8_t hor[80];
+	if (!s) {
+		uint8_t *h = w->r.h[w->r.at = (w->r.at + 1) % RIDGES];
+		for (int i = 0; i < 80; i += 4) {
+			uint8_t *t = w->top + i;
+			*h++ = (t[0] > t[1] ? t[0] : t[1]) << 4 | (t[2] > t[3] ? t[2] : t[3]);
+		}
+	}
+	memset(mu_row(0), 0, mu.rows * 40), memset(hor, rows, 80);
+	for (int y = 0; y < mu.rows; y += 2)
+		mu_line[y + f] = MU_LUM(p->row[16]), mu_line[y + (f ^ 1)] = p->mono ? MU_LUM(p->row[16]) : MU_HUE(p->bright);
+	for (int k = 0; k < RIDGES; k++) {
+		const uint8_t *h = w->r.h[(w->r.at + RIDGES - k) % RIDGES];
+		int z = 196608 / (768 + 9 * (3 * k + s)), d = 32768 / (77 + (179 * z >> 8));	// the ridge's size, 256 the nearest's; a pixel's step along it, 256 a height
+		int base = rows * (z - 38) / 218, at = 4992 - 79 * d / 2;
+		for (int x = 0; x < 80; x++, at += d) {
+			if ((unsigned)at >= 39 * 256)
+				continue;
+			int i = at >> 8, a = h[i >> 1] >> (i & 1 ? 0 : 4) & 15, b = h[(i + 1) >> 1] >> (i & 1 ? 4 : 0) & 15;
+			int l = a * 256 + (b - a) * (at & 255), y = base - (l * z >> 8) * rows / 10240, c = (l + 128) >> 8;
+			if (y < 0)
+				y = 0;
+			for (int o = hor[x]; o > y; ) {				// (the slope darker than its edge)
+				int t = --o > y ? c > 3 ? c - 3 : 0 : c, q = x & 1 ? 0 : 4;
+				uint8_t *r = (uint8_t *)mu_row(2 * o) + (x >> 1);
+				r[40 * f] |= t << q, r[40 * (f ^ 1)] |= (p->mono ? t : p->row[t]) << q;
+			}
+			if (y < hor[x])
+				hor[x] = y;
+		}
+	}
+}
+
 static void newpal(void)
 {
 	v->pal[1] = v->pal[0], v->pal[0] = vis_pal[v->col], v->wipe = 0;
@@ -739,7 +818,7 @@ void vis_colour(int dir)
 }
 const char *vis_name(int colour)
 {
-	static const char s[VIS_N + PAL_N][12] = {"Equalizer", "Flow", "Toasters", "Scopes", "Diamonds", "Surprise", "Warp", "Fireworks", "Lava lamp", "Deep space", "Cracktro", "Snow", "Dance floor", "Fine scopes", "Nothing", "Atari", "Rainbow", "Fire", "Ice", "C64", "Glow", "Grey"};
+	static const char s[VIS_N + PAL_N][12] = {"Equalizer", "Flow", "Toasters", "Scopes", "Diamonds", "Surprise", "Warp", "Fireworks", "Lava lamp", "Deep space", "Cracktro", "Snow", "Dance floor", "Fine scopes", "Waterfall", "3D fall", "Nothing", "Atari", "Rainbow", "Fire", "Ice", "C64", "Glow", "Grey", "Heat"};
 	return s[colour ? VIS_N + v->col : v->pic];
 }
 unsigned vis_look(void) { return v->col << 8 | v->pic; }
@@ -760,14 +839,18 @@ void vis_next(int dir)
 {
 	v->pic = (v->pic + VIS_N + dir) % VIS_N;
 	memset(&v->u, 0, sizeof v->u);
+	if ((unsigned)(v->pic - VIS_FALL) < 2 && v->col != PAL_HEAT)
+		v->col = PAL_HEAT, newpal();
 }
 static void hear(void)			// a field's start: the bands, the beat, the palette's own changes
 {
 	ear_t *e = &v->e;
-	ear(e, (fft_t *)mu_row(0));
+	ear(e, (fft_t *)mu.mix);
 	if (v->wipe < WIPED)
 		v->wipe += 2;
-	if ((uint8_t)((e->beats >> 3) - v->mark) == 8)			// 64 beats: the next palette
+	if ((unsigned)(v->pic - VIS_FALL) < 2)				// (heat stays, till C)
+		v->mark = e->beats >> 3;
+	else if ((uint8_t)((e->beats >> 3) - v->mark) == 8)			// 64 beats: the next palette
 		vis_colour(1);
 	else if (v->col == PAL_GLOW && !(e->beats & 7) && e->ph < 4000 && v->wipe == WIPED)
 		v->hue = v->hue % 15 + 1, newpal();
@@ -825,8 +908,10 @@ void vis_frame(void)
 	case VIS_SNOW: snow(); break;
 	case VIS_DANCE: dance(); break;
 	case VIS_FINE: fine(); break;
+	case VIS_FALL: fall(); break;
+	case VIS_RIDGE: ridge(); break;
 	case VIS_NONE: black(); break;
 	}
-	if (mu.roll && v->pic != VIS_SPACE)		// (space moves by itself, and what left it at the top would come in again below)
+	if (mu.roll && v->pic != VIS_SPACE && v->pic != VIS_TOAST && v->pic != VIS_FALL)	// (these move by themselves, and what left them at the top would come in again below; the waterfall's past must stay where it is)
 		turn(mu_row(0), 10 * mu.roll, 10 * MU_ROWS), turn(mu_line, mu.roll, MU_ROWS);
 }

@@ -65,7 +65,7 @@ static const uint8_t vis_lum[256] = {
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
 typedef struct { uint8_t row[17], bright, mono; } vis_pal_t;
-enum { PAL_ATARI, PAL_RAINBOW, PAL_FIRE, PAL_ICE, PAL_C64, PAL_GLOW, PAL_GREY, PAL_N };		// the palettes, C's order
+enum { PAL_ATARI, PAL_RAINBOW, PAL_FIRE, PAL_ICE, PAL_C64, PAL_GLOW, PAL_GREY, PAL_HEAT, PAL_N };		// the palettes, C's order
 static const vis_pal_t vis_pal[PAL_N] = {
 	{{ 9,  9,  9,  9,  9, 12, 12, 12, 12, 13, 15,  1,  2,  3,  4,  4,  9}, 10, 0},	// Atari
 	{{ 1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15,  1,  0}, 12, 0},	// Rainbow
@@ -74,6 +74,7 @@ static const vis_pal_t vis_pal[PAL_N] = {
 	{{ 8,  8,  0,  8,  8, 10, 10,  0, 12, 13, 15,  2,  3,  5,  0,  0,  8}, 8, 0},	// C64
 	{{ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0}, 10, 1},	// Glow
 	{{ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0}, 10, 1},	// Grey
+	{{ 0,  3,  3,  3,  3,  3,  3,  2,  2,  2,  2,  1,  1,  1,  1,  1,  2}, 6, 0},	// Heat
 };
 static const uint8_t vis_hue_pal[16] = {0, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 10, 11, 12, 13};
 // a sprite: words a line, lines, the point of it that is put at the place given; its pixels, 4 bits each from bit 0 up: 0 nothing, else

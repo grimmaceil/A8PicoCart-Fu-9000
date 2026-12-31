@@ -3,10 +3,11 @@
 // worst case for the flashes; from 500 on C every 25 fields.
 // Each at both heights, over the panel and as a screen saver.
 //   rows_all_written   a field drawn twice from the same state, over two patterns: the same bytes, mu.rows lines and their words, and nothing
-//                      beside them. The pattern goes over the FFT's numbers too (ear's macro), so none is left in the picture
+//                      beside them. The waterfall has its past there: it gets what the buffer
+//                      had three fields ago, both times
 //   flash_limit        a quarter of the picture brighter by 0.1 of white within 6 fields, then darker, or the other way: 3 a second at most
 //                      (after WCAG 2.3.1, movement counted; blocks of 4 pixels x 4 lines, which take in both lines of a pair)
-//   state_fits         vis_t in mu.vis, and no other byte of mu, cv written but the lines' words
+//   state_fits         vis_t in mu.vis, and no other byte of mu (but mix, the FFT's room), cv written but the lines' words
 //   scopes             nothing in them stands: silent, all of it is faint; and no two voices have a hue in common, whatever the field
 //   sliders            the equalizer's: each knob where its level is, bright on black, in all rows; the spectrum behind dimmer than any knob
 //   nothing            the last picture is black, all of it, always
@@ -26,8 +27,6 @@
 #include "music.h"
 #include "visart.h"
 #include "ear.h"
-static uint8_t fill;
-#define ear(e, z)	(ear(e, z), memset(z, fill, 1024))
 #include "vis.c"
 #include "font8.h"
 
@@ -104,7 +103,7 @@ static void start(int pic, int col, int pal, int rows)
 	memset(&cv, 0, sizeof cv), memset(&mu, 0xA5, sizeof mu);
 	strcpy(mu.name, "A name.mod"), strcpy(mu.title, "  a title"), strcpy(mu.author, ""), strcpy(mu.kind, "MOD");
 	cv.top = win, cv.k = mu.lines = pal ? 312 : 262, cv.mach = 0x80 | (pal ? VID_M_PAL_ANTIC : VID_M_NTSC_GTIA), cv.y0 = 24, cv.ny = 192;
-	mu.voices = col == 6 ? 8 : col + 1, mu.rows = rows, mu.roll = 0;
+	mu.voices = col > 5 ? 8 : col + 1, mu.rows = rows, mu.roll = 0;
 	vis_open(0);
 	for (int i = 0; i < pic; i++) vis_next(1);
 	for (int i = 0; i < col; i++) vis_colour(1);
@@ -122,21 +121,26 @@ static void run(int pic, int col, int pal, int known, int rows, float *worst)
 	static mu_t mu0;
 	static uint8_t one[8192];
 	static uint32_t lines[MU_ROWS];
+	static uint8_t past[3][8192];
 	start(pic, col, pal, rows);
 	for (int t = 0; t < N; t++) {
 		field(t, pal, known);
 		if (t >= 500 && t % 25 == 0) vis_colour(1);
 		memset(cv.col, 0x33, sizeof cv.col);
 		cv0 = cv, mu0 = mu;
-		memset(win, fill = 0x55, sizeof win), vis_frame(), memcpy(one, win, sizeof win), memcpy(lines, mu_line, sizeof lines);
+		memset(win, 0x55, sizeof win);
+		if (pic == VIS_FALL && t > 2) memcpy(win + 16, past[t % 3] + 16, 40 * rows);
+		vis_frame(), memcpy(one, win, sizeof win), memcpy(lines, mu_line, sizeof lines);
 		cv = cv0, mu = mu0;
-		memset(win, fill = 0xAA, sizeof win), vis_frame();
+		memset(win, 0xAA, sizeof win);
+		if (pic == VIS_FALL && t > 2) memcpy(win + 16, past[t % 3] + 16, 40 * rows);
+		vis_frame(), memcpy(past[t % 3], win, sizeof win);
 		CHECK(!memcmp(one + 16, win + 16, 40 * rows) && !memcmp(lines, mu_line, sizeof lines), "rows_all_written: picture %d palette %d field %d", pic, col, t);
 		for (int i = 0; i < 8192; i++)
 			CHECK((unsigned)(i - 16) < 40u * rows || (one[i] == 0x55 && win[i] == 0xAA), "rows_all_written: picture %d field %d wrote byte %d", pic, t, i);
 		for (int i = 0; i < CV_ROWS; i++)		// (a word is PRIOR and COLBK, no more, and one of music.h's three)
 			CHECK((unsigned)(i - 24) < (unsigned)rows ? cv.col[i] == MU_TEXT || (uint16_t)cv.col[i] == 0x1100 || (!(cv.col[i] & 0xFF0000FF) && (cv.col[i] >> 8 & 0x7F) == 0x41) : cv.col[i] == 0x33333333, "rows_all_written: picture %d field %d row %d: %08x", pic, t, i, cv.col[i]);
-		memcpy(cv.col, cv0.col, sizeof cv.col), memcpy(mu0.vis, mu.vis, sizeof mu.vis);
+		memcpy(cv.col, cv0.col, sizeof cv.col), memcpy(mu0.vis, mu.vis, sizeof mu.vis), memcpy(mu0.mix, mu.mix, sizeof mu.mix);
 		CHECK(!memcmp(&cv, &cv0, sizeof cv) && !memcmp(&mu, &mu0, sizeof mu), "state_fits: picture %d wrote beside mu.vis", pic);
 		memcpy(mu_line, lines, sizeof lines), see(L[t], light[pal]);
 		if (known && t)			// (field 0's beat is the first: none before it to measure)
@@ -150,7 +154,7 @@ static void run(int pic, int col, int pal, int known, int rows, float *worst)
 static int px(int x, int y) { return win[16 + 40 * y + x / 2] >> (x & 1 ? 0 : 4) & 15; }
 static void scopes(void)
 {
-	for (int col = 0; col < 7; col++)
+	for (int col = 0; col < PAL_N; col++)
 		for (int pal = 0; pal < 2; pal++)
 			for (int nv = 1; nv <= 8; nv++) {
 				start(VIS_SCOPE, col, pal, 192), mu.voices = nv;
@@ -179,8 +183,8 @@ static void sliders(void)
 			for (int t = 0; t < 40; t++) {
 				field(t, 0, 1);
 				mu_t m = mu;
-				memset(win, fill = 0x55, sizeof win), vis_eq(), memcpy(one, win, sizeof win), mu = m;
-				memset(win, fill = 0xAA, sizeof win), vis_eq();
+				memset(win, 0x55, sizeof win), vis_eq(), memcpy(one, win, sizeof win), mu = m;
+				memset(win, 0xAA, sizeof win), vis_eq();
 				CHECK(!memcmp(one + 16, win + 16, 40 * 128) && win[15] == 0xAA && win[16 + 40 * 128] == 0xAA, "sliders: rows not all written");
 			}
 			for (int i = 0; i < MU_BANDS; i++)
@@ -233,7 +237,7 @@ static void turned(void)
 			mu_t m = mu;
 			vis_frame(), memcpy(one, win, sizeof win), memcpy(lines, mu_line, sizeof lines), mu = m;
 			mu.roll = n, vis_frame();
-			for (int y = 0, s = pic == VIS_SPACE ? 0 : n; y < 192; y++)		// (deep space stays: what leaves at the top came in again below)
+			for (int y = 0, s = pic == VIS_SPACE || pic == VIS_TOAST || pic == VIS_FALL ? 0 : n; y < 192; y++)		// (these move by themselves: what leaves at the top came in again below)
 				CHECK(!memcmp(win + 16 + 40 * y, one + 16 + 40 * ((y + s) % 192), 40) && mu_line[y] == lines[(y + s) % 192], "turned: picture %d by %d: line %d", pic, n, y);
 		}
 }
@@ -404,11 +408,11 @@ int main(int c, char **a)
 	}
 	float worst[VIS_N] = {0};
 	int only = c > 2 ? atoi(a[2]) : -1;
-	for (int i = 0; i < VIS_N * 7 * 8; i++) {
+	for (int i = 0; i < VIS_N * PAL_N * 8; i++) {
 		int k = i / VIS_N;
 		if (only >= 0 && only != i % VIS_N)
 			continue;
-		run(i % VIS_N, k % 7, k / 7 & 1, k / 14 & 1, k / 28 ? 192 : 128, &worst[i % VIS_N]);
+		run(i % VIS_N, k % PAL_N, k / PAL_N & 1, k / PAL_N & 2, k / PAL_N & 4 ? 192 : 128, &worst[i % VIS_N]);
 	}
 	if (only < 1)
 		scopes(), sliders(), nothing(), whole(), turned(), crack(), even(), feet(), hips(), arms(), head();
