@@ -9,7 +9,7 @@
 |---|---|
 | Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, is at the same commit). Pushed up to v0.5 (2026-12-30: `main`, tag and release `v0.5`); what comes after it isn't |
 | The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On cart 3 since 2026-12-30; cart 2 has v0.4.2.34. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
-| The test build | **v0.5.1**, commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5` (`.superpowers/v051/u2/`): a NES core of our own. **On no cart yet, not pushed.** Before it v0.4.2.34 (`cac4f11`), on cart 2 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
+| The test build | **v0.5.1**, commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5` (`.superpowers/v051/u2/`): a NES core of our own. **On cart 3 since 2026-12-30 21:12, not pushed;** no word on it yet. Before it v0.4.2.34 (`cac4f11`), on cart 2 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
 
 **Settled by the user on the test builds** (no retest): the NES's sound, the Game Boy's white, Robotron and most games' colours on the 7800, One-on-One and
@@ -22,7 +22,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 ## Next
 
-1. **v0.5.1 on a cart, on the user's yes** ([question 2](#questions-for-the-user)): the NES core of our own, MIT, in place of InfoNES. The user, 2026-12-30: "start the new nes build". Built and measured, never on an Atari.
+1. **v0.5.1 on cart 3: the user's eyes and ears** ([question 2](#questions-for-the-user)): the NES core of our own, MIT, in place of InfoNES. The user, 2026-12-30: "start the new nes build". Built, measured and flashed ("flash it"); no report from an Atari yet.
    What it is, its rules and what the whole set taught: [the design](superpowers/specs/2026-12-30-nes-core-design.md) (built before the user had read it: their word on it is still open). The code: `FW/nes/` (nes.c, apu.c, nes.h: 524 lines), on `FW/a5200/cpu52.h` and `FW/nes_video.c`.
    - **To see and hear on the Atari:** the twelve NES games of cart 3 as in v0.5, their sound above all; Super Mario Bros 3 and Fire Hawk sit a line lower (by NESdev's pages ours is right); Arkanoid by paddle; a save (none in a NES game was ever tried on an Atari).
    - A game that plays worse than in v0.5 is a fault of the new core: v0.5 is the way back until it is mended. Compare on the PC first: `tests/nes/run_nes_host.sh`, `tests/nes/run_arm.sh`.
@@ -37,7 +37,7 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. v0.5.1, the new NES core, on a cart: which one, 3 (its NES games are there) or 2? And is [its design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it.
+2. v0.5.1, the new NES core, on cart 3: do the NES games look and sound as in v0.5? Cart 2 too (it has v0.4.2.34)? And is [its design](superpowers/specs/2026-12-30-nes-core-design.md) right? It was built before you had read it.
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -137,11 +137,11 @@ All three have the drive name `A8-PICOCART`. The files may be moved off and on f
 
 | Cart | State |
 |---|---|
-| **3** (volume 562177BD) | **v0.5** since 2026-12-30 18:09, 442 files, 0.5 MB free (before it: `2026-12-30-cart3-v0.4.2.34` in `cart-files`). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
+| **3** (volume 562177BD) | **v0.5.1** since 2026-12-30 21:12 (v0.5 before), 442 files, 0.5 MB free (its backup: the lines `2026-12-30-cart3-v0.4.2.34` of `cart-files\INDEX.tsv`, the files in the pool there). `\2600` 123 games, 25 for paddles, and `0 PADDLE TEST`, there and in `\7800`. Trak-ball and paddle games in `\NES`, `\SMS`, `\GB`, `\GAMES`, named so. `\7800` 25 games, `\5200` 37 (the twelve of the mends among them), `\MUSIC` 128 files, `\ISSUE` (four games as XEX and CAR), `\1 TEST\5200` (stills, no longer needed) |
 | **2** (volume 56217749) | **v0.4.2.34** since 2026-12-30, 0.3 MB free. `\7800` 25 games and `\2600`, each with `0 PADDLE TEST`, `\SMS` six paddle games, `\MUSIC` 137 files with the playlist `0 MIX.M3U`. Taken off for them: the other `\SMS` games, `\DISKTEST`, `\LOGS`, the 8 Mbit diagnostic, the traces, three doubles (all of it: `cart2-2026-12-29-v04215` in `cart-files`). `\BIGTEST` (490 KB) is the user's to delete |
 | The remaining one | v0.3.32 since 2026-12-24 |
 
-A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOLUME -Backup FOLDER` (it copies the files first), then eject.
+A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOLUME -Backup FOLDER` (it copies the files first), then eject. A cart still ejected from its last flash shows no drive, and the firmware takes no "load": `.superpowers/v051/flash4.ps1` flashes it by its time of arrival and sums the files after.
 
 ## Where things are
 

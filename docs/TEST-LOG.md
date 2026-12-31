@@ -21,7 +21,7 @@ the cart's v0.3.21 and before, and what each branch build was to try, as they we
 
 ## v0.5.1: a NES core of our own
 
-**Not on a cart yet, not pushed.** Commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5`. The user, 2026-12-30: "start the new nes build". InfoNES is out; the NES runs on this fork's own core, MIT, written from NESdev's pages
+**On cart 3** since 2026-12-30 21:12 (442 files, the same after it), not pushed. Commit `de08c17`, md5 `96774722f4508f7a1f95f2a18fd767e5`. The user, 2026-12-30: "start the new nes build". InfoNES is out; the NES runs on this fork's own core, MIT, written from NESdev's pages
 ([the design](superpowers/specs/2026-12-30-nes-core-design.md)). Nothing else changed but the version: the 5200's and 7800's code the same to the byte, all 36 timed bus loops as in v0.5.
 - **To try:** NES games, by ear above all; their pictures as in v0.5. A line lower: Super Mario Bros 3, Fire Hawk. Other than in v0.5: Klax without its wrong line, Alien Syndrome with its walls and scores, Kickle Cubicle starts. Stadium Events, a damaged dump, is black (World Class Track Meet is the same game).
 - **Measured** on a simulated Pico, the twelve games of the cart, 1,500 frames each: 6.2 to 7.3 ms a frame in the mean (v0.5: about 9), the slowest frame 12.6, none late with 10% on top. The firmware is 33K smaller; the NES's code in RAM 28,232 bytes (11.6K, the rest ran from the flash).
