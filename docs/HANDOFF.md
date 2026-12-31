@@ -7,7 +7,7 @@
 
 | | |
 |---|---|
-| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`**. Pushed up to v0.5 (2026-12-30: `main`, tag and release `v0.5`); what comes after it isn't |
+| Work folder and branch | `source\A8PicoCart\A8PicoCart-400-800`, branch **`fu9000`** (the worktree `..\A8PicoCart-branches\A8PicoCart-list`, branch `music-list`, is at the same commit). Pushed up to v0.5 (2026-12-30: `main`, tag and release `v0.5`); what comes after it isn't |
 | The release | **v0.5** (2026-12-30, the user: "Make it v0.5"), firmware commit `51045da`, `firmware/a8_pico_cart-v0.5-a48add87.uf2` (md5 `a48add877553a87a9bcb74dfb9ffa427`): v0.4.2.34 but for the number. On cart 3 since 2026-12-30; cart 2 has v0.4.2.34. What it has over v0.4.2: [the manual's list](manual/Introduction.md#new-in-v05) |
 | The test build | **v0.4.2.34**, commit `cac4f11`, md5 `d9a1f433c363e370717d13ee9f3e2b90`, on cart 2 since 2026-12-30: "It all works!" v0.4.2.26 is a trial of the dance floor, on branch `dance-pairs`. Build by build: [TEST-LOG.md](TEST-LOG.md) |
 | The documents | Gone through against the code on 2026-12-30, for v0.5: every key, the settings menu, the proven controllers, pictures of the console menu and the player's controls; the PDF made from them |
@@ -22,24 +22,28 @@ the music of Mr. Do!'s Castle, the colours of Mountain King, the dot in Castle C
 
 ## Next
 
-1. **With the user, on either cart:** the 7800 and the music.
-   **v0.4.2.13, the music player's controls** ([design](superpowers/specs/2026-12-29-music-controls-design.md)). The loudness stays as it is (the user:
-   "pretty good as a baseline"). To see on a TV: the controls by stick and keys, the sliders, the saver after 10 s, the roll after 10 more minutes, the new pictures.
-   **v0.4.2.14** adds the folder's list with the music going on, the dance floor and the fine scopes ([TEST-LOG.md](TEST-LOG.md)): the list is the new menu's first piece.
-   **v0.4.2.15** adds the menu's own screen saver, the bar that comes back to where it was, and playlists; **v0.4.2.16** to **.19** mend the pictures the user named.
-   **v0.4.2.20 to .34:** videos on the shared player, the phosphor saver's switch, trackers at twice the rate, the settings menu and its sound, a memory card, paddles; the 2600's reading is right (its test "seems fine"); the 7800's paddle test and Marble Madness by trak-ball on the NES and Master System work (2026-12-30: "every thing works as it should"); the Master System's paddles work, OutRun with the knob centered first (2026-12-30: "It all works!"); what to try: [TEST-LOG.md](TEST-LOG.md).
-   Then, one step after the other ([design](superpowers/specs/2026-12-29-screen-layer-design.md)), all asked for by the user on 2026-12-29: **the list grown into the whole menu**,
-   then whether consoles as `.a8p` files on the drive pay.
-2. **v0.5 on the carts:** pushed on the user's word ("After the document updates can we push?"); on cart 3, cart 2 on their yes.
-   **A release's papers:** the version, the UF2 into `firmware/` (the old one stays in its tag), the README's table, block and changelog, the manual's list "New in", `NOTICE` section 8, `tools/mkmenupics.py`, `tools/manual-cover.html`, `CITATION.cff`, the PDF. **The push:** `main`, an annotated tag on the papers' commit, the release page with the UF2, `LICENSE` and `NOTICE`; `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
-3. Then the [open list](#open).
+1. **The new NES core, our own, MIT: start here.** The user, 2026-12-30: "Is there another more open nes emulator for a future version?", then "start the new nes build". Nothing of it is begun.
+   - **Why:** today's core is InfoNES, GPL 2 only, by way of two Pico ports, GPL 3: a clash (NOTICE, section 8). Of its lines about half are the ports'. No permissive one is made for a chip this small: fixNES and ObaraEmmanuel/NES (MIT) and
+     LaiNES (BSD) are PC programs, agnes (MIT) has no sound. They are to compare with. **Nothing is copied or carried over from InfoNES or the ports, nor from any GPL emulator: written from NESdev's pages.**
+   - **Ours already:** the 6502, `FW/a5200/cpu52.h` (all opcodes; the 5200 and the 7800 run on it; `CPU_MEM` gives it a machine's memory; the NES's has no decimal mode); the boards and the views over flash, `FW/nes_video.c`; the picture and the sound
+     on the Atari, `nes_line`, `nes_sound`, `nes_frame` and the pads (`FW/nes_video.h`, `FW/session.c`); in `InfoNES_pAPU.cpp` only what `UPSTREAM.md`'s edits 22, 24 and 25 name; Arkanoid's knob (`FW/nes/nes_port.cpp`).
+     **To write:** the picture chip, the five voices with their IRQs, the frame's timing. The pattern to follow: `FW/a7800/` and its [design](superpowers/specs/2026-12-28-atari7800-design.md), about 650 lines beside the shared 6502, against 8,900 for the NES today.
+   - **To beat (v0.5):** `.ov_nes` 11.6 KB of RAM code and about 37 KB of flash for InfoNES; 16.7 ms a field at 250 MHz; a 6502 instruction 94 cycles in the mean ([where they go](superpowers/specs/2026-12-21-nes-cycle-budget-notes.md)). The sound and the picture are settled ("NES sounds good"):
+     **today's core stays in until the new one plays as well**, every game of the user's compared, picture and sound, and the time on a simulated M0+.
+   - **Tests at hand:** `tests/nes/` (the voices, the boards, the IRQs, the knob: the behaviour, from NESdev), `tests/sim/video_run.sh`'s NES lines, the core on a simulated M0+ (`tests/cores/arm.mjs`; the NES's harness `.superpowers/v0422/nesmean/arm/nesarm.cpp`). Games: `.superpowers/mend044/v05/games.txt`, `..\cart-files\NES`, the NAS (read only).
+   - First a design, then the build; test builds are v0.5.1 and on.
+2. **Cart 2:** v0.5 on the user's yes (it has v0.4.2.34, the same but for the number).
+3. Then, all asked for by the user on 2026-12-29 ([design](superpowers/specs/2026-12-29-screen-layer-design.md)): **the player's list grown into the whole menu**, then whether consoles as `.a8p` files on the drive pay. The music's loudness stays ("pretty good as a baseline"). Then the [open list](#open).
+
+**A release's papers:** the version, the UF2 into `firmware/` (the old one stays in its tag), the README's table, block and changelog, the manual's list "New in", `NOTICE` section 8, `LICENSE`'s list of our files, `tools/mkmenupics.py`, `tools/manual-cover.html`, `CITATION.cff`, the PDF.
+**The push,** on the user's word each time: `main`, an annotated tag on the papers' commit, the release page with the UF2, `LICENSE` and `NOTICE`; `gh` here defaults to Robin's repository: always `-R grimmaceil/A8PicoCart-Fu-9000`.
 
 ## Questions for the user
 
 Saved up while they are away; ask them together when they are at the PC.
 
 1. The dance floor: a comb's edges, or one line across?
-2. **v0.5:** does it run on their Atari?
+2. v0.5 on cart 2: flash it?
 3. The purple board's 3.3 V regulator: the marking on the small 5-legged part near the USB socket (a photo will do).
 4. The four XEX of `\ISSUE` on the 800 with 32K, `48K` in inverse: do they run? And does the cart start on the 800 with 48K since v0.4.2 (the README says "no report yet")?
 5. `Goldrunner.mp3` and `CREEP.ay` in cart 2's `\MUSIC`: do they play? No MP3 or AY has been on a real Atari, and the manual says so.
@@ -75,10 +79,6 @@ Saved up while they are away; ask them together when they are at the PC.
 
 **Later, in the user's order when it comes up**
 
-- **For the next version** ("Save that for the next version", 2026-12-30): the NES core below.
-- **A NES core of our own, MIT** (the user, 2026-12-30: "Is there another more open nes emulator for a future version?"). No permissive one is made for a chip this small (looked at: fixNES, ObaraEmmanuel/NES, agnes, MIT; LaiNES, BSD).
-  We have the 6502 (`FW/a5200/cpu52.h`, which plays the 7800 too), the boards (`FW/nes_video.c`), the way to the Atari, the sound's tables; to write: the picture chip and the five voices, from NESdev's pages, compared with those four and with today's core.
-  The small step, if only the licence clash (NOTICE, section 8) is to go: InfoNES's lines from its author's Apache 2.0 repository; the Pico ports' half stays GPL 3.
 - **ColecoVision and real 5200 controllers.** A Coleco controller with a spinner shorts the Atari's +5 V: **never plug one in**. First the user's clone is measured (pin 7 open to every other pin with every key pressed).
   What is known, pin by pin: [the hand-off before](history/HANDOFF-to-2026-12-29.md#2-atari-5200-games-what-is-left), point 3.
 - Videos: one file kind for NTSC and PAL; the picture rate on a PAL machine.
@@ -156,14 +156,14 @@ A flash: `.superpowers/tools-2026-12-24/flash3.ps1 -Uf2 ... -Md5 ... -Serial VOL
 | What | Where |
 |---|---|
 | Every build that was flashed, by version and md5 (UF2; ELF and map of most) | `Documents\A8PicoCart-builds` |
-| **The reference for `engine_identity`:** the last build's ELF | `.superpowers/mend044/v04225/a8_pico_cart-v0.4.2.25.elf` |
-| Build and gates | `.superpowers/mend044/`: `build.sh`, `v04215/go.sh` (all the gates), their results beside it |
+| **The reference for `engine_identity`:** the last build's ELF | `.superpowers/mend044/v05/a8_pico_cart-v0.5.elf` |
+| Build and gates | `.superpowers/mend044/`: `build.sh`, `v05/go.sh` (all the gates, about half an hour), their results beside it |
 | The 7800's work | `.superpowers/a7800/`: `t/` every game's pictures against the 7800's (`play.sh`), the time on a simulated M0+ (`arm3.sh`), a field in Altirra (`alt.sh`), against Pi7800 (`cmp.sh 3000`); `ls/` the whole cart with a game (`prep.sh`, `go.sh`, on debianai) |
 | The 5200's work, the music's | `.superpowers/sdd/2026-12-25-a5200`, `.superpowers/sdd/2026-12-25-music`; MED 4 `.superpowers/med4`, loudness `.superpowers/loud` |
 | The review of v0.4.2 and the mends | `.superpowers/review042/`, `.superpowers/mend042/` (`v0421/lockstep-bisect/`) |
 | The whole cart in step with a simulated Atari | hal9000's WSL `~/lockstep/root`; how: `.superpowers/ram16/halsetup.sh`, `halrun.sh` |
 | Studies of the sound and the picture | `.superpowers/sound-study/`, `.superpowers/picture-study/`: a `REPORT.md` each |
-| Tools of a session | `.superpowers/tools-2026-12-24` (quick build, single runs, margin sweep, flash scripts, link check), `.superpowers/tools-2026-12-26` (build, stage and bench a tree, the rerun of hung Altirra cases, tunes on the PC, the menu's pictures from Altirra in `tools-2026-12-24/shots`): a `README.md` each |
+| Tools of a session | `.superpowers/tools-2026-12-24` (quick build, single runs, margin sweep, flash scripts, link check), `.superpowers/tools-2026-12-30` (a build's sizes by core, edits of documents, the manual as a picture), `.superpowers/tools-2026-12-26` (build, stage and bench a tree, the rerun of hung Altirra cases, tunes on the PC, the menu's pictures from Altirra in `tools-2026-12-24/shots`): a `README.md` each |
 | The tunes on the carts | `..\cart-files\MUSIC` (`.superpowers/cart2-music.py`: where each is from) |
 | Free Game Boy test ROMs; the cores we took from | `.superpowers/roms/gb` (`SOURCES.md`); `.superpowers/upstream-2026-12-23` |
 | **Every file that was ever on a cart**, each content once, and every backup of a drive | `..\cart-files\` as on the cart; `INDEX.tsv`: which backup had what, where. `python cartfiles.py find TEXT`, `restore BACKUP FOLDER`; a new backup: `add`, `check`, then its folder may go. Older notes' `.superpowers/cart*` are backups in there, by the same name |
